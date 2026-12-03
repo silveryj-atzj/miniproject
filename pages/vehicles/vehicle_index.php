@@ -54,9 +54,13 @@ if (is_post()) {
 
     if ($make === '') {
         $_err['make'] = 'Make is required.';
+    } elseif (strlen($make) > 50) {
+        $_err['make'] = 'Make must not exceed 50 characters.';
     }
     if ($model === '') {
         $_err['model'] = 'Model is required.';
+    } elseif (strlen($model) > 50) {
+        $_err['model'] = 'Model must not exceed 50 characters.';
     }
 
     $maxYear = (int) date('Y') + 1;
@@ -64,8 +68,8 @@ if (is_post()) {
         $_err['year'] = "Year must be between 1900 and {$maxYear}.";
     }
 
-    if ($mileage === '' || !ctype_digit($mileage) || (int) $mileage < 0) {
-        $_err['current_mileage'] = 'Mileage must be a non-negative integer.';
+    if ($mileage === '' || !ctype_digit($mileage) || (int) $mileage < 0 || (int) $mileage > 2000000) {
+        $_err['current_mileage'] = 'Mileage must be between 0 and 2,000,000 km.';
     }
 
     if ($isStaff) {
@@ -196,7 +200,7 @@ require __DIR__ . '/../_header.php';
                     <div class="form-row">
                         <label class="form-label" for="current_mileage">Mileage (km)</label>
                         <input type="number" id="current_mileage" name="current_mileage" class="form-input"
-                               value="<?= encode($mileage) ?>" placeholder="15000" min="0" required>
+                               value="<?= encode($mileage) ?>" placeholder="15000" min="0" max="2000000" required>
                         <?php err('current_mileage'); ?>
                     </div>
                 </div>

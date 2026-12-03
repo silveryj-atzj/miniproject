@@ -12,7 +12,10 @@ if ($_user && strcasecmp($_user->Role, 'Customer') === 0) {
     $stmt = $_db->prepare("
         SELECT COUNT(*) FROM `SERVICE_DUE_SCHEDULE` s
         JOIN `VEHICLE` v ON s.VehicleID = v.VehicleID
-        WHERE v.CustomerID = ? AND v.IsActive = 1 AND s.Status = 'Upcoming'
+        WHERE v.CustomerID = ? AND v.IsActive = 1
+          AND s.Status = 'Upcoming'
+          AND CURDATE() <= s.NextDueDate
+          AND v.CurrentMileage < s.NextDueMileage
     ");
     $stmt->execute([$_user->UserID]);
     $upcomingCount = (int) $stmt->fetchColumn();
@@ -20,11 +23,12 @@ if ($_user && strcasecmp($_user->Role, 'Customer') === 0) {
     $stmt = $_db->prepare("
         SELECT COUNT(*) FROM `SERVICE_DUE_SCHEDULE` s
         JOIN `VEHICLE` v ON s.VehicleID = v.VehicleID
-        WHERE v.CustomerID = ? AND v.IsActive = 1 AND s.Status = 'Overdue'
+        WHERE v.CustomerID = ? AND v.IsActive = 1
+          AND (
+              s.Status = 'Overdue'
+              OR (s.Status = 'Upcoming' AND (CURDATE() > s.NextDueDate OR v.CurrentMileage >= s.NextDueMileage))
+          )
     ");
-    $stmt->execute([$_user->UserID]);
-    $overdueCount = (int) $stmt->fetchColumn();
-
     $stmt->execute([$_user->UserID]);
     $overdueCount = (int) $stmt->fetchColumn();
 
@@ -45,8 +49,23 @@ if ($_user && strcasecmp($_user->Role, 'Customer') === 0) {
 } else {
     $userCount     = (int) $_db->query("SELECT COUNT(*) FROM `USER` WHERE AccountStatus = 'Active'")->fetchColumn();
     $vehicleCount  = (int) $_db->query("SELECT COUNT(*) FROM `VEHICLE` WHERE IsActive = 1")->fetchColumn();
-    $upcomingCount = (int) $_db->query("SELECT COUNT(*) FROM `SERVICE_DUE_SCHEDULE` WHERE Status = 'Upcoming'")->fetchColumn();
-    $overdueCount  = (int) $_db->query("SELECT COUNT(*) FROM `SERVICE_DUE_SCHEDULE` WHERE Status = 'Overdue'")->fetchColumn();
+    $upcomingCount = (int) $_db->query("
+        SELECT COUNT(*) FROM `SERVICE_DUE_SCHEDULE` s
+        JOIN `VEHICLE` v ON s.VehicleID = v.VehicleID
+        WHERE v.IsActive = 1
+          AND s.Status = 'Upcoming'
+          AND CURDATE() <= s.NextDueDate
+          AND v.CurrentMileage < s.NextDueMileage
+    ")->fetchColumn();
+    $overdueCount  = (int) $_db->query("
+        SELECT COUNT(*) FROM `SERVICE_DUE_SCHEDULE` s
+        JOIN `VEHICLE` v ON s.VehicleID = v.VehicleID
+        WHERE v.IsActive = 1
+          AND (
+              s.Status = 'Overdue'
+              OR (s.Status = 'Upcoming' AND (CURDATE() > s.NextDueDate OR v.CurrentMileage >= s.NextDueMileage))
+          )
+    ")->fetchColumn();
 
     $kpis = [
         ['label' => 'Active Users',        'value' => $userCount,     'meta' => 'Customers & Technicians',       'accent' => 'cyan'],

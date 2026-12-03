@@ -5,6 +5,16 @@ if (!$_user) {
     ajax_response('error', 'Unauthorized');
 }
 
+if (!is_admin()) {
+    $chk = $_db->prepare("SELECT AccountStatus FROM `USER` WHERE UserID = ?");
+    $chk->execute([$_user->UserID]);
+    $status = $chk->fetchColumn();
+    if (!$status || strcasecmp($status, 'Active') !== 0) {
+        unset($_SESSION['user']);
+        ajax_response('error', 'Account is deactivated.');
+    }
+}
+
 $q            = strtoupper(get('q', ''));
 $showArchived = is_admin() && get('archived', '0') === '1';
 

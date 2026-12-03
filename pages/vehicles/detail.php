@@ -38,6 +38,29 @@ if ($isStaff) {
     ")->fetchAll();
 }
 
+// 表单默认值（校验失败时保留用户输入）
+$formOwnerId     = $vehicle->CustomerID;
+$formPlate       = $vehicle->LicensePlate;
+$formVin         = $vehicle->VIN;
+$formMake        = $vehicle->Make;
+$formModel       = $vehicle->Model;
+$formYear        = (string) $vehicle->Year;
+$formNewMileage  = (string) $vehicle->CurrentMileage;
+$formReason      = '';
+$formServiceDate = date('Y-m-d');
+$formRecMileage  = (string) $vehicle->CurrentMileage;
+$formSummary     = '';
+$formDueDate     = null;
+$formDueMileage  = null;
+
+function is_valid_date_ymd(string $date): bool
+{
+    $dt = DateTime::createFromFormat('Y-m-d', $date);
+    return $dt && $dt->format('Y-m-d') === $date;
+}
+
+const MAX_VEHICLE_MILEAGE = 2000000;
+
 // ----------------------------------------------------------------------
 // 处理所有 Staff / Admin 操作
 // ----------------------------------------------------------------------
@@ -49,6 +72,18 @@ if (is_post()) {
 
     $action = post('action');
 
+    // 先处理 Admin 恢复车辆（允许对已归档车辆执行）
+    if ($action === 'restore_vehicle' && is_admin()) {
+        $_db->prepare("UPDATE `VEHICLE` SET IsActive = 1 WHERE VehicleID = ?")->execute([$vehicleId]);
+        temp('success', 'Vehicle profile restored.');
+        redirect('/pages/vehicles/detail.php?id=' . urlencode($vehicleId));
+    }
+
+    if ((int) $vehicle->IsActive === 0) {
+        temp('error', 'Cannot modify an archived vehicle. Restore it first.');
+        redirect('/pages/vehicles/detail.php?id=' . urlencode($vehicleId));
+    }
+
     // 1. 更新车辆信息 / 车主过户
     if ($action === 'update_vehicle') {
         $plate   = strtoupper(post('license_plate'));
@@ -57,6 +92,13 @@ if (is_post()) {
         $model   = post('model');
         $year    = post('year');
         $ownerId = post('customer_id');
+
+        $formPlate   = $plate;
+        $formVin     = $vin;
+        $formMake    = $make;
+        $formModel   = $model;
+        $formYear    = $year;
+        $formOwnerId = $ownerId;
 
         if ($plate === '' || !preg_match('/^[A-Z0-9 \-]{2,15}$/', $plate)) {
             $_err['license_plate'] = 'Valid license plate is required (2-15 chars).';
@@ -70,8 +112,8 @@ if (is_post()) {
             $_err['vin'] = 'This VIN is already used by another vehicle.';
         }
 
-        if ($make === '') $_err['make'] = 'Make is required.';
-        if ($model === '') $_err['model'] = 'Model is required.';
+        if ($make === '' || strlen($make) > 50) $_err['make'] = 'Make is required (max 50 chars).';
+        if ($model === '' || strlen($model) > 50) $_err['model'] = 'Model is required (max 50 chars).';
 
         $maxYear = (int) date('Y') + 1;
         if (!ctype_digit($year) || (int) $year < 1900 || (int) $year > $maxYear) {
@@ -99,15 +141,21 @@ if (is_post()) {
 
     // 2. 里程更新 / 修正 (写入 ODOMETER_AUDIT_LOG)
     elseif ($action === 'correct_odometer') {
-        $newMileage = post('new_mileage');
-        $reason     = post('reason');
+        $newMileage     = post('new_mileage');
+        $reason         = post('reason');
+        $formNewMileage = $newMileage;
+        $formReason     = $reason;
 
-        if ($newMileage === '' || !ctype_digit($newMileage) || (int) $newMileage < 0) {
-            $_err['new_mileage'] = 'New mileage must be a non-negative integer.';
+        if ($newMileage === '' || !ctype_digit($newMileage) || (int) $newMileage < 0 || (int) $newMileage > MAX_VEHICLE_MILEAGE) {
+            $_err['new_mileage'] = 'Mileage must be between 0 and ' . number_format(MAX_VEHICLE_MILEAGE) . ' km.';
+        } elseif ((int) $newMileage === (int) $vehicle->CurrentMileage) {
+            $_err['new_mileage'] = 'New mileage must differ from current odometer reading.';
         }
 
         if ($reason === '') {
             $_err['reason'] = 'Please enter a reason for this odometer update/correction.';
+        } elseif (strlen($reason) > 255) {
+            $_err['reason'] = 'Reason must not exceed 255 characters.';
         }
 
         if (!$_err) {
@@ -125,7 +173,7 @@ if (is_post()) {
                 ")->execute([$oldKm, $newKm, $reason, $_user->UserID, $vehicleId]);
 
                 $_db->commit();
-                temp('success', "Odometer updated from {$oldKm} km to {$newKm} km (audit logged).");
+                temp('success', 'Odometer updated from ' . number_format($oldKm) . ' km to ' . number_format($newKm) . ' km (audit logged).');
                 redirect('/pages/vehicles/detail.php?id=' . urlencode($vehicleId));
             } catch (Throwable $e) {
                 $_db->rollBack();
@@ -141,12 +189,23 @@ if (is_post()) {
         $summary         = post('service_summary');
         $docUrl          = null;
 
-        if ($serviceDate === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $serviceDate)) {
+        $formServiceDate = $serviceDate;
+        $formRecMileage  = $recordedMileage;
+        $formSummary     = $summary;
+
+        $todayStr = date('Y-m-d');
+        $minDate  = $vehicle->Year . '-01-01';
+
+        if (!is_valid_date_ymd($serviceDate)) {
             $_err['service_date'] = 'Valid service date (YYYY-MM-DD) is required.';
+        } elseif ($serviceDate > $todayStr) {
+            $_err['service_date'] = 'Service date cannot be in the future.';
+        } elseif ($serviceDate < $minDate) {
+            $_err['service_date'] = "Service date cannot be earlier than vehicle year ({$vehicle->Year}).";
         }
 
-        if ($recordedMileage === '' || !ctype_digit($recordedMileage) || (int) $recordedMileage < 0) {
-            $_err['recorded_mileage'] = 'Recorded mileage must be a non-negative integer.';
+        if ($recordedMileage === '' || !ctype_digit($recordedMileage) || (int) $recordedMileage < 0 || (int) $recordedMileage > MAX_VEHICLE_MILEAGE) {
+            $_err['recorded_mileage'] = 'Mileage must be between 0 and ' . number_format(MAX_VEHICLE_MILEAGE) . ' km.';
         }
 
         if ($summary === '') {
@@ -236,22 +295,32 @@ if (is_post()) {
         }
     }
 
-    // 4. 手动调整保养目标日期与里程
+    // 4. 手动调整保养目标日期与里程 (禁止选过去日期 & 禁止低于当前里程)
     elseif ($action === 'override_due') {
-        $scheduleId = post('schedule_id');
-        $dueDate    = post('next_due_date');
-        $dueMileage = post('next_due_mileage');
+        $scheduleId     = post('schedule_id');
+        $dueDate        = post('next_due_date');
+        $dueMileage     = post('next_due_mileage');
+        $formDueDate    = $dueDate;
+        $formDueMileage = $dueMileage;
 
-        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $dueDate)) {
+        $todayStr = date('Y-m-d');
+        $maxDueKm = MAX_VEHICLE_MILEAGE + 5000;
+
+        if (!is_valid_date_ymd($dueDate)) {
             $_err['next_due_date'] = 'Valid date (YYYY-MM-DD) is required.';
+        } elseif ($dueDate < $todayStr) {
+            $_err['next_due_date'] = 'Next service due date cannot be in the past.';
         }
-        if ($dueMileage === '' || !ctype_digit($dueMileage) || (int) $dueMileage < 0) {
-            $_err['next_due_mileage'] = 'Target mileage must be a non-negative integer.';
+
+        if ($dueMileage === '' || !ctype_digit($dueMileage) || (int) $dueMileage > $maxDueKm) {
+            $_err['next_due_mileage'] = 'Target mileage cannot exceed ' . number_format($maxDueKm) . ' km.';
+        } elseif ((int) $dueMileage <= (int) $vehicle->CurrentMileage) {
+            $_err['next_due_mileage'] = 'Target mileage must be greater than current odometer (' . number_format((int) $vehicle->CurrentMileage) . ' km).';
         }
 
         if (!$_err) {
             $targetKm  = (int) $dueMileage;
-            $newStatus = (date('Y-m-d') > $dueDate || (int) $vehicle->CurrentMileage >= $targetKm) ? 'Overdue' : 'Upcoming';
+            $newStatus = 'Upcoming';
             // Admin 为硬编码账号，不存进外键 UpdatedByTechID，存 NULL 防止外键报错
             $techId    = is_admin() ? null : $_user->UserID;
 
@@ -284,14 +353,13 @@ if (is_post()) {
         redirect('/pages/vehicles/detail.php?id=' . urlencode($vehicleId));
     }
 
-    // 6. Admin 归档或恢复车辆档案 (Soft-Delete)
-    elseif (($action === 'archive_vehicle' || $action === 'restore_vehicle') && is_admin()) {
-        $newState = ($action === 'restore_vehicle') ? 1 : 0;
-        $_db->prepare("UPDATE `VEHICLE` SET IsActive = ? WHERE VehicleID = ?")
-            ->execute([$newState, $vehicleId]);
+    // 6. Admin 归档车辆档案 (Soft-Delete)
+    elseif ($action === 'archive_vehicle' && is_admin()) {
+        $_db->prepare("UPDATE `VEHICLE` SET IsActive = 0 WHERE VehicleID = ?")
+            ->execute([$vehicleId]);
 
-        temp('success', $newState === 1 ? 'Vehicle profile restored.' : 'Vehicle profile archived.');
-        redirect($newState === 1 ? '/pages/vehicles/detail.php?id=' . urlencode($vehicleId) : '/pages/vehicles/vehicle_index.php');
+        temp('success', 'Vehicle profile archived.');
+        redirect('/pages/vehicles/vehicle_index.php');
     }
 }
 
@@ -411,7 +479,7 @@ require __DIR__ . '/../_header.php';
                 </p>
             <?php endif; ?>
 
-            <?php if ($isStaff): ?>
+            <?php if ($isStaff && (int) $vehicle->IsActive === 1): ?>
                 <form method="post" novalidate>
                     <input type="hidden" name="action" value="override_due">
                     <input type="hidden" name="schedule_id" value="<?= encode($activeDue->ScheduleID ?? '') ?>">
@@ -419,13 +487,15 @@ require __DIR__ . '/../_header.php';
                         <div class="form-row">
                             <label class="form-label" for="next_due_date">Override Due Date</label>
                             <input type="date" id="next_due_date" name="next_due_date" class="form-input"
-                                   value="<?= encode($activeDue->NextDueDate ?? date('Y-m-d', strtotime('+6 months'))) ?>" required>
+                                   min="<?= date('Y-m-d') ?>"
+                                   value="<?= encode($formDueDate ?? ($activeDue && $activeDue->NextDueDate >= date('Y-m-d') ? $activeDue->NextDueDate : date('Y-m-d', strtotime('+6 months')))) ?>" required>
                             <?php err('next_due_date'); ?>
                         </div>
                         <div class="form-row">
                             <label class="form-label" for="next_due_mileage">Override Mileage (km)</label>
-                            <input type="number" id="next_due_mileage" name="next_due_mileage" class="form-input" min="0"
-                                   value="<?= encode($activeDue->NextDueMileage ?? ((int) $vehicle->CurrentMileage + 5000)) ?>" required>
+                            <input type="number" id="next_due_mileage" name="next_due_mileage" class="form-input"
+                                   min="<?= (int) $vehicle->CurrentMileage + 1 ?>" max="<?= MAX_VEHICLE_MILEAGE + 5000 ?>"
+                                   value="<?= encode($formDueMileage ?? ($activeDue && (int) $activeDue->NextDueMileage > (int) $vehicle->CurrentMileage ? $activeDue->NextDueMileage : ((int) $vehicle->CurrentMileage + 5000))) ?>" required>
                             <?php err('next_due_mileage'); ?>
                         </div>
                     </div>
@@ -444,18 +514,20 @@ require __DIR__ . '/../_header.php';
                 <div class="alert alert-error" style="margin-bottom: 12px;"><?= encode($_err['odometer_general']) ?></div>
             <?php endif; ?>
 
-            <?php if ($isStaff): ?>
+            <?php if ($isStaff && (int) $vehicle->IsActive === 1): ?>
                 <form method="post" novalidate>
                     <input type="hidden" name="action" value="correct_odometer">
                     <div class="form-row">
                         <label class="form-label" for="new_mileage">Correct / Update Mileage (km)</label>
-                        <input type="number" id="new_mileage" name="new_mileage" class="form-input" min="0"
-                               value="<?= encode($vehicle->CurrentMileage) ?>" required>
+                        <input type="number" id="new_mileage" name="new_mileage" class="form-input"
+                               min="0" max="<?= MAX_VEHICLE_MILEAGE ?>"
+                               value="<?= encode($formNewMileage) ?>" required>
                         <?php err('new_mileage'); ?>
                     </div>
                     <div class="form-row">
                         <label class="form-label" for="reason">Audit Reason (Mandatory)</label>
-                        <input type="text" id="reason" name="reason" class="form-input"
+                        <input type="text" id="reason" name="reason" class="form-input" maxlength="255"
+                               value="<?= encode($formReason) ?>"
                                placeholder="e.g. Fixed typo from intake check-in" required>
                         <?php err('reason'); ?>
                     </div>
@@ -468,7 +540,7 @@ require __DIR__ . '/../_header.php';
     </div>
 
     <!-- Staff / Admin 操作区：编辑车辆规格 + 新增维修记录 -->
-    <?php if ($isStaff): ?>
+    <?php if ($isStaff && (int) $vehicle->IsActive === 1): ?>
         <div class="detail-grid">
             <section class="card-panel">
                 <h2 class="section-title" style="font-size: 1.35rem; margin-bottom: 14px;">Edit Vehicle &amp; Ownership</h2>
@@ -478,7 +550,7 @@ require __DIR__ . '/../_header.php';
                         <label class="form-label" for="customer_id">Owner (Transfer Ownership)</label>
                         <select id="customer_id" name="customer_id" class="form-input" required>
                             <?php foreach ($customers as $c): ?>
-                                <option value="<?= encode($c->UserID) ?>" <?= $vehicle->CustomerID === $c->UserID ? 'selected' : '' ?>>
+                                <option value="<?= encode($c->UserID) ?>" <?= $formOwnerId === $c->UserID ? 'selected' : '' ?>>
                                     <?= encode($c->Username) ?> (<?= encode($c->UserID) ?>)
                                 </option>
                             <?php endforeach; ?>
@@ -489,31 +561,31 @@ require __DIR__ . '/../_header.php';
                         <div class="form-row">
                             <label class="form-label" for="license_plate">License Plate</label>
                             <input type="text" id="license_plate" name="license_plate" class="form-input"
-                                   value="<?= encode($vehicle->LicensePlate) ?>" style="text-transform: uppercase;" required>
+                                   value="<?= encode($formPlate) ?>" style="text-transform: uppercase;" required>
                             <?php err('license_plate'); ?>
                         </div>
                         <div class="form-row">
                             <label class="form-label" for="year">Year</label>
                             <input type="number" id="year" name="year" class="form-input"
-                                   value="<?= encode($vehicle->Year) ?>" required>
+                                   value="<?= encode($formYear) ?>" required>
                             <?php err('year'); ?>
                         </div>
                     </div>
                     <div class="form-row">
                         <label class="form-label" for="vin">VIN</label>
                         <input type="text" id="vin" name="vin" class="form-input" maxlength="17"
-                               value="<?= encode($vehicle->VIN) ?>" style="text-transform: uppercase;" required>
+                               value="<?= encode($formVin) ?>" style="text-transform: uppercase;" required>
                         <?php err('vin'); ?>
                     </div>
                     <div class="form-grid-2">
                         <div class="form-row">
                             <label class="form-label" for="make">Make</label>
-                            <input type="text" id="make" name="make" class="form-input" value="<?= encode($vehicle->Make) ?>" required>
+                            <input type="text" id="make" name="make" class="form-input" value="<?= encode($formMake) ?>" required>
                             <?php err('make'); ?>
                         </div>
                         <div class="form-row">
                             <label class="form-label" for="model">Model</label>
-                            <input type="text" id="model" name="model" class="form-input" value="<?= encode($vehicle->Model) ?>" required>
+                            <input type="text" id="model" name="model" class="form-input" value="<?= encode($formModel) ?>" required>
                             <?php err('model'); ?>
                         </div>
                     </div>
@@ -532,20 +604,22 @@ require __DIR__ . '/../_header.php';
                         <div class="form-row">
                             <label class="form-label" for="service_date">Service Date</label>
                             <input type="date" id="service_date" name="service_date" class="form-input"
-                                   value="<?= date('Y-m-d') ?>" required>
+                                   min="<?= encode($vehicle->Year . '-01-01') ?>" max="<?= date('Y-m-d') ?>"
+                                   value="<?= encode($formServiceDate) ?>" required>
                             <?php err('service_date'); ?>
                         </div>
                         <div class="form-row">
                             <label class="form-label" for="recorded_mileage">Recorded Mileage (km)</label>
-                            <input type="number" id="recorded_mileage" name="recorded_mileage" class="form-input" min="0"
-                                   value="<?= encode($vehicle->CurrentMileage) ?>" required>
+                            <input type="number" id="recorded_mileage" name="recorded_mileage" class="form-input"
+                                   min="0" max="<?= MAX_VEHICLE_MILEAGE ?>"
+                                   value="<?= encode($formRecMileage) ?>" required>
                             <?php err('recorded_mileage'); ?>
                         </div>
                     </div>
                     <div class="form-row">
                         <label class="form-label" for="service_summary">Service Summary</label>
                         <textarea id="service_summary" name="service_summary" rows="3" class="form-input"
-                                  placeholder="e.g. Full synthetic oil change, front brake pad replacement..." required></textarea>
+                                  placeholder="e.g. Full synthetic oil change, front brake pad replacement..." required><?= encode($formSummary) ?></textarea>
                         <?php err('service_summary'); ?>
                     </div>
                     <div class="form-row">
@@ -556,6 +630,11 @@ require __DIR__ . '/../_header.php';
                     <button type="submit" class="btn btn-primary btn-sm">Log Service &amp; Auto-Calculate Next Due</button>
                 </form>
             </section>
+        </div>
+    <?php elseif ($isStaff && (int) $vehicle->IsActive === 0): ?>
+        <div class="alert alert-error" style="margin-bottom: 24px;">
+            <i class="fa-solid fa-box-archive"></i>
+            This vehicle is currently archived. Restore it above to edit details or log new service records.
         </div>
     <?php endif; ?>
 
