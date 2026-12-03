@@ -81,7 +81,7 @@ require __DIR__ . '/pages/_header.php';
             </p>
             <div class="hero-actions">
                 <?php if ($_user): ?>
-                    <a href="/pages/vehicles/index.php" class="btn btn-primary btn-lg">Open Vehicle Registry &rarr;</a>
+                    <a href="/pages/vehicles/vehicle_index.php" class="btn btn-primary btn-lg">Open Vehicle Registry &rarr;</a>
                     <?php if (is_admin()): ?>
                         <a href="/pages/admin/users.php" class="btn btn-glass btn-lg">Manage Users</a>
                     <?php else: ?>

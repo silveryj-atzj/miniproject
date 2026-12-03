@@ -85,7 +85,7 @@ if (is_post()) {
         $stmt->execute([$newId, $plate, $vin, $make, $model, (int) $year, (int) $mileage, $ownerId]);
 
         temp('success', "Vehicle {$newId} ({$plate}) registered successfully.");
-        redirect('/pages/vehicles/index.php');
+        redirect('/pages/vehicles/vehicle_index.php');
     }
 }
 

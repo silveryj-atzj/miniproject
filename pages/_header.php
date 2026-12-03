@@ -16,14 +16,14 @@ if ($_user) {
     $role = strtolower($_user->Role);
 
     if ($role === 'customer') {
-        $navItems[] = ['id' => 'vehicles', 'label' => 'My Vehicles', 'href' => '/pages/vehicles/index.php'];
+        $navItems[] = ['id' => 'vehicles', 'label' => 'My Vehicles', 'href' => '/pages/vehicles/vehicle_index.php'];
         $navItems[] = ['id' => 'profile',  'label' => 'My Profile',  'href' => '/pages/account/profile.php'];
     } elseif ($role === 'technician') {
-        $navItems[] = ['id' => 'vehicles', 'label' => 'Vehicles & History', 'href' => '/pages/vehicles/index.php'];
+        $navItems[] = ['id' => 'vehicles', 'label' => 'Vehicles & History', 'href' => '/pages/vehicles/vehicle_index.php'];
         $navItems[] = ['id' => 'profile',  'label' => 'My Profile',         'href' => '/pages/account/profile.php'];
     } elseif ($role === 'admin') {
         $navItems[] = ['id' => 'admin-users', 'label' => 'User Accounts',      'href' => '/pages/admin/users.php'];
-        $navItems[] = ['id' => 'vehicles',    'label' => 'Vehicles & History', 'href' => '/pages/vehicles/index.php'];
+        $navItems[] = ['id' => 'vehicles',    'label' => 'Vehicles & History', 'href' => '/pages/vehicles/vehicle_index.php'];
     }
 }
 ?>
