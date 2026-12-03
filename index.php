@@ -11,9 +11,5 @@ $_title = 'Main Page';
 require __DIR__ . '/pages/_header.php';
 ?>
 
-<section>
-    <h1>欢迎来到我的网站</h1>
-    <p>这里放首页内容。</p>
-</section>
 
 <?php require __DIR__ . '/pages/_footer.php'; ?>
