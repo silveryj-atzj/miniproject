@@ -1,0 +1,281 @@
+<?php
+require_once __DIR__ . '/../_base.php';
+auth();
+
+$isCustomer = strcasecmp($_user->Role, 'Customer') === 0;
+$isStaff    = !$isCustomer; // Technician 或 Admin
+
+$plate   = '';
+$vin     = '';
+$make    = '';
+$model   = '';
+$year    = '';
+$mileage = '';
+$ownerId = $isCustomer ? $_user->UserID : '';
+
+// 供 Staff/Admin 注册车辆时选择车主
+$customers = [];
+if ($isStaff) {
+    $customers = $_db->query("
+        SELECT UserID, Username, Email
+        FROM `USER`
+        WHERE Role = 'Customer' AND AccountStatus = 'Active'
+        ORDER BY Username ASC
+    ")->fetchAll();
+}
+
+// ----------------------------------------------------------------------
+// 注册新车辆档案 (Create)
+// ----------------------------------------------------------------------
+if (is_post()) {
+    $plate   = strtoupper(post('license_plate'));
+    $vin     = strtoupper(post('vin'));
+    $make    = post('make');
+    $model   = post('model');
+    $year    = post('year');
+    $mileage = post('current_mileage');
+    $ownerId = $isCustomer ? $_user->UserID : post('customer_id');
+
+    if ($plate === '') {
+        $_err['license_plate'] = 'License plate is required.';
+    } elseif (!preg_match('/^[A-Z0-9 \-]{2,15}$/', $plate)) {
+        $_err['license_plate'] = 'Use 2-15 alphanumeric characters (e.g. WXY 8812).';
+    } elseif (!is_unique($plate, 'VEHICLE', 'LicensePlate')) {
+        $_err['license_plate'] = 'This license plate is already registered.';
+    }
+
+    if ($vin === '') {
+        $_err['vin'] = 'VIN is required.';
+    } elseif (!preg_match('/^[A-Z0-9]{17}$/', $vin)) {
+        $_err['vin'] = 'VIN must be exactly 17 alphanumeric characters.';
+    } elseif (!is_unique($vin, 'VEHICLE', 'VIN')) {
+        $_err['vin'] = 'This VIN is already registered.';
+    }
+
+    if ($make === '') {
+        $_err['make'] = 'Make is required.';
+    }
+    if ($model === '') {
+        $_err['model'] = 'Model is required.';
+    }
+
+    $maxYear = (int) date('Y') + 1;
+    if ($year === '' || !ctype_digit($year) || (int) $year < 1900 || (int) $year > $maxYear) {
+        $_err['year'] = "Year must be between 1900 and {$maxYear}.";
+    }
+
+    if ($mileage === '' || !ctype_digit($mileage) || (int) $mileage < 0) {
+        $_err['current_mileage'] = 'Mileage must be a non-negative integer.';
+    }
+
+    if ($isStaff) {
+        $chk = $_db->prepare("SELECT COUNT(*) FROM `USER` WHERE UserID = ? AND Role = 'Customer' AND AccountStatus = 'Active'");
+        $chk->execute([$ownerId]);
+        if ((int) $chk->fetchColumn() === 0) {
+            $_err['customer_id'] = 'Please select a valid active customer.';
+        }
+    }
+
+    if (!$_err) {
+        $newId = generate_id('VEHICLE');
+        $stmt  = $_db->prepare("
+            INSERT INTO `VEHICLE` (VehicleID, LicensePlate, VIN, Make, Model, Year, CurrentMileage, IsActive, CustomerID)
+            VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)
+        ");
+        $stmt->execute([$newId, $plate, $vin, $make, $model, (int) $year, (int) $mileage, $ownerId]);
+
+        temp('success', "Vehicle {$newId} ({$plate}) registered successfully.");
+        redirect('/pages/vehicles/index.php');
+    }
+}
+
+// ----------------------------------------------------------------------
+// 首次加载车辆列表 (Read)
+// ----------------------------------------------------------------------
+$sql = "
+    SELECT v.*, u.Username AS OwnerName,
+           s.NextDueDate, s.NextDueMileage, s.Status AS DueStatus
+    FROM `VEHICLE` v
+    JOIN `USER` u ON v.CustomerID = u.UserID
+    LEFT JOIN `SERVICE_DUE_SCHEDULE` s
+           ON s.ScheduleID = (
+               SELECT s2.ScheduleID
+               FROM `SERVICE_DUE_SCHEDULE` s2
+               WHERE s2.VehicleID = v.VehicleID
+                 AND s2.Status IN ('Upcoming', 'Overdue')
+               ORDER BY s2.NextDueDate ASC
+               LIMIT 1
+           )
+    WHERE v.IsActive = 1
+";
+$params = [];
+if ($isCustomer) {
+    $sql .= " AND v.CustomerID = ?";
+    $params[] = $_user->UserID;
+}
+$sql .= " ORDER BY v.VehicleID DESC";
+
+$stmt = $_db->prepare($sql);
+$stmt->execute($params);
+$vehicles = $stmt->fetchAll();
+
+$today = date('Y-m-d');
+
+$_title      = 'Vehicle Registry — PistonPro';
+$_activePage = 'vehicles';
+require __DIR__ . '/../_header.php';
+?>
+
+<div class="page-container">
+    <div class="section-header">
+        <div class="section-heading">
+            <h1 class="section-title"><?= $isCustomer ? 'MY VEHICLES' : 'VEHICLE REGISTRY & HISTORY' ?></h1>
+            <p class="section-subtitle">
+                Register vehicles, search instantaneously by plate or VIN, and monitor upcoming maintenance cycles.
+            </p>
+        </div>
+        <span class="role-pill">Showing <strong id="vehicleResultCount" class="text-cyan"><?= count($vehicles) ?></strong>&nbsp;vehicles</span>
+    </div>
+
+    <div class="detail-grid" style="grid-template-columns: minmax(290px, 350px) 1fr; align-items: start;">
+        <!-- 左侧：注册新车辆 -->
+        <section class="card-panel">
+            <h2 class="section-title" style="font-size: 1.35rem; margin-bottom: 14px;">+ Register Vehicle</h2>
+            <form method="post" novalidate>
+                <?php if ($isStaff): ?>
+                    <div class="form-row">
+                        <label class="form-label" for="customer_id">Vehicle Owner (Customer)</label>
+                        <select id="customer_id" name="customer_id" class="form-input" required>
+                            <option value="">-- Select Customer --</option>
+                            <?php foreach ($customers as $c): ?>
+                                <option value="<?= encode($c->UserID) ?>" <?= $ownerId === $c->UserID ? 'selected' : '' ?>>
+                                    <?= encode($c->Username) ?> (<?= encode($c->UserID) ?>)
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                        <?php err('customer_id'); ?>
+                    </div>
+                <?php endif; ?>
+
+                <div class="form-row">
+                    <label class="form-label" for="license_plate">License Plate</label>
+                    <input type="text" id="license_plate" name="license_plate" class="form-input"
+                           value="<?= encode($plate) ?>" placeholder="e.g. BPD 3105" style="text-transform: uppercase;" required>
+                    <?php err('license_plate'); ?>
+                </div>
+
+                <div class="form-row">
+                    <label class="form-label" for="vin">VIN (17 Characters)</label>
+                    <input type="text" id="vin" name="vin" class="form-input" maxlength="17"
+                           value="<?= encode($vin) ?>" placeholder="e.g. 1HGCM82633A004352" style="text-transform: uppercase;" required>
+                    <?php err('vin'); ?>
+                </div>
+
+                <div class="form-grid-2">
+                    <div class="form-row">
+                        <label class="form-label" for="make">Make</label>
+                        <input type="text" id="make" name="make" class="form-input"
+                               value="<?= encode($make) ?>" placeholder="e.g. Honda" required>
+                        <?php err('make'); ?>
+                    </div>
+                    <div class="form-row">
+                        <label class="form-label" for="model">Model</label>
+                        <input type="text" id="model" name="model" class="form-input"
+                               value="<?= encode($model) ?>" placeholder="e.g. Civic" required>
+                        <?php err('model'); ?>
+                    </div>
+                </div>
+
+                <div class="form-grid-2">
+                    <div class="form-row">
+                        <label class="form-label" for="year">Year</label>
+                        <input type="number" id="year" name="year" class="form-input"
+                               value="<?= encode($year) ?>" placeholder="2023" required>
+                        <?php err('year'); ?>
+                    </div>
+                    <div class="form-row">
+                        <label class="form-label" for="current_mileage">Mileage (km)</label>
+                        <input type="number" id="current_mileage" name="current_mileage" class="form-input"
+                               value="<?= encode($mileage) ?>" placeholder="15000" min="0" required>
+                        <?php err('current_mileage'); ?>
+                    </div>
+                </div>
+
+                <button type="submit" class="btn btn-primary btn-sm" style="width: 100%;">Register Vehicle</button>
+            </form>
+        </section>
+
+        <!-- 右侧：实时搜索 + 车辆表格 -->
+        <section>
+            <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 16px;">
+                <input type="text" id="vehicleSearchInput" class="form-input" style="flex: 1; min-width: 220px;"
+                       placeholder="Live search by License Plate, VIN, Make, or Model...">
+                <?php if (is_admin()): ?>
+                    <label style="display: inline-flex; align-items: center; gap: 8px; font-size: 0.84rem; color: var(--text-secondary); cursor: pointer;">
+                        <input type="checkbox" id="showArchivedToggle"> Show Archived
+                    </label>
+                <?php endif; ?>
+            </div>
+
+            <div class="table-card">
+                <div class="table-responsive">
+                    <table class="bays-table" style="min-width: 820px;">
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Plate No.</th>
+                                <th>VIN</th>
+                                <th>Vehicle</th>
+                                <th>Owner</th>
+                                <th>Odometer</th>
+                                <th>Next Service Due</th>
+                                <th class="text-right">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="vehicleTableBody">
+                            <?php if (!$vehicles): ?>
+                                <tr>
+                                    <td colspan="8" class="table-empty">No vehicles registered yet.</td>
+                                </tr>
+                            <?php else: ?>
+                                <?php foreach ($vehicles as $v): ?>
+                                    <?php
+                                        $dueStatus = $v->DueStatus;
+                                        if ($dueStatus && ($today > $v->NextDueDate || (int) $v->CurrentMileage >= (int) $v->NextDueMileage)) {
+                                            $dueStatus = 'Overdue';
+                                        }
+                                    ?>
+                                    <tr>
+                                        <td><span class="bay-chip"><?= encode($v->VehicleID) ?></span></td>
+                                        <td><span class="plate-tag"><?= encode($v->LicensePlate) ?></span></td>
+                                        <td style="font-family: monospace; font-size: 0.82rem;"><?= encode($v->VIN) ?></td>
+                                        <td><strong><?= encode($v->Make . ' ' . $v->Model) ?></strong> <span class="text-muted">(<?= encode($v->Year) ?>)</span></td>
+                                        <td><?= encode($v->OwnerName) ?></td>
+                                        <td><?= number_format((int) $v->CurrentMileage) ?> km</td>
+                                        <td>
+                                            <?php if (!$dueStatus): ?>
+                                                <span class="text-muted">No schedule yet</span>
+                                            <?php else: ?>
+                                                <span class="status-pill <?= $dueStatus === 'Overdue' ? 'status-open-job' : 'status-available' ?>">
+                                                    <?= encode($dueStatus) ?>
+                                                </span>
+                                                <div class="text-muted" style="font-size: 0.76rem; margin-top: 4px;">
+                                                    <?= encode($v->NextDueDate) ?> &bull; <?= number_format((int) $v->NextDueMileage) ?> km
+                                                </div>
+                                            <?php endif; ?>
+                                        </td>
+                                        <td class="text-right">
+                                            <a href="/pages/vehicles/detail.php?id=<?= urlencode($v->VehicleID) ?>" class="btn-table btn-inspect">View Details</a>
+                                        </td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            <?php endif; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+    </div>
+</div>
+
+<?php require __DIR__ . '/../_footer.php'; ?>
