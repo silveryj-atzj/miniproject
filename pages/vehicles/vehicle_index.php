@@ -3,7 +3,7 @@ require_once __DIR__ . '/../_base.php';
 auth();
 
 $isCustomer = strcasecmp($_user->Role, 'Customer') === 0;
-$isStaff    = !$isCustomer; // Technician 或 Admin
+$isStaff    = !$isCustomer; 
 
 $plate   = '';
 $vin     = '';
@@ -13,7 +13,7 @@ $year    = '';
 $mileage = '';
 $ownerId = $isCustomer ? $_user->UserID : '';
 
-// 供 Staff/Admin 注册车辆时选择车主
+
 $customers = [];
 if ($isStaff) {
     $customers = $_db->query("
@@ -24,9 +24,9 @@ if ($isStaff) {
     ")->fetchAll();
 }
 
-// ----------------------------------------------------------------------
-// 注册新车辆档案 (Create)
-// ----------------------------------------------------------------------
+
+
+
 if (is_post()) {
     $plate   = strtoupper(post('license_plate'));
     $vin     = strtoupper(post('vin'));
@@ -93,9 +93,9 @@ if (is_post()) {
     }
 }
 
-// ----------------------------------------------------------------------
-// 首次加载车辆列表 (Read)
-// ----------------------------------------------------------------------
+
+
+
 $sql = "
     SELECT v.*, u.Username AS OwnerName,
            s.NextDueDate, s.NextDueMileage, s.Status AS DueStatus
@@ -142,7 +142,7 @@ require __DIR__ . '/../_header.php';
     </div>
 
     <div class="detail-grid" style="grid-template-columns: minmax(290px, 350px) 1fr; align-items: start;">
-        <!-- 左侧：注册新车辆 -->
+        
         <section class="card-panel">
             <h2 class="section-title" style="font-size: 1.35rem; margin-bottom: 14px;">+ Register Vehicle</h2>
             <form method="post" novalidate>
@@ -209,7 +209,7 @@ require __DIR__ . '/../_header.php';
             </form>
         </section>
 
-        <!-- 右侧：实时搜索 + 车辆表格 -->
+        
         <section>
             <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 16px;">
                 <input type="text" id="vehicleSearchInput" class="form-input" style="flex: 1; min-width: 220px;"

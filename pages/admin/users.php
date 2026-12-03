@@ -6,9 +6,9 @@ $username = '';
 $email    = '';
 $phone    = '';
 
-// ----------------------------------------------------------------------
-// Admin 创建 Technician 账号
-// ----------------------------------------------------------------------
+
+
+
 if (is_post()) {
     $username = post('username');
     $email    = post('email');
@@ -65,9 +65,9 @@ if (is_post()) {
     }
 }
 
-// ----------------------------------------------------------------------
-// 读取与筛选用户列表
-// ----------------------------------------------------------------------
+
+
+
 $roleFilter = get('role', 'all');
 $keyword    = get('q', '');
 
@@ -113,7 +113,7 @@ require __DIR__ . '/../_header.php';
     </div>
 
     <div class="detail-grid" style="grid-template-columns: minmax(290px, 360px) 1fr; align-items: start;">
-        <!-- 左侧：Admin 创建 Technician 表单 -->
+        
         <section class="card-panel">
             <h2 class="section-title" style="font-size: 1.35rem; margin-bottom: 14px;">+ Create Technician</h2>
             <form method="post" novalidate>
@@ -155,7 +155,7 @@ require __DIR__ . '/../_header.php';
             </form>
         </section>
 
-        <!-- 右侧：用户列表 + 搜索 -->
+        
         <section>
             <form method="get" style="display: flex; gap: 10px; margin-bottom: 16px;">
                 <input type="hidden" name="role" value="<?= encode($roleFilter) ?>">

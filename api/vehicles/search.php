@@ -59,7 +59,7 @@ $stmt = $_db->prepare($sql);
 $stmt->execute($params);
 $vehicles = $stmt->fetchAll();
 
-// 动态判断如果日期或里程已超标，页面直接标为 Overdue
+
 $today = date('Y-m-d');
 foreach ($vehicles as $v) {
     if ($v->DueStatus && ($today > $v->NextDueDate || (int) $v->CurrentMileage >= (int) $v->NextDueMileage)) {

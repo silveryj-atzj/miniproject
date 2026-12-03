@@ -19,7 +19,7 @@ if (is_post()) {
     }
 
     if (!$_err) {
-        // 1. 先检查是否为全局唯一硬编码 Admin
+        
         if (strcasecmp($email, ADMIN_EMAIL) === 0) {
             if (password_verify($password, ADMIN_PASSWORD_HASH)) {
                 session_regenerate_id(true);
@@ -37,7 +37,7 @@ if (is_post()) {
                 $_err['login'] = 'Invalid email or password.';
             }
         } else {
-            // 2. 查询数据库中的 Customer / Technician
+            
             $stmt = $_db->prepare("SELECT * FROM `USER` WHERE Email = ?");
             $stmt->execute([$email]);
             $u = $stmt->fetch();
@@ -47,7 +47,7 @@ if (is_post()) {
                     $_err['login'] = 'This account has been deactivated.';
                 } else {
                     session_regenerate_id(true);
-                    unset($u->PasswordHash); // 不把密码哈希放进 Session
+                    unset($u->PasswordHash); 
                     $_SESSION['user'] = $u;
                     temp('success', 'Welcome back, ' . $u->Username . '!');
                     redirect('/index.php');

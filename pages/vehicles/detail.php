@@ -4,9 +4,9 @@ auth();
 
 $vehicleId  = get('id', '');
 $isCustomer = strcasecmp($_user->Role, 'Customer') === 0;
-$isStaff    = !$isCustomer; // Technician 或 Admin
+$isStaff    = !$isCustomer; 
 
-// 查询车辆档案及车主信息
+
 $stmt = $_db->prepare("
     SELECT v.*, u.Username AS OwnerName, u.Email AS OwnerEmail, u.PhoneNumber AS OwnerPhone
     FROM `VEHICLE` v
@@ -21,13 +21,13 @@ if (!$vehicle) {
     redirect('/pages/vehicles/vehicle_index.php');
 }
 
-// 权限隔离：Customer 只能看自己的且未归档的车
+
 if ($isCustomer && ($vehicle->CustomerID !== $_user->UserID || (int) $vehicle->IsActive === 0)) {
     temp('error', 'Access denied to this vehicle.');
     redirect('/pages/vehicles/vehicle_index.php');
 }
 
-// 供过户下拉框使用的活跃客户列表
+
 $customers = [];
 if ($isStaff) {
     $customers = $_db->query("
@@ -38,7 +38,7 @@ if ($isStaff) {
     ")->fetchAll();
 }
 
-// 表单默认值（校验失败时保留用户输入）
+
 $formOwnerId     = $vehicle->CustomerID;
 $formPlate       = $vehicle->LicensePlate;
 $formVin         = $vehicle->VIN;
@@ -61,9 +61,9 @@ function is_valid_date_ymd(string $date): bool
 
 const MAX_VEHICLE_MILEAGE = 2000000;
 
-// ----------------------------------------------------------------------
-// 处理所有 Staff / Admin 操作
-// ----------------------------------------------------------------------
+
+
+
 if (is_post()) {
     if ($isCustomer) {
         temp('error', 'Only workshop staff or administrators can modify vehicle records.');
@@ -72,7 +72,7 @@ if (is_post()) {
 
     $action = post('action');
 
-    // 先处理 Admin 恢复车辆（允许对已归档车辆执行）
+    
     if ($action === 'restore_vehicle' && is_admin()) {
         $_db->prepare("UPDATE `VEHICLE` SET IsActive = 1 WHERE VehicleID = ?")->execute([$vehicleId]);
         temp('success', 'Vehicle profile restored.');
@@ -84,7 +84,7 @@ if (is_post()) {
         redirect('/pages/vehicles/detail.php?id=' . urlencode($vehicleId));
     }
 
-    // 1. 更新车辆信息 / 车主过户
+    
     if ($action === 'update_vehicle') {
         $plate   = strtoupper(post('license_plate'));
         $vin     = strtoupper(post('vin'));
@@ -139,7 +139,7 @@ if (is_post()) {
         }
     }
 
-    // 2. 里程更新 / 修正 (写入 ODOMETER_AUDIT_LOG)
+    
     elseif ($action === 'correct_odometer') {
         $newMileage     = post('new_mileage');
         $reason         = post('reason');
@@ -182,7 +182,7 @@ if (is_post()) {
         }
     }
 
-    // 3. 新增完成维修记录 + 上传诊断文件 + 自动触发 Service Due Calculator
+    
     elseif ($action === 'add_service_record') {
         $serviceDate     = post('service_date');
         $recordedMileage = post('recorded_mileage');
@@ -212,7 +212,7 @@ if (is_post()) {
             $_err['service_summary'] = 'Service summary is required.';
         }
 
-        // 检查并保存可选的诊断文档 (PDF / JPG / PNG，最大 5MB)
+        
         if (!empty($_FILES['diagnostic_doc']['name'])) {
             $file = $_FILES['diagnostic_doc'];
             if ($file['error'] !== UPLOAD_ERR_OK) {
@@ -250,7 +250,7 @@ if (is_post()) {
             $historyId  = generate_id('SERVICE_HISTORY');
             $scheduleId = generate_id('SERVICE_DUE_SCHEDULE');
 
-            // 核心算法：下一次保养 = 服务日期 + 6 个月，里程 + 5,000 km
+            
             $nextDueDate    = date('Y-m-d', strtotime($serviceDate . ' +6 months'));
             $nextDueMileage = $km + 5000;
             $latestMileage  = max((int) $vehicle->CurrentMileage, $km);
@@ -258,27 +258,27 @@ if (is_post()) {
 
             $_db->beginTransaction();
             try {
-                // (a) 写入维修历史
+                
                 $_db->prepare("
                     INSERT INTO `SERVICE_HISTORY`
                         (HistoryID, ServiceDate, RecordedMileage, ServiceSummary, DiagnosticDocUrl, IsVoided, VehicleID, WorkOrderID, CreatedBy)
                     VALUES (?, ?, ?, ?, ?, 0, ?, NULL, ?)
                 ")->execute([$historyId, $serviceDate, $km, $summary, $docUrl, $vehicleId, $_user->UserID]);
 
-                // (b) 同步车辆当前最新里程
+                
                 if ($km > (int) $vehicle->CurrentMileage) {
                     $_db->prepare("UPDATE `VEHICLE` SET CurrentMileage = ? WHERE VehicleID = ?")
                         ->execute([$km, $vehicleId]);
                 }
 
-                // (c) 把旧的未完成保养提醒自动标为 Completed（开启新周期）
+                
                 $_db->prepare("
                     UPDATE `SERVICE_DUE_SCHEDULE`
                     SET Status = 'Completed'
                     WHERE VehicleID = ? AND Status IN ('Upcoming', 'Overdue')
                 ")->execute([$vehicleId]);
 
-                // (d) 自动生成新的保养提醒记录
+                
                 $_db->prepare("
                     INSERT INTO `SERVICE_DUE_SCHEDULE`
                         (ScheduleID, NextDueDate, NextDueMileage, Status, VehicleID, UpdatedByTechID)
@@ -295,7 +295,7 @@ if (is_post()) {
         }
     }
 
-    // 4. 手动调整保养目标日期与里程 (禁止选过去日期 & 禁止低于当前里程)
+    
     elseif ($action === 'override_due') {
         $scheduleId     = post('schedule_id');
         $dueDate        = post('next_due_date');
@@ -321,7 +321,7 @@ if (is_post()) {
         if (!$_err) {
             $targetKm  = (int) $dueMileage;
             $newStatus = 'Upcoming';
-            // Admin 为硬编码账号，不存进外键 UpdatedByTechID，存 NULL 防止外键报错
+            
             $techId    = is_admin() ? null : $_user->UserID;
 
             if ($scheduleId !== '') {
@@ -343,7 +343,7 @@ if (is_post()) {
         }
     }
 
-    // 5. Admin 作废错误维修历史记录 (Soft-Void)
+    
     elseif ($action === 'void_history' && is_admin()) {
         $historyId = post('history_id');
         $_db->prepare("UPDATE `SERVICE_HISTORY` SET IsVoided = 1 WHERE HistoryID = ? AND VehicleID = ?")
@@ -353,7 +353,7 @@ if (is_post()) {
         redirect('/pages/vehicles/detail.php?id=' . urlencode($vehicleId));
     }
 
-    // 6. Admin 归档车辆档案 (Soft-Delete)
+    
     elseif ($action === 'archive_vehicle' && is_admin()) {
         $_db->prepare("UPDATE `VEHICLE` SET IsActive = 0 WHERE VehicleID = ?")
             ->execute([$vehicleId]);
@@ -363,9 +363,9 @@ if (is_post()) {
     }
 }
 
-// ----------------------------------------------------------------------
-// 读取车辆关联的：当前保养计划、维修历史、里程审计日志
-// ----------------------------------------------------------------------
+
+
+
 $dueStmt = $_db->prepare("
     SELECT s.*, u.Username AS UpdatedByName
     FROM `SERVICE_DUE_SCHEDULE` s
@@ -376,7 +376,7 @@ $dueStmt = $_db->prepare("
 $dueStmt->execute([$vehicleId]);
 $activeDue = $dueStmt->fetch();
 
-// 计算倒计时文本（剩余天数 & 剩余公里数）
+
 $dueComputedStatus = null;
 $daysText          = '';
 $kmText            = '';
@@ -391,7 +391,7 @@ if ($activeDue) {
     $kmText   = $diffKm > 0 ? number_format($diffKm) . " km remaining" : number_format(abs($diffKm)) . " km past target";
 }
 
-// 维修历史（Customer 只看未作废记录；Staff/Admin 可看全部含作废标记）
+
 $histSql = "SELECT * FROM `SERVICE_HISTORY` WHERE VehicleID = ?";
 if ($isCustomer) {
     $histSql .= " AND IsVoided = 0";
@@ -401,7 +401,7 @@ $histStmt = $_db->prepare($histSql);
 $histStmt->execute([$vehicleId]);
 $histories = $histStmt->fetchAll();
 
-// 里程修正审计记录
+
 $auditStmt = $_db->prepare("SELECT * FROM `ODOMETER_AUDIT_LOG` WHERE VehicleID = ? ORDER BY UpdatedAt DESC, AuditID DESC");
 $auditStmt->execute([$vehicleId]);
 $auditLogs = $auditStmt->fetchAll();
@@ -443,7 +443,7 @@ require __DIR__ . '/../_header.php';
         </div>
     </div>
 
-    <!-- 顶部双卡片：Service Due Calculator 倒计时 + 里程显示/修正 -->
+    
     <div class="detail-grid">
         <section class="card-panel">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
@@ -539,7 +539,7 @@ require __DIR__ . '/../_header.php';
         </section>
     </div>
 
-    <!-- Staff / Admin 操作区：编辑车辆规格 + 新增维修记录 -->
+    
     <?php if ($isStaff && (int) $vehicle->IsActive === 1): ?>
         <div class="detail-grid">
             <section class="card-panel">
@@ -638,7 +638,7 @@ require __DIR__ . '/../_header.php';
         </div>
     <?php endif; ?>
 
-    <!-- 维修历史时间线表 -->
+    
     <section class="card-panel">
         <h2 class="section-title" style="font-size: 1.4rem; margin-bottom: 14px;">Chronological Service History</h2>
         <div class="table-card">
@@ -700,7 +700,7 @@ require __DIR__ . '/../_header.php';
         </div>
     </section>
 
-    <!-- 里程修正审计日志 -->
+    
     <section class="card-panel">
         <h2 class="section-title" style="font-size: 1.4rem; margin-bottom: 14px;">Odometer Correction Audit Log</h2>
         <div class="table-card">

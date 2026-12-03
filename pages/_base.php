@@ -16,12 +16,12 @@ $_db = new PDO(
     ]
 );
 
-#admin account: admin@pistonpro.com / Admin@123
+
 define('ADMIN_EMAIL', 'admin@pistonpro.com');
 define('ADMIN_USERNAME', 'System Admin');
 define('ADMIN_PASSWORD_HASH', '$2y$12$E95jioI02v5WvK8p32A2v.K9VnkQepl2qx/GTAv9gFTqrVdxvfSUS');
 
-#basic functions
+
 function is_get(): bool
 {
     return $_SERVER['REQUEST_METHOD'] === 'GET';
@@ -147,7 +147,7 @@ function auth(string ...$roles): void
         redirect('/pages/account/login.php');
     }
 
-    // 非 Admin 用户每次进入受保护页面，确认数据库里状态还是 Active
+    
     if (!is_admin()) {
         $stmt = $_db->prepare("SELECT UserID, Username, Email, PhoneNumber, Role, AccountStatus FROM `USER` WHERE UserID = ?");
         $stmt->execute([$_user->UserID]);

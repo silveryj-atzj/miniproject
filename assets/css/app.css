@@ -1,7 +1,4 @@
-/* ==========================================================================
-   BayTrac — Vehicle Repair Tracking & Management System
-   Path: C:\xampp\htdocs\baytrac\assets\css\style.css
-   ========================================================================== */
+rrrnnn\\\r\\\
 
 :root {
     --bg-primary: #01041a;
@@ -48,9 +45,7 @@
     --transition-fast: 0.18s ease;
 }
 
-/* --------------------------------------------------------------------------
-   Base Reset & Typography
-   -------------------------------------------------------------------------- */
+r
 *,
 *::before,
 *::after {
@@ -99,9 +94,7 @@ select {
     text-align: right;
 }
 
-/* --------------------------------------------------------------------------
-   Sticky Top Navigation Bar
-   -------------------------------------------------------------------------- */
+nr
 .navbar {
     position: sticky;
     top: 0;
@@ -230,9 +223,7 @@ select {
     border-radius: 2px;
 }
 
-/* --------------------------------------------------------------------------
-   Buttons
-   -------------------------------------------------------------------------- */
+n
 .btn {
     display: inline-flex;
     align-items: center;
@@ -293,9 +284,7 @@ select {
     transform: translateY(-1px);
 }
 
-/* --------------------------------------------------------------------------
-   Hero Video Banner (540px Full-Width)
-   -------------------------------------------------------------------------- */
+rnnr
 .page-wrapper {
     flex: 1;
 }
@@ -328,7 +317,7 @@ select {
     filter: contrast(1.06) saturate(1.12);
 }
 
-/* Horizontal linear gradient: #01041a on left fading to transparent on right */
+rnnrrnnnrnrnnr
 .hero-gradient-x {
     position: absolute;
     inset: 0;
@@ -343,7 +332,7 @@ select {
     );
 }
 
-/* Subtle bottom vignette blending hero smoothly into the page */
+nnnrn
 .hero-gradient-y {
     position: absolute;
     inset: 0;
@@ -429,7 +418,7 @@ select {
     gap: 14px;
 }
 
-/* Floating Bottom-Right Live Status Pill */
+n
 .hero-status-pill {
     position: absolute;
     right: 28px;
@@ -481,9 +470,7 @@ select {
     }
 }
 
-/* --------------------------------------------------------------------------
-   Dashboard Container & KPI Cards
-   -------------------------------------------------------------------------- */
+rnnrr
 .dashboard-container {
     max-width: var(--container-max);
     margin: 0 auto;
@@ -582,9 +569,7 @@ select {
     color: var(--text-secondary);
 }
 
-/* --------------------------------------------------------------------------
-   Live Service Bays Section & Filter Bar
-   -------------------------------------------------------------------------- */
+rnrr
 .bays-section {
     scroll-margin-top: calc(var(--nav-height) + 24px);
 }
@@ -669,9 +654,7 @@ select {
     background-color: rgba(112, 243, 255, 0.22);
 }
 
-/* --------------------------------------------------------------------------
-   Service Bays Table
-   -------------------------------------------------------------------------- */
+r
 .table-card {
     background-color: var(--bg-surface);
     border: 1px solid var(--border-subtle);
@@ -788,7 +771,7 @@ select {
     color: #cbd5e1;
 }
 
-/* Cyan Progress Bar */
+nrrr
 .progress-wrap {
     display: flex;
     align-items: center;
@@ -821,7 +804,7 @@ select {
     font-variant-numeric: tabular-nums;
 }
 
-/* Status Pill Badges */
+
 .status-pill {
     display: inline-flex;
     align-items: center;
@@ -861,7 +844,7 @@ select {
     border-color: var(--status-available-border);
 }
 
-/* Table Action Buttons */
+nn
 .btn-table {
     display: inline-flex;
     align-items: center;
@@ -916,9 +899,7 @@ select {
     font-size: 0.92rem;
 }
 
-/* --------------------------------------------------------------------------
-   Modals
-   -------------------------------------------------------------------------- */
+
 .modal-backdrop {
     position: fixed;
     inset: 0;
@@ -1056,9 +1037,7 @@ select {
     margin-top: 20px;
 }
 
-/* --------------------------------------------------------------------------
-   Toast Notifications
-   -------------------------------------------------------------------------- */
+n
 .toast-container {
     position: fixed;
     right: 24px;
@@ -1107,9 +1086,7 @@ select {
     }
 }
 
-/* --------------------------------------------------------------------------
-   Footer
-   -------------------------------------------------------------------------- */
+r
 .site-footer {
     margin-top: auto;
     background-color: var(--bg-surface);
@@ -1183,9 +1160,7 @@ select {
     box-shadow: 0 0 8px var(--accent-cyan);
 }
 
-/* --------------------------------------------------------------------------
-   Responsive Breakpoints
-   -------------------------------------------------------------------------- */
+nrn
 @media (max-width: 1180px) {
     .nav-links {
         gap: 2px;
@@ -1273,9 +1248,7 @@ select {
     }
 }
 
-/* ==========================================================================
-    Auth, Forms, Flash Alerts & Detail Extensions
-   ========================================================================== */
+rrnn
 .page-container {
     max-width: var(--container-max);
     margin: 0 auto;

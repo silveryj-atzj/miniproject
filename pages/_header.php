@@ -7,7 +7,7 @@ $_activePage = $_activePage ?? '';
 $_flashSuccess = temp('success');
 $_flashError   = temp('error');
 
-#Role Based Access Control (RBAC) for Navigation Menu
+
 $navItems = [
     ['id' => 'home', 'label' => 'Dashboard', 'href' => '/index.php'],
 ];

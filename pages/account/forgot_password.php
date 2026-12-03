@@ -18,9 +18,9 @@ if (is_get() && get('restart') === '1') {
 if (is_post()) {
     $action = post('action');
 
-    // ------------------------------------------------------------------
-    // Step 1：输入邮箱 -> 生成 6 位 OTP 存入 OTP_TOKEN 表
-    // ------------------------------------------------------------------
+    
+    
+    
     if ($action === 'request_otp') {
         $email = post('email');
 
@@ -38,12 +38,12 @@ if (is_post()) {
             } elseif (strcasecmp($u->AccountStatus, 'Active') !== 0) {
                 $_err['email'] = 'This account is deactivated.';
             } else {
-                // 把该用户旧的未使用 OTP 作废
+                
                 $_db->prepare("UPDATE `OTP_TOKEN` SET IsUsed = 1 WHERE UserID = ? AND IsUsed = 0")
                     ->execute([$u->UserID]);
 
                 $otpCode   = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
-                $expiresAt = date('Y-m-d H:i:s', time() + 300); // 5 分钟有效
+                $expiresAt = date('Y-m-d H:i:s', time() + 300); 
 
                 $ins = $_db->prepare("
                     INSERT INTO `OTP_TOKEN` (OtpCode, ExpiresAt, IsUsed, UserID)
@@ -60,9 +60,9 @@ if (is_post()) {
         }
     }
 
-    // ------------------------------------------------------------------
-    // Step 2：校验 OTP + 重置新密码
-    // ------------------------------------------------------------------
+    
+    
+    
     elseif ($action === 'reset_password' && !empty($_SESSION['reset_user_id'])) {
         $userId     = $_SESSION['reset_user_id'];
         $otpInput   = post('otp_code');

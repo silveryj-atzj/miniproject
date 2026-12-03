@@ -9,9 +9,9 @@ $phone    = $_user->PhoneNumber;
 if (is_post()) {
     $action = post('action');
 
-    // ------------------------------------------------------------------
-    // 操作 1：更新个人资料
-    // ------------------------------------------------------------------
+    
+    
+    
     if ($action === 'update_profile') {
         $username = post('username');
         $email    = post('email');
@@ -55,9 +55,9 @@ if (is_post()) {
         }
     }
 
-    // ------------------------------------------------------------------
-    // 操作 2：修改密码
-    // ------------------------------------------------------------------
+    
+    
+    
     elseif ($action === 'change_password') {
         $currentPwd = post('current_password');
         $newPwd     = post('new_password');
@@ -95,9 +95,9 @@ if (is_post()) {
         }
     }
 
-    // ------------------------------------------------------------------
-    // 操作 3：自助停用账号 (Soft Delete)
-    // ------------------------------------------------------------------
+    
+    
+    
     elseif ($action === 'deactivate') {
         $stmt = $_db->prepare("UPDATE `USER` SET AccountStatus = 'Deactivated' WHERE UserID = ?");
         $stmt->execute([$_user->UserID]);
@@ -127,7 +127,7 @@ require __DIR__ . '/../_header.php';
     </div>
 
     <div class="detail-grid">
-        <!-- 卡片 1：编辑个人联系信息 -->
+        
         <section class="card-panel">
             <h2 class="section-title" style="font-size: 1.35rem; margin-bottom: 16px;">Contact Details</h2>
             <form method="post" novalidate>
@@ -155,7 +155,7 @@ require __DIR__ . '/../_header.php';
             </form>
         </section>
 
-        <!-- 卡片 2：修改密码 -->
+        
         <section class="card-panel">
             <h2 class="section-title" style="font-size: 1.35rem; margin-bottom: 16px;">Change Password</h2>
             <form method="post" novalidate>
@@ -185,7 +185,7 @@ require __DIR__ . '/../_header.php';
         </section>
     </div>
 
-    <!-- 卡片 3：自助停用账号 -->
+    
     <section class="card-panel" style="border-color: rgba(248, 113, 113, 0.35);">
         <h2 class="section-title" style="font-size: 1.35rem; color: #f87171; margin-bottom: 8px;">Deactivate Account</h2>
         <p class="section-subtitle" style="margin-bottom: 16px;">
