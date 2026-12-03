@@ -1,4 +1,6 @@
 <?php
+require_once __DIR__ . '/_base.php';
+
 $_title = $_title ?? 'PistonPro';
 $_activePage = $_activePage ?? '';
 
