@@ -16,7 +16,6 @@ if (is_post()) {
     $password = post('password');
     $confirm  = post('confirm');
 
-    // 1. Username 验证
     if ($username === '') {
         $_err['username'] = 'Username is required.';
     } elseif (strlen($username) < 3 || strlen($username) > 50) {
@@ -25,7 +24,6 @@ if (is_post()) {
         $_err['username'] = 'This username is already taken.';
     }
 
-    // 2. Email 验证
     if ($email === '') {
         $_err['email'] = 'Email is required.';
     } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
@@ -34,7 +32,6 @@ if (is_post()) {
         $_err['email'] = 'This email is already registered.';
     }
 
-    // 3. 马来西亚手机号验证 (如 012-3456789 或 60123456789)
     if ($phone === '') {
         $_err['phone'] = 'Phone number is required.';
     } elseif (!preg_match('/^(?:60|0)1[0-9]-?[0-9]{7,8}$/', $phone)) {
@@ -43,7 +40,6 @@ if (is_post()) {
         $_err['phone'] = 'This phone number is already registered.';
     }
 
-    // 4. 密码强度与一致性验证
     if ($password === '') {
         $_err['password'] = 'Password is required.';
     } elseif (!preg_match('/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/', $password)) {
@@ -56,7 +52,6 @@ if (is_post()) {
         $_err['confirm'] = 'Passwords do not match.';
     }
 
-    // 5. 验证通过 -> 写入 USER 表
     if (!$_err) {
         $newId = generate_id('USER');
         $hash  = password_hash($password, PASSWORD_BCRYPT);
