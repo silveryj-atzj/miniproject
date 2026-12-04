@@ -1,0 +1,5 @@
+john_doe
+customer@test.com / Password123!
+
+tech_alex
+tech@test.com / Password123!
