@@ -96,7 +96,7 @@ require __DIR__ . '/pages/_header.php';
                 <span class="title-line">REPAIR.</span>
             </h1>
             <p class="hero-subtitle">
-                Centralized user access, digital vehicle logbooks, service history timelines, and automated maintenance due tracking.
+                Real-time performance across your entire workshop.
             </p>
             <div class="hero-actions">
                 <?php if ($_user): ?>

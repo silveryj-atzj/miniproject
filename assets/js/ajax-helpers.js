@@ -2,7 +2,7 @@ function showAjaxNotification(type, message, duration = 3000) {
     const container = $('#toastContainer');
     if (!container.length) return;
 
-    const color = type === 'error' ? '#f87171' : '#70F3FF';
+    const color = type === 'error' ? '#ff4444' : '#ffbc0d';
     const toast = $('<div>').addClass('toast').append(
         $('<span>').addClass('toast-accent').css({
             backgroundColor: color,

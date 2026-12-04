@@ -130,86 +130,25 @@ $_activePage = 'vehicles';
 require __DIR__ . '/../_header.php';
 ?>
 
+<?php $openRegisterModal = is_post() && !empty($_err); ?>
+
 <div class="page-container">
-    <div class="section-header">
-        <div class="section-heading">
-            <h1 class="section-title"><?= $isCustomer ? 'MY VEHICLES' : 'VEHICLE REGISTRY & HISTORY' ?></h1>
-            <p class="section-subtitle">
-                Register vehicles, search instantaneously by plate or VIN, and monitor upcoming maintenance cycles.
-            </p>
+    <div style="max-width: 1140px; margin: 0 auto;">
+        <div class="section-header">
+            <div class="section-heading">
+                <h1 class="section-title"><?= $isCustomer ? 'MY VEHICLES' : 'VEHICLE REGISTRY & HISTORY' ?></h1>
+                <p class="section-subtitle">
+                    Register vehicles, search instantaneously by plate or VIN, and monitor upcoming maintenance cycles.
+                </p>
+            </div>
+            <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+                <span class="role-pill">Showing <strong id="vehicleResultCount" class="text-cyan"><?= count($vehicles) ?></strong>&nbsp;vehicles</span>
+                <button type="button" class="btn btn-primary btn-sm" id="openRegisterVehicleBtn" data-open-modal="registerVehicleModal">
+                    <i class="fa-solid fa-plus"></i> Register Vehicle
+                </button>
+            </div>
         </div>
-        <span class="role-pill">Showing <strong id="vehicleResultCount" class="text-cyan"><?= count($vehicles) ?></strong>&nbsp;vehicles</span>
-    </div>
 
-    <div class="detail-grid" style="grid-template-columns: minmax(290px, 350px) 1fr; align-items: start;">
-        
-        <section class="card-panel">
-            <h2 class="section-title" style="font-size: 1.35rem; margin-bottom: 14px;">+ Register Vehicle</h2>
-            <form method="post" novalidate>
-                <?php if ($isStaff): ?>
-                    <div class="form-row">
-                        <label class="form-label" for="customer_id">Vehicle Owner (Customer)</label>
-                        <select id="customer_id" name="customer_id" class="form-input" required>
-                            <option value="">-- Select Customer --</option>
-                            <?php foreach ($customers as $c): ?>
-                                <option value="<?= encode($c->UserID) ?>" <?= $ownerId === $c->UserID ? 'selected' : '' ?>>
-                                    <?= encode($c->Username) ?> (<?= encode($c->UserID) ?>)
-                                </option>
-                            <?php endforeach; ?>
-                        </select>
-                        <?php err('customer_id'); ?>
-                    </div>
-                <?php endif; ?>
-
-                <div class="form-row">
-                    <label class="form-label" for="license_plate">License Plate</label>
-                    <input type="text" id="license_plate" name="license_plate" class="form-input"
-                           value="<?= encode($plate) ?>" placeholder="e.g. BPD 3105" style="text-transform: uppercase;" required>
-                    <?php err('license_plate'); ?>
-                </div>
-
-                <div class="form-row">
-                    <label class="form-label" for="vin">VIN (17 Characters)</label>
-                    <input type="text" id="vin" name="vin" class="form-input" maxlength="17"
-                           value="<?= encode($vin) ?>" placeholder="e.g. 1HGCM82633A004352" style="text-transform: uppercase;" required>
-                    <?php err('vin'); ?>
-                </div>
-
-                <div class="form-grid-2">
-                    <div class="form-row">
-                        <label class="form-label" for="make">Make</label>
-                        <input type="text" id="make" name="make" class="form-input"
-                               value="<?= encode($make) ?>" placeholder="e.g. Honda" required>
-                        <?php err('make'); ?>
-                    </div>
-                    <div class="form-row">
-                        <label class="form-label" for="model">Model</label>
-                        <input type="text" id="model" name="model" class="form-input"
-                               value="<?= encode($model) ?>" placeholder="e.g. Civic" required>
-                        <?php err('model'); ?>
-                    </div>
-                </div>
-
-                <div class="form-grid-2">
-                    <div class="form-row">
-                        <label class="form-label" for="year">Year</label>
-                        <input type="number" id="year" name="year" class="form-input"
-                               value="<?= encode($year) ?>" placeholder="2023" required>
-                        <?php err('year'); ?>
-                    </div>
-                    <div class="form-row">
-                        <label class="form-label" for="current_mileage">Mileage (km)</label>
-                        <input type="number" id="current_mileage" name="current_mileage" class="form-input"
-                               value="<?= encode($mileage) ?>" placeholder="15000" min="0" max="2000000" required>
-                        <?php err('current_mileage'); ?>
-                    </div>
-                </div>
-
-                <button type="submit" class="btn btn-primary btn-sm" style="width: 100%;">Register Vehicle</button>
-            </form>
-        </section>
-
-        
         <section>
             <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 16px;">
                 <input type="text" id="vehicleSearchInput" class="form-input" style="flex: 1; min-width: 220px;"
@@ -279,6 +218,81 @@ require __DIR__ . '/../_header.php';
                 </div>
             </div>
         </section>
+    </div>
+</div>
+
+<!-- Register Vehicle Modal -->
+<div class="modal-backdrop" id="registerVehicleModal"<?= $openRegisterModal ? '' : ' hidden' ?>>
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="registerVehicleModalTitle">
+        <div class="modal-header">
+            <h2 class="modal-title" id="registerVehicleModalTitle">+ Register Vehicle</h2>
+            <button type="button" class="modal-close" data-close-modal="registerVehicleModal" aria-label="Close modal">&times;</button>
+        </div>
+        <form method="post" class="modal-body" novalidate>
+            <?php if ($isStaff): ?>
+                <div class="form-row">
+                    <label class="form-label" for="customer_id">Vehicle Owner (Customer)</label>
+                    <select id="customer_id" name="customer_id" class="form-input" required>
+                        <option value="">-- Select Customer --</option>
+                        <?php foreach ($customers as $c): ?>
+                            <option value="<?= encode($c->UserID) ?>" <?= $ownerId === $c->UserID ? 'selected' : '' ?>>
+                                <?= encode($c->Username) ?> (<?= encode($c->UserID) ?>)
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                    <?php err('customer_id'); ?>
+                </div>
+            <?php endif; ?>
+
+            <div class="form-row">
+                <label class="form-label" for="license_plate">License Plate</label>
+                <input type="text" id="license_plate" name="license_plate" class="form-input"
+                       value="<?= encode($plate) ?>" placeholder="e.g. BPD 3105" style="text-transform: uppercase;" required>
+                <?php err('license_plate'); ?>
+            </div>
+
+            <div class="form-row">
+                <label class="form-label" for="vin">VIN (17 Characters)</label>
+                <input type="text" id="vin" name="vin" class="form-input" maxlength="17"
+                       value="<?= encode($vin) ?>" placeholder="e.g. 1HGCM82633A004352" style="text-transform: uppercase;" required>
+                <?php err('vin'); ?>
+            </div>
+
+            <div class="form-grid-2">
+                <div class="form-row">
+                    <label class="form-label" for="make">Make</label>
+                    <input type="text" id="make" name="make" class="form-input"
+                           value="<?= encode($make) ?>" placeholder="e.g. Honda" required>
+                    <?php err('make'); ?>
+                </div>
+                <div class="form-row">
+                    <label class="form-label" for="model">Model</label>
+                    <input type="text" id="model" name="model" class="form-input"
+                           value="<?= encode($model) ?>" placeholder="e.g. Civic" required>
+                    <?php err('model'); ?>
+                </div>
+            </div>
+
+            <div class="form-grid-2">
+                <div class="form-row">
+                    <label class="form-label" for="year">Year</label>
+                    <input type="number" id="year" name="year" class="form-input"
+                           value="<?= encode($year) ?>" placeholder="2023" required>
+                    <?php err('year'); ?>
+                </div>
+                <div class="form-row">
+                    <label class="form-label" for="current_mileage">Mileage (km)</label>
+                    <input type="number" id="current_mileage" name="current_mileage" class="form-input"
+                           value="<?= encode($mileage) ?>" placeholder="15000" min="0" max="2000000" required>
+                    <?php err('current_mileage'); ?>
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" class="btn btn-glass btn-sm" data-close-modal="registerVehicleModal">Cancel</button>
+                <button type="submit" class="btn btn-primary btn-sm">Register Vehicle</button>
+            </div>
+        </form>
     </div>
 </div>
 

@@ -36,6 +36,9 @@ if ($_user) {
     <link rel="icon" type="image/svg+xml" href="/assets/resources/images/logo-favicon.svg">
     <link rel="shortcut icon" type="image/png" href="/assets/resources/images/logo-favicon.png">
     <title><?= encode($_title) ?></title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/assets/css/app.css">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
@@ -49,8 +52,8 @@ if ($_user) {
             <a href="/index.php" class="brand">
                 <span class="brand-mark" aria-hidden="true">
                     <svg width="26" height="26" viewBox="0 0 28 28" fill="none">
-                        <path d="M4 7.5L14 2L24 7.5V20.5L14 26L4 20.5V7.5Z" stroke="#70F3FF" stroke-width="2"/>
-                        <path d="M9.5 14L13 17.5L19 10.5" stroke="#70F3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                        <path d="M4 7.5L14 2L24 7.5V20.5L14 26L4 20.5V7.5Z" stroke="#ffbc0d" stroke-width="2"/>
+                        <path d="M9.5 14L13 17.5L19 10.5" stroke="#ffbc0d" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
                     </svg>
                 </span>
                 <span class="brand-text">PISTON<span class="brand-accent">PRO</span></span>
