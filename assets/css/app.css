@@ -972,8 +972,8 @@ select {
     width: 100%;
     padding: 10px 12px;
     border-radius: var(--radius-sm);
-    border: 1px solid var(--border-subtle);
-    background-color: var(--bg-primary);
+    border: 2px solid #70F3FF;
+    background-color: #070d2b;
     color: var(--text-primary);
     font-size: 0.9rem;
     outline: none;
@@ -1345,7 +1345,7 @@ select {
 
 .card-panel {
     background-color: var(--bg-surface);
-    border: 1px solid var(--border-subtle);
+    border: 2px solid #70F3FF;
     border-radius: var(--radius-lg);
     padding: 24px;
     margin-bottom: 24px;
