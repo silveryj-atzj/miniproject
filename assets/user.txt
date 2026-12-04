@@ -6,3 +6,5 @@ tech@test.com / Password123!
 
 Admin
 admin@puistonpro.com / Admin@123
+
+testing
