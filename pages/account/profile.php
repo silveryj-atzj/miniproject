@@ -263,6 +263,9 @@ if (is_post()) {
     }
 }
 
+$profileEditOpen = is_post() && post('action') === 'update_profile' && !empty($_err);
+$pwdEditOpen     = is_post() && post('action') === 'change_password' && !empty($_err);
+
 $_title      = 'My Profile — PistonPro';
 $_activePage = 'profile';
 require __DIR__ . '/../_header.php';
@@ -336,7 +339,7 @@ require __DIR__ . '/../_header.php';
         </div>
     </section>
 
-    <div class="detail-grid">
+    <div class="detail-grid" style="align-items: start;">
         <section class="card-panel">
             <h2 class="section-title" style="font-size: 1.35rem; margin-bottom: 16px;">Contact Details</h2>
             <form method="post" id="updateProfileForm" data-account-check="profile" novalidate>
@@ -344,67 +347,83 @@ require __DIR__ . '/../_header.php';
 
                 <div class="form-row">
                     <label class="form-label" for="username">Username</label>
-                    <input type="text" id="username" name="username" class="form-input" data-trim value="<?= encode($username) ?>" required>
+                    <input type="text" id="username" name="username" class="form-input" data-trim
+                           data-orig="<?= encode($username) ?>" value="<?= encode($username) ?>"
+                           <?= $profileEditOpen ? '' : 'disabled' ?> required>
                     <?php err('username'); ?>
                 </div>
 
                 <div class="form-row">
                     <label class="form-label" for="email">Email Address</label>
-                    <input type="email" id="email" name="email" class="form-input" data-trim value="<?= encode($email) ?>" required>
+                    <input type="email" id="email" name="email" class="form-input" data-trim
+                           data-orig="<?= encode($email) ?>" value="<?= encode($email) ?>"
+                           <?= $profileEditOpen ? '' : 'disabled' ?> required>
                     <?php err('email'); ?>
                 </div>
 
                 <div class="form-row">
                     <label class="form-label" for="phone">Phone Number</label>
-                    <input type="text" id="phone" name="phone" class="form-input" data-trim value="<?= encode($phone) ?>" required>
+                    <input type="text" id="phone" name="phone" class="form-input" data-trim
+                           data-orig="<?= encode($phone) ?>" value="<?= encode($phone) ?>"
+                           <?= $profileEditOpen ? '' : 'disabled' ?> required>
                     <?php err('phone'); ?>
                 </div>
 
-                <button type="submit" class="btn btn-primary btn-sm">Save Profile Changes</button>
+                <div class="form-actions">
+                    <button type="button" id="editProfileBtn" class="btn btn-primary btn-sm"<?= $profileEditOpen ? ' hidden' : '' ?>>Edit</button>
+                    <button type="submit" id="saveProfileBtn" class="btn btn-primary btn-sm"<?= $profileEditOpen ? '' : ' hidden' ?>>Save</button>
+                    <button type="button" id="cancelProfileBtn" class="btn btn-glass btn-sm"<?= $profileEditOpen ? '' : ' hidden' ?>>Cancel</button>
+                </div>
             </form>
         </section>
 
         <section class="card-panel">
             <h2 class="section-title" style="font-size: 1.35rem; margin-bottom: 16px;">Change Password</h2>
-            <form method="post" id="changePasswordForm" novalidate>
-                <input type="hidden" name="action" value="change_password">
+            <button type="button" id="openChangePasswordBtn" class="btn btn-primary btn-sm"<?= $pwdEditOpen ? ' hidden' : '' ?>>Change</button>
+            <div id="changePasswordFormWrap"<?= $pwdEditOpen ? '' : ' hidden' ?>>
+                <form method="post" id="changePasswordForm" novalidate>
+                    <input type="hidden" name="action" value="change_password">
 
-                <div class="form-row">
-                    <label class="form-label" for="current_password">Current Password</label>
-                    <div class="password-field">
-                        <input type="password" id="current_password" name="current_password" class="form-input" required>
-                        <button type="button" class="password-toggle-btn" aria-label="Show password">
-                            <i class="fa-regular fa-eye"></i>
-                        </button>
+                    <div class="form-row">
+                        <label class="form-label" for="current_password">Current Password</label>
+                        <div class="password-field">
+                            <input type="password" id="current_password" name="current_password" class="form-input" required>
+                            <button type="button" class="password-toggle-btn" aria-label="Show password">
+                                <i class="fa-regular fa-eye"></i>
+                            </button>
+                        </div>
+                        <?php err('current_password'); ?>
                     </div>
-                    <?php err('current_password'); ?>
-                </div>
 
-                <div class="form-row">
-                    <label class="form-label" for="new_password">New Password</label>
-                    <div class="password-field">
-                        <input type="password" id="new_password" name="new_password" class="form-input"
-                               placeholder="Min 8 chars, upper + lower + digit" required>
-                        <button type="button" class="password-toggle-btn" aria-label="Show password">
-                            <i class="fa-regular fa-eye"></i>
-                        </button>
+                    <div class="form-row">
+                        <label class="form-label" for="new_password">New Password</label>
+                        <div class="password-field">
+                            <input type="password" id="new_password" name="new_password" class="form-input"
+                                   placeholder="Min 8 chars, upper + lower + digit" required>
+                            <button type="button" class="password-toggle-btn" aria-label="Show password">
+                                <i class="fa-regular fa-eye"></i>
+                            </button>
+                        </div>
+                        <?php err('new_password'); ?>
                     </div>
-                    <?php err('new_password'); ?>
-                </div>
 
-                <div class="form-row">
-                    <label class="form-label" for="confirm_password">Confirm New Password</label>
-                    <div class="password-field">
-                        <input type="password" id="confirm_password" name="confirm_password" class="form-input" required>
-                        <button type="button" class="password-toggle-btn" aria-label="Show password">
-                            <i class="fa-regular fa-eye"></i>
-                        </button>
+                    <div class="form-row">
+                        <label class="form-label" for="confirm_password">Confirm New Password</label>
+                        <div class="password-field">
+                            <input type="password" id="confirm_password" name="confirm_password" class="form-input" required>
+                            <button type="button" class="password-toggle-btn" aria-label="Show password">
+                                <i class="fa-regular fa-eye"></i>
+                            </button>
+                        </div>
+                        <?php err('confirm_password'); ?>
                     </div>
-                    <?php err('confirm_password'); ?>
-                </div>
 
-                <button type="submit" class="btn btn-primary btn-sm">Update Password</button>
-            </form>
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-primary btn-sm">Update Password</button>
+                        <button type="button" id="cancelChangePasswordBtn" class="btn btn-glass btn-sm">Cancel</button>
+                    </div>
+                </form>
+            </div>
         </section>
     </div>
 

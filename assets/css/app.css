@@ -1024,6 +1024,20 @@ textarea {
     box-shadow: 0 0 0 3px rgba(255, 188, 13, 0.16);
 }
 
+.form-input:disabled {
+    opacity: 0.72;
+    background-color: #121212;
+    border-color: rgba(255, 255, 255, 0.14);
+    cursor: not-allowed;
+}
+
+.form-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
 .form-range {
     width: 100%;
     accent-color: var(--accent-cyan);

@@ -9,10 +9,6 @@
             </div>
 
             <div class="footer-meta">
-                <span class="db-badge db-online">
-                    <span class="db-dot"></span>
-                    MySQL Connected (miniproject)
-                </span>
                 <span class="footer-copy">&copy; <?= date('Y') ?> PistonPro Workshop</span>
             </div>
         </div>

@@ -117,11 +117,10 @@ require __DIR__ . '/pages/_header.php';
 
 <div class="dashboard-container">
     <section class="kpi-section" aria-label="System Overview">
-        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px;">
+        <div style="display: flex; justify-content: flex-start; align-items: center; margin-bottom: 14px;">
             <span id="kpiLastUpdated" class="text-muted" style="font-size: 0.82rem;">
                 Live synced &bull; <?= date('H:i:s') ?>
             </span>
-            <button type="button" id="refreshKpisBtn" class="btn btn-glass btn-sm">Refresh KPIs</button>
         </div>
         <div class="kpi-grid" id="dashboardKpiGrid">
             <?php foreach ($kpis as $idx => $kpi): ?>

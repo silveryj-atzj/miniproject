@@ -184,6 +184,7 @@ $(() => {
         let timer    = null;
 
         function runCheck() {
+            if ($input.prop('disabled')) return;
             const val = $input.val().trim();
             if (!val) {
                 setFieldHint($input, '', '');
@@ -499,9 +500,38 @@ $(() => {
 $(() => {
     const $profileForm = $('#updateProfileForm');
     if ($profileForm.length) {
+        const $fields   = $profileForm.find('#username, #email, #phone');
+        const $editBtn  = $('#editProfileBtn');
+        const $saveBtn  = $('#saveProfileBtn');
+        const $cancelBtn = $('#cancelProfileBtn');
+
+        function setProfileEditMode(editing) {
+            $fields.prop('disabled', !editing);
+            $editBtn.prop('hidden', editing);
+            $saveBtn.prop('hidden', !editing);
+            $cancelBtn.prop('hidden', !editing);
+            if (editing) {
+                $fields.first().trigger('focus');
+            } else {
+                clearFormHints($profileForm);
+            }
+        }
+
+        $editBtn.on('click', () => setProfileEditMode(true));
+
+        $cancelBtn.on('click', () => {
+            $fields.each(function () {
+                const $el = $(this);
+                $el.val($el.attr('data-orig') || '');
+            });
+            setProfileEditMode(false);
+        });
+
         $profileForm.on('submit', function (e) {
             e.preventDefault();
-            const $btn = $profileForm.find('button[type="submit"]');
+            if ($fields.first().prop('disabled')) return;
+
+            const $btn = $saveBtn;
             clearFormHints($profileForm);
             setButtonLoading($btn, true, 'Saving...');
 
@@ -512,6 +542,10 @@ $(() => {
                 dataType: 'json',
             }).done((res) => {
                 if (res.status === 'success') {
+                    if (res.username) $('#username').val(res.username).attr('data-orig', res.username);
+                    if (res.email) $('#email').val(res.email).attr('data-orig', res.email);
+                    if (res.phone) $('#phone').val(res.phone).attr('data-orig', res.phone);
+
                     if (res.username && res.role) {
                         $('#navUserLabel').text(`${res.username} (${res.role})`);
                     }
@@ -525,6 +559,7 @@ $(() => {
                             $fallback.text(res.initial);
                         }
                     }
+                    setProfileEditMode(false);
                     showAjaxNotification('success', res.message || 'Profile updated.');
                 } else {
                     handleAjaxResponseError(res, $profileForm, 'Failed to update profile.');
@@ -537,8 +572,29 @@ $(() => {
         });
     }
 
-    const $pwdForm = $('#changePasswordForm');
+    const $pwdForm     = $('#changePasswordForm');
+    const $pwdWrap     = $('#changePasswordFormWrap');
+    const $openPwdBtn  = $('#openChangePasswordBtn');
+    const $cancelPwdBtn = $('#cancelChangePasswordBtn');
     if ($pwdForm.length) {
+        function setPasswordEditMode(open) {
+            $openPwdBtn.prop('hidden', open);
+            $pwdWrap.prop('hidden', !open);
+            if (open) {
+                $('#current_password').trigger('focus');
+            } else {
+                $pwdForm[0].reset();
+                $pwdForm.find('.password-field input').attr('type', 'password');
+                $pwdForm.find('.password-toggle-btn')
+                    .attr('aria-label', 'Show password')
+                    .find('i').removeClass('fa-eye-slash').addClass('fa-eye');
+                clearFormHints($pwdForm);
+            }
+        }
+
+        $openPwdBtn.on('click', () => setPasswordEditMode(true));
+        $cancelPwdBtn.on('click', () => setPasswordEditMode(false));
+
         $pwdForm.on('submit', function (e) {
             e.preventDefault();
             const $btn = $pwdForm.find('button[type="submit"]');
@@ -552,7 +608,7 @@ $(() => {
                 dataType: 'json',
             }).done((res) => {
                 if (res.status === 'success') {
-                    $pwdForm[0].reset();
+                    setPasswordEditMode(false);
                     showAjaxNotification('success', res.message || 'Password updated.');
                 } else {
                     handleAjaxResponseError(res, $pwdForm, 'Failed to update password.');
@@ -1212,29 +1268,22 @@ $(() => {
 });
 
 
-// Dashboard KPI live polling & manual refresh
+// Dashboard KPI live 15s auto-polling
 $(() => {
-    const $kpiGrid    = $('#dashboardKpiGrid');
-    const $refreshBtn = $('#refreshKpisBtn');
-    const $lastSync   = $('#kpiLastUpdated');
+    const $kpiGrid  = $('#dashboardKpiGrid');
+    const $lastSync = $('#kpiLastUpdated');
 
     if (!$kpiGrid.length) return;
 
     let pollTimer = null;
 
-    function fetchDashboardKpis(isManual = false) {
-        if (isManual) {
-            setButtonLoading($refreshBtn, true, 'Refreshing...');
-        }
-
+    function fetchDashboardKpis() {
         $.getJSON('/api/dashboard/kpis.php', (res) => {
             if (res.status !== 'success') {
                 if (res.redirect && pollTimer) {
                     clearInterval(pollTimer);
                     pollTimer = null;
-                }
-                if (isManual || res.redirect) {
-                    handleAjaxResponseError(res, null, 'Failed to refresh dashboard metrics.');
+                    handleAjaxResponseError(res, null, 'Session expired.');
                 }
                 return;
             }
@@ -1251,28 +1300,14 @@ $(() => {
             if (res.updatedAt) {
                 $lastSync.text(`Live synced \u2022 ${res.updatedAt}`);
             }
-
-            if (isManual) {
-                showAjaxNotification('success', 'Dashboard metrics refreshed.');
-            }
-        }).fail((xhr) => {
-            if (isManual) {
-                handleAjaxNetworkFail(xhr, 'Network error while refreshing KPIs.');
-            }
-        }).always(() => {
-            if (isManual) {
-                setButtonLoading($refreshBtn, false);
-            }
         });
     }
 
-    $refreshBtn.on('click', () => fetchDashboardKpis(true));
-
     pollTimer = setInterval(() => {
         if (document.visibilityState === 'visible') {
-            fetchDashboardKpis(false);
+            fetchDashboardKpis();
         }
-    }, 30000);
+    }, 15000);
 });
 
 
