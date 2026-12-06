@@ -716,3 +716,67 @@ $(() => {
         });
     });
 });
+
+
+// Dashboard KPI live polling & manual refresh
+$(() => {
+    const $kpiGrid    = $('#dashboardKpiGrid');
+    const $refreshBtn = $('#refreshKpisBtn');
+    const $lastSync   = $('#kpiLastUpdated');
+
+    if (!$kpiGrid.length) return;
+
+    let pollTimer = null;
+
+    function fetchDashboardKpis(isManual = false) {
+        if (isManual) {
+            setButtonLoading($refreshBtn, true, 'Refreshing...');
+        }
+
+        $.getJSON('/api/dashboard/kpis.php', (res) => {
+            if (res.status !== 'success') {
+                if (res.redirect && pollTimer) {
+                    clearInterval(pollTimer);
+                    pollTimer = null;
+                }
+                if (isManual || res.redirect) {
+                    handleAjaxResponseError(res, null, 'Failed to refresh dashboard metrics.');
+                }
+                return;
+            }
+
+            const items = res.kpis || [];
+            items.forEach((item, idx) => {
+                const $card = $kpiGrid.find(`.kpi-card[data-kpi-index="${idx}"]`);
+                if (!$card.length) return;
+                $card.find('.kpi-label').text(item.label ?? '');
+                $card.find('.kpi-value').text(item.value ?? 0);
+                $card.find('.kpi-meta').text(item.meta ?? '');
+            });
+
+            if (res.updatedAt) {
+                $lastSync.text(`Live synced \u2022 ${res.updatedAt}`);
+            }
+
+            if (isManual) {
+                showAjaxNotification('success', 'Dashboard metrics refreshed.');
+            }
+        }).fail((xhr) => {
+            if (isManual) {
+                handleAjaxNetworkFail(xhr, 'Network error while refreshing KPIs.');
+            }
+        }).always(() => {
+            if (isManual) {
+                setButtonLoading($refreshBtn, false);
+            }
+        });
+    }
+
+    $refreshBtn.on('click', () => fetchDashboardKpis(true));
+
+    pollTimer = setInterval(() => {
+        if (document.visibilityState === 'visible') {
+            fetchDashboardKpis(false);
+        }
+    }, 30000);
+});

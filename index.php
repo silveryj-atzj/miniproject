@@ -117,9 +117,15 @@ require __DIR__ . '/pages/_header.php';
 
 <div class="dashboard-container">
     <section class="kpi-section" aria-label="System Overview">
-        <div class="kpi-grid">
-            <?php foreach ($kpis as $kpi): ?>
-                <article class="kpi-card kpi-<?= encode($kpi['accent']) ?>">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px;">
+            <span id="kpiLastUpdated" class="text-muted" style="font-size: 0.82rem;">
+                Live synced &bull; <?= date('H:i:s') ?>
+            </span>
+            <button type="button" id="refreshKpisBtn" class="btn btn-glass btn-sm">Refresh KPIs</button>
+        </div>
+        <div class="kpi-grid" id="dashboardKpiGrid">
+            <?php foreach ($kpis as $idx => $kpi): ?>
+                <article class="kpi-card kpi-<?= encode($kpi['accent']) ?>" data-kpi-index="<?= (int) $idx ?>">
                     <div class="kpi-header">
                         <span class="kpi-label"><?= encode($kpi['label']) ?></span>
                     </div>
