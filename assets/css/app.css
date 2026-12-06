@@ -1402,3 +1402,11 @@ textarea {
     grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
     gap: 20px;
 }
+
+.ok {
+    display: block;
+    margin-top: 5px;
+    font-size: 0.78rem;
+    color: #4ade80;
+    font-weight: 500;
+}
