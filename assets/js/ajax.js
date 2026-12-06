@@ -183,3 +183,137 @@ $(() => {
         });
     });
 });
+
+
+// Admin user directory live search, role filter & create technician
+$(() => {
+    const $tableBody   = $('#userTableBody');
+    const $searchForm  = $('#userSearchForm');
+    const $searchInput = $('#userSearchInput');
+    const $roleFilter  = $('#userRoleFilter');
+    const $roleHidden  = $('#userRoleHidden');
+
+    if (!$tableBody.length) return;
+
+    let latestUserReq = 0;
+
+    function fetchUsers() {
+        const reqId = ++latestUserReq;
+        const role  = $roleHidden.val() || 'all';
+        const q     = $searchInput.val().trim();
+
+        $.getJSON('/api/admin/users_search.php', { role, q }, (res) => {
+            if (reqId !== latestUserReq) return;
+
+            if (res.status !== 'success') {
+                handleAjaxResponseError(res, null, 'Failed to load users.');
+                return;
+            }
+
+            const rows = res.users || [];
+            if (!rows.length) {
+                $tableBody.html('<tr><td colspan="7" class="table-empty">No matching user accounts found.</td></tr>');
+                return;
+            }
+
+            const html = rows.map((u) => {
+                const isActive = String(u.AccountStatus).toLowerCase() === 'active';
+                const isTech   = String(u.Role).toLowerCase() === 'technician';
+                const created  = String(u.CreatedAt || '').slice(0, 10);
+
+                return `
+                    <tr>
+                        <td><span class="bay-chip">${escapeHtml(u.UserID)}</span></td>
+                        <td><strong>${escapeHtml(u.Username)}</strong></td>
+                        <td class="text-muted">${escapeHtml(u.Email)}</td>
+                        <td>${escapeHtml(u.PhoneNumber)}</td>
+                        <td>
+                            <span class="status-pill ${isTech ? 'status-in-progress' : 'status-open-job'}">
+                                ${escapeHtml(u.Role)}
+                            </span>
+                        </td>
+                        <td>
+                            <span class="status-pill ${isActive ? 'status-available' : 'status-danger'}">
+                                ${escapeHtml(u.AccountStatus)}
+                            </span>
+                        </td>
+                        <td class="text-muted">${escapeHtml(created)}</td>
+                    </tr>
+                `;
+            }).join('');
+
+            $tableBody.html(html);
+        }).fail((xhr) => {
+            if (reqId !== latestUserReq) return;
+            handleAjaxNetworkFail(xhr, 'Network error while searching users.');
+        });
+    }
+
+    window.refreshAdminUsersTable = fetchUsers;
+
+    $roleFilter.on('click', '.filter-btn', function (e) {
+        e.preventDefault();
+        const $btn = $(this);
+        const role = $btn.data('role') || 'all';
+
+        $roleFilter.find('.filter-btn').removeClass('active');
+        $btn.addClass('active');
+        $roleHidden.val(role);
+        fetchUsers();
+    });
+
+    let timer = null;
+    $searchInput.on('input', () => {
+        clearTimeout(timer);
+        timer = setTimeout(fetchUsers, 250);
+    });
+
+    $searchForm.on('submit', (e) => {
+        e.preventDefault();
+        clearTimeout(timer);
+        fetchUsers();
+    });
+
+    $('#userSearchResetBtn').on('click', () => {
+        clearTimeout(timer);
+        $searchInput.val('');
+        $roleHidden.val('all');
+        $roleFilter.find('.filter-btn').removeClass('active')
+            .filter('[data-role="all"]').addClass('active');
+        fetchUsers();
+    });
+});
+
+$(() => {
+    const $form = $('#createTechForm');
+    if (!$form.length) return;
+
+    $form.on('submit', function (e) {
+        e.preventDefault();
+        const $btn = $form.find('button[type="submit"]');
+        clearFormHints($form);
+        setButtonLoading($btn, true, 'Creating...');
+
+        $.ajax({
+            url: '/pages/admin/users.php',
+            method: 'POST',
+            data: $form.serialize(),
+            dataType: 'json',
+        }).done((res) => {
+            if (res.status === 'success') {
+                $form[0].reset();
+                clearFormHints($form);
+                showAjaxNotification('success', res.message || 'Technician created.');
+                if (typeof window.refreshAdminUsersTable === 'function') {
+                    window.refreshAdminUsersTable();
+                }
+            } else {
+                handleAjaxResponseError(res, $form, 'Could not create technician.');
+            }
+        }).fail((xhr) => {
+            handleAjaxNetworkFail(xhr, 'Network error while creating technician.');
+        }).always(() => {
+            setButtonLoading($btn, false);
+        });
+    });
+});

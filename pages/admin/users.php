@@ -46,22 +46,39 @@ if (is_post()) {
         $_err['password'] = 'Min 8 chars with uppercase, lowercase, and a number.';
     }
 
-    if ($confirm !== $password) {
+    if ($confirm === '') {
+        $_err['confirm'] = 'Please confirm the password.';
+    } elseif ($confirm !== $password) {
         $_err['confirm'] = 'Passwords do not match.';
     }
 
-    if (!$_err) {
+    if ($_err) {
+        if (is_ajax()) {
+            ajax_response('error', 'Please fix the highlighted errors.', ['errors' => $_err]);
+        }
+    } else {
         $newId = generate_id('USER');
         $hash  = password_hash($password, PASSWORD_BCRYPT);
 
-        $stmt = $_db->prepare("
-            INSERT INTO `USER` (UserID, Username, Email, PasswordHash, PhoneNumber, Role, AccountStatus)
-            VALUES (?, ?, ?, ?, ?, 'Technician', 'Active')
-        ");
-        $stmt->execute([$newId, $username, $email, $hash, $phone]);
+        try {
+            $stmt = $_db->prepare("
+                INSERT INTO `USER` (UserID, Username, Email, PasswordHash, PhoneNumber, Role, AccountStatus)
+                VALUES (?, ?, ?, ?, ?, 'Technician', 'Active')
+            ");
+            $stmt->execute([$newId, $username, $email, $hash, $phone]);
 
-        temp('success', "Technician account {$newId} ({$username}) created.");
-        redirect('/pages/admin/users.php');
+            if (is_ajax()) {
+                ajax_response('success', "Technician account {$newId} ({$username}) created.", ['user_id' => $newId]);
+            }
+
+            temp('success', "Technician account {$newId} ({$username}) created.");
+            redirect('/pages/admin/users.php');
+        } catch (Throwable $e) {
+            if (is_ajax()) {
+                ajax_response('error', 'Failed to create technician account. Duplicate value or database error.');
+            }
+            $_err['username'] = 'Failed to create technician account. Please try again.';
+        }
     }
 }
 
@@ -105,10 +122,10 @@ require __DIR__ . '/../_header.php';
             </p>
         </div>
 
-        <div class="filter-bar">
-            <a href="?role=all" class="filter-btn<?= $roleFilter === 'all' ? ' active' : '' ?>">All</a>
-            <a href="?role=Customer" class="filter-btn<?= $roleFilter === 'Customer' ? ' active' : '' ?>">Customers</a>
-            <a href="?role=Technician" class="filter-btn<?= $roleFilter === 'Technician' ? ' active' : '' ?>">Technicians</a>
+        <div class="filter-bar" id="userRoleFilter">
+            <a href="?role=all" data-role="all" class="filter-btn<?= $roleFilter === 'all' ? ' active' : '' ?>">All</a>
+            <a href="?role=Customer" data-role="Customer" class="filter-btn<?= $roleFilter === 'Customer' ? ' active' : '' ?>">Customers</a>
+            <a href="?role=Technician" data-role="Technician" class="filter-btn<?= $roleFilter === 'Technician' ? ' active' : '' ?>">Technicians</a>
         </div>
     </div>
 
@@ -116,7 +133,7 @@ require __DIR__ . '/../_header.php';
         
         <section class="card-panel">
             <h2 class="section-title" style="font-size: 1.35rem; margin-bottom: 14px;">+ Create Technician</h2>
-            <form method="post" data-account-check novalidate>
+            <form method="post" id="createTechForm" data-account-check novalidate>
                 <div class="form-row">
                     <label class="form-label" for="username">Username</label>
                     <input type="text" id="username" name="username" class="form-input"
@@ -157,14 +174,12 @@ require __DIR__ . '/../_header.php';
 
         
         <section>
-            <form method="get" style="display: flex; gap: 10px; margin-bottom: 16px;">
-                <input type="hidden" name="role" value="<?= encode($roleFilter) ?>">
-                <input type="text" name="q" class="form-input" value="<?= encode($keyword) ?>"
+            <form method="get" id="userSearchForm" style="display: flex; gap: 10px; margin-bottom: 16px;">
+                <input type="hidden" name="role" id="userRoleHidden" value="<?= encode($roleFilter) ?>">
+                <input type="text" id="userSearchInput" name="q" class="form-input" value="<?= encode($keyword) ?>"
                        placeholder="Search by UserID, username, email, or phone...">
                 <button type="submit" class="btn btn-glass btn-sm">Search</button>
-                <?php if ($keyword !== ''): ?>
-                    <a href="?role=<?= encode($roleFilter) ?>" class="btn btn-glass btn-sm">Reset</a>
-                <?php endif; ?>
+                <button type="button" id="userSearchResetBtn" class="btn btn-glass btn-sm">Reset</button>
             </form>
 
             <div class="table-card">
@@ -181,7 +196,7 @@ require __DIR__ . '/../_header.php';
                                 <th>Created</th>
                             </tr>
                         </thead>
-                        <tbody>
+                        <tbody id="userTableBody">
                             <?php if (!$users): ?>
                                 <tr>
                                     <td colspan="7" class="table-empty">No matching user accounts found.</td>
