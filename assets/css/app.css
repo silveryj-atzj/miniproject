@@ -1471,3 +1471,126 @@ textarea {
     accent-color: var(--accent-cyan);
     cursor: pointer;
 }
+
+.auth-card-wide {
+    max-width: 520px;
+}
+
+.auth-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--accent-cyan);
+    background-color: rgba(255, 188, 13, 0.12);
+    border: 1px solid rgba(255, 188, 13, 0.35);
+    border-radius: var(--radius-pill);
+    padding: 4px 10px;
+    margin-bottom: 10px;
+}
+
+.auth-steps {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-bottom: 20px;
+}
+
+.auth-step {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-subtle);
+    background-color: rgba(255, 255, 255, 0.02);
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--text-muted);
+}
+
+.auth-step.active {
+    border-color: var(--accent-cyan);
+    background-color: rgba(255, 188, 13, 0.1);
+    color: var(--accent-gold);
+}
+
+.auth-step.completed {
+    border-color: rgba(74, 222, 128, 0.45);
+    color: #4ade80;
+}
+
+.auth-step-num {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.72rem;
+    font-weight: 800;
+    background-color: rgba(255, 255, 255, 0.08);
+    flex-shrink: 0;
+}
+
+.auth-step.active .auth-step-num {
+    background-color: var(--accent-cyan);
+    color: #000000;
+}
+
+.auth-step.completed .auth-step-num {
+    background-color: rgba(74, 222, 128, 0.25);
+    color: #4ade80;
+}
+
+.input-hint {
+    font-size: 0.76rem;
+    color: var(--text-secondary);
+}
+
+.captcha-box {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.captcha-img {
+    height: 44px;
+    width: 148px;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    flex-shrink: 0;
+    display: block;
+    background-color: #111111;
+}
+
+.captcha-refresh-btn {
+    height: 44px;
+    width: 40px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-strong);
+    background-color: #1a1a1a;
+    color: var(--accent-gold);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: all var(--transition-fast);
+}
+
+.captcha-refresh-btn:hover {
+    border-color: var(--accent-cyan);
+    background-color: rgba(255, 188, 13, 0.12);
+}
+
+.captcha-input {
+    flex: 1;
+    min-width: 100px;
+    letter-spacing: 0.16em;
+    font-weight: 700;
+    text-align: center;
+}

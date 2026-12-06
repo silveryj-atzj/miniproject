@@ -15,6 +15,12 @@ if (is_post()) {
     $phone    = post('phone');
     $password = post('password');
     $confirm  = post('confirm');
+    $captcha  = post('captcha');
+
+    $captchaErr = null;
+    if (!verify_captcha('register', $captcha, $captchaErr)) {
+        $_err['captcha'] = $captchaErr;
+    }
 
     if ($username === '') {
         $_err['username'] = 'Username is required.';
@@ -72,16 +78,26 @@ require __DIR__ . '/../_header.php';
 ?>
 
 <div class="auth-wrapper">
-    <div class="auth-card">
+    <div class="auth-card auth-card-wide">
+        <span class="auth-badge"><i class="fa-solid fa-user-plus"></i> New Customer</span>
         <h1>Create Account</h1>
         <p class="auth-subtitle">Register as a vehicle owner to track service history.</p>
 
         <form method="post" data-account-check novalidate>
-            <div class="form-row">
-                <label class="form-label" for="username">Username</label>
-                <input type="text" id="username" name="username" class="form-input" data-trim
-                       value="<?= encode($username) ?>" placeholder="e.g. adrian_tan" required>
-                <?php err('username'); ?>
+            <div class="form-grid-2">
+                <div class="form-row">
+                    <label class="form-label" for="username">Username</label>
+                    <input type="text" id="username" name="username" class="form-input" data-trim
+                           value="<?= encode($username) ?>" placeholder="e.g. adrian_tan" required>
+                    <?php err('username'); ?>
+                </div>
+
+                <div class="form-row">
+                    <label class="form-label" for="phone">Phone Number</label>
+                    <input type="text" id="phone" name="phone" class="form-input" data-trim
+                           value="<?= encode($phone) ?>" placeholder="e.g. 012-3456789" required>
+                    <?php err('phone'); ?>
+                </div>
             </div>
 
             <div class="form-row">
@@ -91,35 +107,50 @@ require __DIR__ . '/../_header.php';
                 <?php err('email'); ?>
             </div>
 
-            <div class="form-row">
-                <label class="form-label" for="phone">Phone Number</label>
-                <input type="text" id="phone" name="phone" class="form-input" data-trim
-                       value="<?= encode($phone) ?>" placeholder="e.g. 012-3456789" required>
-                <?php err('phone'); ?>
+            <div class="form-grid-2">
+                <div class="form-row">
+                    <label class="form-label" for="password">Password</label>
+                    <div class="password-field">
+                        <input type="password" id="password" name="password" class="form-input"
+                               placeholder="Min 8 chars, upper + lower + digit" required>
+                        <button type="button" class="password-toggle-btn" aria-label="Show password">
+                            <i class="fa-regular fa-eye"></i>
+                        </button>
+                    </div>
+                    <?php err('password'); ?>
+                </div>
+
+                <div class="form-row">
+                    <label class="form-label" for="confirm">Confirm Password</label>
+                    <div class="password-field">
+                        <input type="password" id="confirm" name="confirm" class="form-input"
+                               placeholder="Re-enter password" required>
+                        <button type="button" class="password-toggle-btn" aria-label="Show password">
+                            <i class="fa-regular fa-eye"></i>
+                        </button>
+                    </div>
+                    <?php err('confirm'); ?>
+                </div>
             </div>
+            <p class="input-hint" style="margin-top: -8px; margin-bottom: 14px;">
+                Password must be at least 8 characters with uppercase, lowercase, and a number.
+            </p>
 
             <div class="form-row">
-                <label class="form-label" for="password">Password</label>
-                <div class="password-field">
-                    <input type="password" id="password" name="password" class="form-input"
-                           placeholder="Min 8 chars, upper + lower + digit" required>
-                    <button type="button" class="password-toggle-btn" aria-label="Show password">
-                        <i class="fa-regular fa-eye"></i>
+                <label class="form-label" for="register_captcha">Security Code</label>
+                <div class="captcha-box">
+                    <img src="/api/account/captcha.php?context=register&amp;t=<?= time() ?>"
+                         alt="Security captcha"
+                         class="captcha-img"
+                         data-captcha-context="register"
+                         title="Click to refresh captcha">
+                    <button type="button" class="captcha-refresh-btn" data-captcha-refresh="register" title="Refresh security code" aria-label="Refresh security code">
+                        <i class="fa-solid fa-rotate"></i>
                     </button>
+                    <input type="text" id="register_captcha" name="captcha" class="form-input captcha-input"
+                           maxlength="5" data-upper data-trim placeholder="5-char code" autocomplete="off" required>
                 </div>
-                <?php err('password'); ?>
-            </div>
-
-            <div class="form-row">
-                <label class="form-label" for="confirm">Confirm Password</label>
-                <div class="password-field">
-                    <input type="password" id="confirm" name="confirm" class="form-input"
-                           placeholder="Re-enter password" required>
-                    <button type="button" class="password-toggle-btn" aria-label="Show password">
-                        <i class="fa-regular fa-eye"></i>
-                    </button>
-                </div>
-                <?php err('confirm'); ?>
+                <?php err('captcha'); ?>
             </div>
 
             <button type="submit" class="btn btn-primary btn-lg" style="width: 100%; margin-top: 8px;">

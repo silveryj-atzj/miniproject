@@ -234,6 +234,35 @@ function restore_remembered_user(PDO $db): ?object
     return $user;
 }
 
+function verify_captcha(string $context, string $input, ?string &$errorMsg = null): bool
+{
+    $stored = $_SESSION['captcha'][$context] ?? null;
+    unset($_SESSION['captcha'][$context]);
+
+    $clean = strtoupper(trim($input));
+    if ($clean === '') {
+        $errorMsg = 'Security code is required.';
+        return false;
+    }
+
+    if (!is_array($stored) || empty($stored['code']) || empty($stored['expires'])) {
+        $errorMsg = 'Security code has expired. Please refresh and try again.';
+        return false;
+    }
+
+    if (time() > (int) $stored['expires']) {
+        $errorMsg = 'Security code has expired. Please refresh and try again.';
+        return false;
+    }
+
+    if (!hash_equals(strtoupper((string) $stored['code']), $clean)) {
+        $errorMsg = 'Incorrect security code. Please try again.';
+        return false;
+    }
+
+    return true;
+}
+
 function is_admin(): bool
 {
     global $_user;

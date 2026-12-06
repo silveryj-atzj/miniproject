@@ -67,4 +67,24 @@ $(() => {
             this.value = trimmed;
         }
     });
+
+    // Captcha refresh (click image or refresh button)
+    $(document).on('click', '[data-captcha-refresh], .captcha-img[data-captcha-context]', function () {
+        const $el      = $(this);
+        const context  = $el.data('captcha-refresh') || $el.data('captcha-context') || 'login';
+        const $box     = $el.closest('.captcha-box');
+        const $img     = $box.find('.captcha-img');
+        const $input   = $box.find('.captcha-input');
+        const $icon    = $box.find('.captcha-refresh-btn i');
+
+        if ($img.length) {
+            $img.attr('src', `/api/account/captcha.php?context=${encodeURIComponent(context)}&t=${Date.now()}`);
+        }
+        $icon.addClass('fa-spin');
+        setTimeout(() => $icon.removeClass('fa-spin'), 450);
+
+        if ($input.length) {
+            $input.val('').trigger('focus');
+        }
+    });
 });

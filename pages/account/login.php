@@ -11,6 +11,7 @@ $rememberMe = false;
 if (is_post()) {
     $identifier = post('identifier') !== '' ? post('identifier') : post('email');
     $password   = post('password');
+    $captcha    = post('captcha');
     $rememberMe = post('remember_me') === '1';
 
     if ($identifier === '') {
@@ -18,6 +19,11 @@ if (is_post()) {
     }
     if ($password === '') {
         $_err['password'] = 'Password is required.';
+    }
+
+    $captchaErr = null;
+    if (!verify_captcha('login', $captcha, $captchaErr)) {
+        $_err['captcha'] = $captchaErr;
     }
 
     if (!$_err) {
@@ -68,6 +74,7 @@ require __DIR__ . '/../_header.php';
 
 <div class="auth-wrapper">
     <div class="auth-card">
+        <span class="auth-badge"><i class="fa-solid fa-shield-halved"></i> Secure Access</span>
         <h1>Sign In</h1>
         <p class="auth-subtitle">Access your PistonPro workshop account.</p>
 
@@ -95,6 +102,23 @@ require __DIR__ . '/../_header.php';
                     </button>
                 </div>
                 <?php err('password'); ?>
+            </div>
+
+            <div class="form-row">
+                <label class="form-label" for="login_captcha">Security Code</label>
+                <div class="captcha-box">
+                    <img src="/api/account/captcha.php?context=login&amp;t=<?= time() ?>"
+                         alt="Security captcha"
+                         class="captcha-img"
+                         data-captcha-context="login"
+                         title="Click to refresh captcha">
+                    <button type="button" class="captcha-refresh-btn" data-captcha-refresh="login" title="Refresh security code" aria-label="Refresh security code">
+                        <i class="fa-solid fa-rotate"></i>
+                    </button>
+                    <input type="text" id="login_captcha" name="captcha" class="form-input captcha-input"
+                           maxlength="5" data-upper data-trim placeholder="5-char code" autocomplete="off" required>
+                </div>
+                <?php err('captcha'); ?>
             </div>
 
             <div class="remember-row">
