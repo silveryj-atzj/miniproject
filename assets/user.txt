@@ -5,4 +5,4 @@ tech_alex
 tech@test.com / Password123!
 
 Admin
-admin@puistonpro.com / Admin@123
+admin@pistonpro.com / Admin@123
