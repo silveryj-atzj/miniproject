@@ -192,7 +192,7 @@ $(() => {
             }
 
             $.getJSON('/api/account/check_unique.php', { field, value: val, scope }, (res) => {
-                if ($input.val().trim() !== val) return;
+                if ($input.prop('disabled') || $input.val().trim() !== val) return;
 
                 if (res.status === 'success') {
                     setFieldHint($input, 'ok', res.message || 'Available');
@@ -200,7 +200,7 @@ $(() => {
                     setFieldHint($input, 'err', res.message || 'Invalid value.');
                 }
             }).fail(() => {
-                if ($input.val().trim() !== val) return;
+                if ($input.prop('disabled') || $input.val().trim() !== val) return;
                 setFieldHint($input, 'err', 'Unable to verify right now.');
             });
         }
@@ -210,8 +210,9 @@ $(() => {
             timer = setTimeout(runCheck, 300);
         });
 
-        $input.on('blur', () => {
+        $input.on('blur', (e) => {
             clearTimeout(timer);
+            if (e.relatedTarget && e.relatedTarget.id === 'cancelProfileBtn') return;
             runCheck();
         });
     });
