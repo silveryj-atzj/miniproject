@@ -1,0 +1,226 @@
+<?php
+require_once __DIR__ . '/../../pages/_base.php';
+
+if (!is_post()) {
+    ajax_response('error', 'Method not allowed.');
+}
+
+auth();
+
+$isCustomer = strcasecmp($_user->Role, 'Customer') === 0;
+$isStaff    = !$isCustomer;
+$dryRun     = post('dry_run') === '1';
+$defaultCid = post('default_customer_id', '');
+
+if ($isStaff && $defaultCid !== '') {
+    $chkDef = $_db->prepare("SELECT COUNT(*) FROM `USER` WHERE UserID = ? AND Role = 'Customer' AND AccountStatus = 'Active'");
+    $chkDef->execute([$defaultCid]);
+    if ((int) $chkDef->fetchColumn() === 0) {
+        ajax_response('error', 'Selected default customer is invalid or deactivated.');
+    }
+}
+
+if (empty($_FILES['import_file']['name'])) {
+    ajax_response('error', 'Please select a CSV or TXT file to import.');
+}
+
+$file = $_FILES['import_file'];
+if ($file['error'] === UPLOAD_ERR_INI_SIZE || $file['error'] === UPLOAD_ERR_FORM_SIZE) {
+    ajax_response('error', 'Import file exceeds maximum size limit (max 2 MB).');
+}
+if ($file['error'] !== UPLOAD_ERR_OK) {
+    ajax_response('error', 'File upload failed (error code ' . (int) $file['error'] . ').');
+}
+if ($file['size'] <= 0 || $file['size'] > 2 * 1024 * 1024) {
+    ajax_response('error', 'Import file must be non-empty and under 2 MB.');
+}
+
+$ext = strtolower(pathinfo((string) $file['name'], PATHINFO_EXTENSION));
+if (!in_array($ext, ['csv', 'txt'], true)) {
+    ajax_response('error', 'Only .csv or .txt files are supported.');
+}
+
+$rawContent = @file_get_contents($file['tmp_name']);
+if ($rawContent === false || trim($rawContent) === '') {
+    ajax_response('error', 'Uploaded file is empty or unreadable.');
+}
+if (strpos($rawContent, "\0") !== false) {
+    ajax_response('error', 'Binary file detected. Please upload a valid UTF-8 CSV or TXT text file.');
+}
+
+// Strip UTF-8 BOM if present and normalize newlines
+$rawContent = preg_replace('/^\xEF\xBB\xBF/', '', $rawContent);
+$lines      = preg_split('/\r\n|\r|\n/', $rawContent);
+
+// Detect delimiter from first non-empty line
+$delimiter = ',';
+foreach ($lines as $sampleLine) {
+    if (trim($sampleLine) === '') {
+        continue;
+    }
+    $tabs   = substr_count($sampleLine, "\t");
+    $commas = substr_count($sampleLine, ',');
+    $semis  = substr_count($sampleLine, ';');
+    if ($tabs > $commas && $tabs >= $semis) {
+        $delimiter = "\t";
+    } elseif ($semis > $commas && $semis > $tabs) {
+        $delimiter = ';';
+    }
+    break;
+}
+
+$dataRows = [];
+foreach ($lines as $idx => $lineText) {
+    if (trim($lineText) === '') {
+        continue;
+    }
+    $cols = str_getcsv($lineText, $delimiter);
+    $cols = array_map(static fn($v) => trim((string) $v), $cols);
+
+    // Skip header line
+    if (!$dataRows && isset($cols[0]) && (stripos($cols[0], 'plate') !== false || strcasecmp($cols[1] ?? '', 'VIN') === 0)) {
+        continue;
+    }
+
+    $dataRows[] = ['line' => $idx + 1, 'cols' => $cols];
+    if (count($dataRows) > 200) {
+        ajax_response('error', 'Batch import is capped at 200 rows per upload.');
+    }
+}
+
+if (!$dataRows) {
+    ajax_response('error', 'No vehicle data rows found in file.');
+}
+
+// Preload active customer IDs for fast O(1) verification
+$activeCustIds = [];
+if ($isStaff) {
+    $custRows = $_db->query("SELECT UserID FROM `USER` WHERE Role = 'Customer' AND AccountStatus = 'Active'")->fetchAll(PDO::FETCH_COLUMN);
+    $activeCustIds = array_flip($custRows);
+}
+
+$maxYear    = (int) date('Y') + 1;
+$seenPlates = [];
+$seenVins   = [];
+$imported   = [];
+$errors     = [];
+
+$insertStmt = $_db->prepare("
+    INSERT INTO `VEHICLE` (VehicleID, LicensePlate, VIN, Make, Model, Year, CurrentMileage, IsActive, CustomerID)
+    VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)
+");
+
+foreach ($dataRows as $entry) {
+    $lineNo = $entry['line'];
+    $cols   = $entry['cols'];
+
+    if (count($cols) < 6) {
+        $errors[] = [
+            'line'   => $lineNo,
+            'plate'  => $cols[0] ?? '',
+            'vin'    => $cols[1] ?? '',
+            'reason' => 'Expected at least 6 columns (LicensePlate, VIN, Make, Model, Year, CurrentMileage' . ($isStaff ? ', CustomerID' : '') . ').',
+        ];
+        continue;
+    }
+
+    $plate   = strtoupper($cols[0]);
+    $vin     = strtoupper($cols[1]);
+    $make    = $cols[2];
+    $model   = $cols[3];
+    $year    = $cols[4];
+    $mileage = $cols[5];
+    $ownerId = $isCustomer ? $_user->UserID : (($cols[6] ?? '') !== '' ? $cols[6] : $defaultCid);
+
+    $rowErrs = [];
+    if ($plate === '' || !preg_match('/^[A-Z0-9 \-]{2,15}$/', $plate)) {
+        $rowErrs[] = 'Invalid LicensePlate (2-15 alphanumeric/space/hyphen)';
+    } elseif (isset($seenPlates[$plate]) || !is_unique($plate, 'VEHICLE', 'LicensePlate')) {
+        $rowErrs[] = 'Duplicate LicensePlate';
+    }
+
+    if ($vin === '' || !preg_match('/^[A-Z0-9]{17}$/', $vin)) {
+        $rowErrs[] = 'Invalid VIN (must be 17 alphanumeric chars)';
+    } elseif (isset($seenVins[$vin]) || !is_unique($vin, 'VEHICLE', 'VIN')) {
+        $rowErrs[] = 'Duplicate VIN';
+    }
+
+    if ($make === '' || strlen($make) > 50) {
+        $rowErrs[] = 'Make must be 1-50 chars';
+    }
+    if ($model === '' || strlen($model) > 50) {
+        $rowErrs[] = 'Model must be 1-50 chars';
+    }
+    if ($year === '' || !ctype_digit($year) || (int) $year < 1900 || (int) $year > $maxYear) {
+        $rowErrs[] = "Year must be 1900-{$maxYear}";
+    }
+    if ($mileage === '' || !ctype_digit($mileage) || (int) $mileage < 0 || (int) $mileage > 2000000) {
+        $rowErrs[] = 'Mileage must be 0-2,000,000';
+    }
+
+    if ($isStaff) {
+        if ($ownerId === '' || !isset($activeCustIds[$ownerId])) {
+            $rowErrs[] = "Unknown or inactive CustomerID ('{$ownerId}')";
+        }
+    }
+
+    if ($rowErrs) {
+        $errors[] = [
+            'line'   => $lineNo,
+            'plate'  => $plate,
+            'vin'    => $vin,
+            'reason' => implode('; ', $rowErrs) . '.',
+        ];
+        continue;
+    }
+
+    $seenPlates[$plate] = true;
+    $seenVins[$vin]     = true;
+
+    if ($dryRun) {
+        $imported[] = [
+            'line'      => $lineNo,
+            'vehicleId' => 'VALID',
+            'plate'     => $plate,
+            'make'      => $make,
+            'model'     => $model,
+        ];
+        continue;
+    }
+
+    try {
+        $newId = generate_id('VEHICLE');
+        $insertStmt->execute([$newId, $plate, $vin, $make, $model, (int) $year, (int) $mileage, $ownerId]);
+        $imported[] = [
+            'line'      => $lineNo,
+            'vehicleId' => $newId,
+            'plate'     => $plate,
+            'make'      => $make,
+            'model'     => $model,
+        ];
+    } catch (Throwable $e) {
+        $errors[] = [
+            'line'   => $lineNo,
+            'plate'  => $plate,
+            'vin'    => $vin,
+            'reason' => 'Database constraint error while saving row.',
+        ];
+    }
+}
+
+$importedCount = count($imported);
+$errorCount    = count($errors);
+$totalRows     = count($dataRows);
+
+$summaryMsg = $dryRun
+    ? "Dry run complete: {$importedCount} valid, {$errorCount} invalid out of {$totalRows} row(s)."
+    : "Batch import complete: {$importedCount} imported, {$errorCount} failed out of {$totalRows} row(s).";
+
+ajax_response('success', $summaryMsg, [
+    'dryRun'        => $dryRun,
+    'totalRows'     => $totalRows,
+    'importedCount' => $importedCount,
+    'errorCount'    => $errorCount,
+    'imported'      => $imported,
+    'errors'        => $errors,
+]);

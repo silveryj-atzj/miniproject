@@ -676,6 +676,74 @@ $(() => {
             setButtonLoading($btn, false);
         });
     });
+
+    // Batch CSV/TXT import submission
+    const $importForm = $('#batchImportForm');
+    if ($importForm.length) {
+        $importForm.on('submit', function (e) {
+            e.preventDefault();
+            const fileInput = $('#import_file')[0];
+            const $results  = $('#batchImportResults');
+            const $btn      = $('#runBatchImportBtn');
+
+            if (!fileInput || !fileInput.files || !fileInput.files.length) {
+                showAjaxNotification('error', 'Please select a CSV or TXT file first.');
+                return;
+            }
+
+            const fd = new FormData(this);
+            $results.prop('hidden', true).empty();
+            setButtonLoading($btn, true, 'Importing...');
+
+            $.ajax({
+                url: '/api/vehicles/import.php',
+                method: 'POST',
+                data: fd,
+                processData: false,
+                contentType: false,
+                dataType: 'json',
+            }).done((res) => {
+                if (res.status !== 'success') {
+                    handleAjaxResponseError(res, null, 'Batch import failed.');
+                    return;
+                }
+
+                const okCount  = Number(res.importedCount || 0);
+                const errCount = Number(res.errorCount || 0);
+                const errs     = res.errors || [];
+
+                let html = `
+                    <div class="alert ${errCount > 0 && okCount === 0 ? 'alert-error' : 'alert-success'}" style="margin-bottom: 10px;">
+                        <i class="fa-solid ${errCount > 0 && okCount === 0 ? 'fa-triangle-exclamation' : 'fa-circle-check'}"></i>
+                        <span>${escapeHtml(res.message || 'Completed.')}</span>
+                    </div>
+                `;
+
+                if (errs.length) {
+                    const listHtml = errs.map((item) => `
+                        <li>
+                            <strong>Line ${escapeHtml(item.line)}</strong>
+                            ${item.plate ? `(<span class="plate-tag">${escapeHtml(item.plate)}</span>)` : ''}:
+                            ${escapeHtml(item.reason)}
+                        </li>
+                    `).join('');
+                    html += `<ul class="import-error-list">${listHtml}</ul>`;
+                }
+
+                $results.html(html).prop('hidden', false);
+
+                if (okCount > 0 && !res.dryRun && typeof window.refreshVehiclesTable === 'function') {
+                    window.refreshVehiclesTable();
+                }
+
+                showAjaxNotification(errCount > 0 && okCount === 0 ? 'error' : 'success', res.message || 'Import complete.');
+            }).fail((xhr) => {
+                handleAjaxNetworkFail(xhr, 'Network error during batch import.');
+            }).always(() => {
+                setButtonLoading($btn, false);
+            });
+        });
+    }
 });
 
 
