@@ -224,13 +224,13 @@ function is_ajax(): bool
     return strtolower($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'xmlhttprequest';
 }
 
-function get(string $key, $default = '')
+function get(string $key, mixed $default = '')
 {
     $value = $_GET[$key] ?? $default;
     return is_array($value) ? array_map('trim', $value) : trim((string) $value);
 }
 
-function post(string $key, $default = '')
+function post(string $key, mixed $default = '')
 {
     $value = $_POST[$key] ?? $default;
     return is_array($value) ? array_map('trim', $value) : trim((string) $value);
@@ -243,12 +243,12 @@ function redirect(?string $url = null): void
     exit();
 }
 
-function encode($value): string
+function encode(mixed $value): string
 {
     return htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }
 
-function temp(string $key, $value = null)
+function temp(string $key, mixed $value = null)
 {
     if ($value !== null) {
         $_SESSION["temp_$key"] = $value;

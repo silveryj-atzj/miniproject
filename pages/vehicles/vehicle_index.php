@@ -172,9 +172,11 @@ require __DIR__ . '/../_header.php';
             </div>
             <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
                 <span class="role-pill">Showing <strong id="vehicleResultCount" class="text-cyan"><?= (int) $totalVehicles ?></strong>&nbsp;vehicles</span>
-                <button type="button" class="btn btn-glass btn-sm" id="openBatchImportBtn" data-open-modal="batchImportModal">
-                    <i class="fa-solid fa-file-import"></i> Batch Import
-                </button>
+                <?php if ($isStaff): ?>
+                    <button type="button" class="btn btn-glass btn-sm" id="openBatchImportBtn" data-open-modal="batchImportModal">
+                        <i class="fa-solid fa-file-import"></i> Batch Import
+                    </button>
+                <?php endif; ?>
                 <button type="button" class="btn btn-primary btn-sm" id="openRegisterVehicleBtn" data-open-modal="registerVehicleModal">
                     <i class="fa-solid fa-plus"></i> Register Vehicle
                 </button>
@@ -366,62 +368,61 @@ require __DIR__ . '/../_header.php';
     </div>
 </div>
 
-<!-- Batch Import Modal -->
-<div class="modal-backdrop" id="batchImportModal" hidden>
-    <div class="modal-dialog" style="max-width: 560px;" role="dialog" aria-modal="true" aria-labelledby="batchImportModalTitle">
-        <div class="modal-header">
-            <h2 class="modal-title" id="batchImportModalTitle"><i class="fa-solid fa-file-csv"></i> Batch Vehicle Import</h2>
-            <button type="button" class="modal-close" data-close-modal="batchImportModal" aria-label="Close modal">&times;</button>
-        </div>
-        <form method="post" id="batchImportForm" class="modal-body" enctype="multipart/form-data" novalidate>
-            <div class="import-guide-box">
-                <div>
-                    <strong>Accepted format:</strong> <code>.csv</code> or <code>.txt</code> (max 200 rows, 2 MB).
-                    <div class="input-hint" style="margin-top: 4px;">
-                        Columns: <code>LicensePlate, VIN, Make, Model, Year, CurrentMileage<?= $isStaff ? ', CustomerID' : '' ?></code>
+<?php if ($isStaff): ?>
+    <?php
+        $custHints = array_map(
+            static fn($c) => encode($c->UserID) . ' (' . encode($c->Username) . ')',
+            $customers
+        );
+    ?>
+    <!-- Batch Import Modal (Admin & Technician Only) -->
+    <div class="modal-backdrop" id="batchImportModal" hidden>
+        <div class="modal-dialog" style="max-width: 580px;" role="dialog" aria-modal="true" aria-labelledby="batchImportModalTitle">
+            <div class="modal-header">
+                <h2 class="modal-title" id="batchImportModalTitle"><i class="fa-solid fa-file-csv"></i> Batch Vehicle Import</h2>
+                <button type="button" class="modal-close" data-close-modal="batchImportModal" aria-label="Close modal">&times;</button>
+            </div>
+            <form method="post" id="batchImportForm" class="modal-body" enctype="multipart/form-data" novalidate>
+                <div class="import-guide-box">
+                    <div style="flex: 1; min-width: 240px;">
+                        <strong>Accepted format:</strong> <code>.csv</code> or <code>.txt</code> (max 200 rows, 2 MB).
+                        <div class="input-hint" style="margin-top: 5px;">
+                            Required 7 columns: <code>LicensePlate, VIN, Make, Model, Year, CurrentMileage, CustomerID</code>
+                        </div>
+                        <?php if ($custHints): ?>
+                            <div class="input-hint" style="margin-top: 4px;">
+                                Active CustomerIDs: <?= implode(', ', $custHints) ?>
+                            </div>
+                        <?php endif; ?>
                     </div>
+                    <a href="/api/vehicles/import_template.php" class="btn btn-glass btn-sm">
+                        <i class="fa-solid fa-download"></i> Template CSV
+                    </a>
                 </div>
-                <a href="/api/vehicles/import_template.php" class="btn btn-glass btn-sm">
-                    <i class="fa-solid fa-download"></i> Template CSV
-                </a>
-            </div>
 
-            <?php if ($isStaff): ?>
                 <div class="form-row">
-                    <label class="form-label" for="default_customer_id">Default Owner (Used when CustomerID column is blank)</label>
-                    <select id="default_customer_id" name="default_customer_id" class="form-input">
-                        <option value="">-- Require CustomerID in every CSV row --</option>
-                        <?php foreach ($customers as $c): ?>
-                            <option value="<?= encode($c->UserID) ?>">
-                                <?= encode($c->Username) ?> (<?= encode($c->UserID) ?>)
-                            </option>
-                        <?php endforeach; ?>
-                    </select>
+                    <label class="form-label" for="import_file">Upload CSV / TXT File</label>
+                    <input type="file" id="import_file" name="import_file" class="form-input" accept=".csv,.txt" required>
                 </div>
-            <?php endif; ?>
 
-            <div class="form-row">
-                <label class="form-label" for="import_file">Upload CSV / TXT File</label>
-                <input type="file" id="import_file" name="import_file" class="form-input" accept=".csv,.txt" required>
-            </div>
+                <div class="remember-row" style="margin-bottom: 12px;">
+                    <label class="checkbox-label">
+                        <input type="checkbox" name="dry_run" id="importDryRun" value="1">
+                        <span>Dry Run (validate rows without saving to database)</span>
+                    </label>
+                </div>
 
-            <div class="remember-row" style="margin-bottom: 12px;">
-                <label class="checkbox-label">
-                    <input type="checkbox" name="dry_run" id="importDryRun" value="1">
-                    <span>Dry Run (validate rows without saving to database)</span>
-                </label>
-            </div>
+                <div id="batchImportResults" class="import-results" hidden></div>
 
-            <div id="batchImportResults" class="import-results" hidden></div>
-
-            <div class="modal-footer">
-                <button type="button" class="btn btn-glass btn-sm" data-close-modal="batchImportModal">Close</button>
-                <button type="submit" class="btn btn-primary btn-sm" id="runBatchImportBtn">
-                    <i class="fa-solid fa-upload"></i> Run Import
-                </button>
-            </div>
-        </form>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-glass btn-sm" data-close-modal="batchImportModal">Close</button>
+                    <button type="submit" class="btn btn-primary btn-sm" id="runBatchImportBtn">
+                        <i class="fa-solid fa-upload"></i> Run Import
+                    </button>
+                </div>
+            </form>
+        </div>
     </div>
-</div>
+<?php endif; ?>
 
 <?php require __DIR__ . '/../_footer.php'; ?>
