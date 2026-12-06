@@ -227,7 +227,7 @@ require __DIR__ . '/../_header.php';
 
                 <div class="form-row">
                     <label class="form-label" for="identifier">Registered Email or Username</label>
-                    <input type="text" id="identifier" name="identifier" class="form-input" data-trim
+                    <input type="text" id="identifier" name="identifier" class="form-input" data-trim data-input-guard="identifier" maxlength="100"
                            value="<?= encode($identifier) ?>" placeholder="e.g. customer@test.com or john_doe" required>
                     <?php err('identifier'); ?>
                 </div>
@@ -255,7 +255,7 @@ require __DIR__ . '/../_header.php';
                 <div class="form-row">
                     <label class="form-label" for="otp_code">6-Digit OTP Code</label>
                     <input type="text" id="otp_code" name="otp_code" class="form-input captcha-input"
-                           data-trim maxlength="6" placeholder="123456" autocomplete="one-time-code" required>
+                           data-trim data-input-guard="otp" inputmode="numeric" maxlength="6" placeholder="123456" autocomplete="one-time-code" required>
                     <?php err('otp_code'); ?>
                 </div>
 

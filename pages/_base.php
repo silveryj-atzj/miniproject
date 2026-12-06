@@ -22,6 +22,33 @@ define('ADMIN_USERNAME', 'System Admin');
 define('ADMIN_PASSWORD_HASH', '$2y$12$E95jioI02v5WvK8p32A2v.K9VnkQepl2qx/GTAv9gFTqrVdxvfSUS');
 define('REMEMBER_COOKIE_NAME', 'pistonpro_remember');
 define('REMEMBER_SECRET', 'PistonPro_AMCS2194_RememberSecret_2026_!#9f');
+define('MAX_VEHICLE_MILEAGE', 999999);
+
+function vehicle_catalog(): array
+{
+    return [
+        'Lamborghini'   => ['Revuelto', 'Huracan', 'Aventador', 'Urus'],
+        'Porsche'       => ['911 GT3 RS', '911 Carrera', '911 Turbo S', '718 Cayman GT4', 'Taycan', 'Cayenne'],
+        'Ferrari'       => ['296 GTB', 'SF90 Stradale', 'F8 Tributo', '488 Pista', 'Roma', '812 Superfast'],
+        'McLaren'       => ['750S', '720S', 'Artura', '570S', 'GT'],
+        'Aston Martin'  => ['Vantage', 'DB12', 'DBS Superleggera', 'DBX707'],
+        'BMW'           => ['M4 Competition', 'M3 Competition', 'M8 Competition', '330i M Sport', 'X5'],
+        'Mercedes-Benz' => ['AMG GT', 'C63 AMG', 'A45 S AMG', 'E300', 'G63 AMG'],
+        'Audi'          => ['R8 V10', 'RS6 Avant', 'RS3', 'TT RS', 'Q8'],
+        'Lexus'         => ['LC 500', 'RC F', 'IS 300', 'RX 350'],
+        'Honda'         => ['Civic', 'Accord', 'CR-V', 'HR-V', 'City', 'NSX'],
+        'Toyota'        => ['GR Supra', 'GR Yaris', 'GR86', 'Camry', 'Vios', 'Alphard'],
+        'Nissan'        => ['GT-R R35', 'Z', 'Almera', 'X-Trail'],
+        'Mazda'         => ['MX-5', 'Mazda 3', 'CX-5', 'CX-30'],
+        'Subaru'        => ['WRX STI', 'BRZ', 'Forester'],
+        'Volkswagen'    => ['Golf R', 'Golf GTI', 'Arteon', 'Tiguan'],
+        'Ford'          => ['Mustang GT', 'Ranger Raptor', 'Focus ST'],
+        'Tesla'         => ['Model 3', 'Model Y', 'Model S Plaid'],
+        'BYD'           => ['Seal', 'Atto 3', 'Dolphin'],
+        'Proton'        => ['X50', 'X70', 'S70', 'Saga', 'Persona'],
+        'Perodua'       => ['Myvi', 'Ativa', 'Alza', 'Bezza', 'Axia'],
+    ];
+}
 
 
 function ensure_schema_ready(PDO $db): void

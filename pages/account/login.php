@@ -87,7 +87,7 @@ require __DIR__ . '/../_header.php';
         <form method="post" novalidate>
             <div class="form-row">
                 <label class="form-label" for="identifier">Email or Username</label>
-                <input type="text" id="identifier" name="identifier" class="form-input" data-trim
+                <input type="text" id="identifier" name="identifier" class="form-input" data-trim data-input-guard="identifier" maxlength="100"
                        value="<?= encode($identifier) ?>" placeholder="e.g. customer@test.com or john_doe" required>
                 <?php err('identifier'); ?>
             </div>
@@ -116,7 +116,7 @@ require __DIR__ . '/../_header.php';
                         <i class="fa-solid fa-rotate"></i>
                     </button>
                     <input type="text" id="login_captcha" name="captcha" class="form-input captcha-input"
-                           maxlength="5" data-upper data-trim placeholder="5-char code" autocomplete="off" required>
+                           maxlength="5" data-upper data-trim data-input-guard="captcha" placeholder="5-char code" autocomplete="off" required>
                 </div>
                 <?php err('captcha'); ?>
             </div>

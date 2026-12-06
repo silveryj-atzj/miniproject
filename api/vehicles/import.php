@@ -133,14 +133,14 @@ foreach ($dataRows as $entry) {
     $ownerId = $isCustomer ? $_user->UserID : (($cols[6] ?? '') !== '' ? $cols[6] : $defaultCid);
 
     $rowErrs = [];
-    if ($plate === '' || !preg_match('/^[A-Z0-9 \-]{2,15}$/', $plate)) {
-        $rowErrs[] = 'Invalid LicensePlate (2-15 alphanumeric/space/hyphen)';
+    if ($plate === '' || !preg_match('/^[A-Z0-9 ]{2,15}$/', $plate)) {
+        $rowErrs[] = 'Invalid LicensePlate (2-15 letters, numbers, or spaces)';
     } elseif (isset($seenPlates[$plate]) || !is_unique($plate, 'VEHICLE', 'LicensePlate')) {
         $rowErrs[] = 'Duplicate LicensePlate';
     }
 
-    if ($vin === '' || !preg_match('/^[A-Z0-9]{17}$/', $vin)) {
-        $rowErrs[] = 'Invalid VIN (must be 17 alphanumeric chars)';
+    if ($vin === '' || !preg_match('/^[A-HJ-NPR-Z0-9]{17}$/', $vin)) {
+        $rowErrs[] = 'Invalid VIN (must be 17 valid chars A-Z excluding I/O/Q and 0-9)';
     } elseif (isset($seenVins[$vin]) || !is_unique($vin, 'VEHICLE', 'VIN')) {
         $rowErrs[] = 'Duplicate VIN';
     }
@@ -154,8 +154,8 @@ foreach ($dataRows as $entry) {
     if ($year === '' || !ctype_digit($year) || (int) $year < 1900 || (int) $year > $maxYear) {
         $rowErrs[] = "Year must be 1900-{$maxYear}";
     }
-    if ($mileage === '' || !ctype_digit($mileage) || (int) $mileage < 0 || (int) $mileage > 2000000) {
-        $rowErrs[] = 'Mileage must be 0-2,000,000';
+    if ($mileage === '' || !ctype_digit($mileage) || (int) $mileage < 0 || (int) $mileage > MAX_VEHICLE_MILEAGE) {
+        $rowErrs[] = 'Mileage must be 0-' . number_format(MAX_VEHICLE_MILEAGE);
     }
 
     if ($isStaff) {
