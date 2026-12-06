@@ -6,6 +6,13 @@ $_activePage = $_activePage ?? '';
 
 $_flashSuccess = temp('success');
 $_flashError   = temp('error');
+$_pageToasts   = $_pageToasts ?? [];
+if ($_flashSuccess) {
+    $_pageToasts[] = ['type' => 'success', 'message' => $_flashSuccess];
+}
+if ($_flashError) {
+    $_pageToasts[] = ['type' => 'error', 'message' => $_flashError];
+}
 
 
 $navItems = [
@@ -45,6 +52,10 @@ if ($_user) {
     <link rel="stylesheet" href="/assets/css/app.css">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script>
+        window.PISTON_VEHICLE_CATALOG = <?= json_encode(vehicle_catalog(), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP) ?>;
+        window.PISTON_MAX_YEAR = <?= (int) date('Y') + 1 ?>;
+    </script>
     <script src="/assets/js/app.js"></script>
     <script src="/assets/js/ajax-helpers.js"></script>
     <script src="/assets/js/ajax.js"></script>
@@ -101,14 +112,3 @@ if ($_user) {
     </header>
 
     <main class="page-wrapper">
-        <?php if ($_flashSuccess): ?>
-            <div class="flash-banner">
-                <div class="alert alert-success"><i class="fa-solid fa-circle-check"></i> <?= encode($_flashSuccess) ?></div>
-            </div>
-        <?php endif; ?>
-
-        <?php if ($_flashError): ?>
-            <div class="flash-banner">
-                <div class="alert alert-error"><i class="fa-solid fa-triangle-exclamation"></i> <?= encode($_flashError) ?></div>
-            </div>
-        <?php endif; ?>

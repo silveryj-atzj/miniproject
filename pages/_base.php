@@ -27,27 +27,150 @@ define('MAX_VEHICLE_MILEAGE', 999999);
 function vehicle_catalog(): array
 {
     return [
-        'Lamborghini'   => ['Revuelto', 'Huracan', 'Aventador', 'Urus'],
-        'Porsche'       => ['911 GT3 RS', '911 Carrera', '911 Turbo S', '718 Cayman GT4', 'Taycan', 'Cayenne'],
-        'Ferrari'       => ['296 GTB', 'SF90 Stradale', 'F8 Tributo', '488 Pista', 'Roma', '812 Superfast'],
-        'McLaren'       => ['750S', '720S', 'Artura', '570S', 'GT'],
-        'Aston Martin'  => ['Vantage', 'DB12', 'DBS Superleggera', 'DBX707'],
-        'BMW'           => ['M4 Competition', 'M3 Competition', 'M8 Competition', '330i M Sport', 'X5'],
-        'Mercedes-Benz' => ['AMG GT', 'C63 AMG', 'A45 S AMG', 'E300', 'G63 AMG'],
-        'Audi'          => ['R8 V10', 'RS6 Avant', 'RS3', 'TT RS', 'Q8'],
-        'Lexus'         => ['LC 500', 'RC F', 'IS 300', 'RX 350'],
-        'Honda'         => ['Civic', 'Accord', 'CR-V', 'HR-V', 'City', 'NSX'],
-        'Toyota'        => ['GR Supra', 'GR Yaris', 'GR86', 'Camry', 'Vios', 'Alphard'],
-        'Nissan'        => ['GT-R R35', 'Z', 'Almera', 'X-Trail'],
-        'Mazda'         => ['MX-5', 'Mazda 3', 'CX-5', 'CX-30'],
-        'Subaru'        => ['WRX STI', 'BRZ', 'Forester'],
-        'Volkswagen'    => ['Golf R', 'Golf GTI', 'Arteon', 'Tiguan'],
-        'Ford'          => ['Mustang GT', 'Ranger Raptor', 'Focus ST'],
-        'Tesla'         => ['Model 3', 'Model Y', 'Model S Plaid'],
-        'BYD'           => ['Seal', 'Atto 3', 'Dolphin'],
-        'Proton'        => ['X50', 'X70', 'S70', 'Saga', 'Persona'],
-        'Perodua'       => ['Myvi', 'Ativa', 'Alza', 'Bezza', 'Axia'],
+        'Lamborghini'   => [
+            'Revuelto'  => [2023, null],
+            'Huracan'   => [2014, 2024],
+            'Aventador' => [2011, 2022],
+            'Urus'      => [2018, null],
+        ],
+        'Porsche'       => [
+            '911 GT3 RS'      => [2003, null],
+            '911 Carrera'     => [1990, null],
+            '911 Turbo S'     => [1992, null],
+            '718 Cayman GT4'  => [2019, 2024],
+            'Taycan'          => [2019, null],
+            'Cayenne'         => [2002, null],
+        ],
+        'Ferrari'       => [
+            '296 GTB'       => [2022, null],
+            'SF90 Stradale' => [2019, 2024],
+            'F8 Tributo'    => [2019, 2023],
+            '488 Pista'     => [2018, 2020],
+            'Roma'          => [2020, null],
+            '812 Superfast' => [2017, 2024],
+        ],
+        'McLaren'       => [
+            '750S'   => [2023, null],
+            '720S'   => [2017, 2023],
+            'Artura' => [2022, null],
+            '570S'   => [2015, 2021],
+            'GT'     => [2019, 2024],
+        ],
+        'Aston Martin'  => [
+            'Vantage'          => [2005, null],
+            'DB12'             => [2023, null],
+            'DBS Superleggera' => [2018, 2024],
+            'DBX707'           => [2022, null],
+        ],
+        'BMW'           => [
+            'M4 Competition' => [2016, null],
+            'M3 Competition' => [2016, null],
+            'M8 Competition' => [2019, null],
+            '330i M Sport'   => [2015, null],
+            'X5'             => [1999, null],
+        ],
+        'Mercedes-Benz' => [
+            'AMG GT'    => [2015, null],
+            'C63 AMG'   => [2008, null],
+            'A45 S AMG' => [2019, null],
+            'E300'      => [2009, null],
+            'G63 AMG'   => [2012, null],
+        ],
+        'Audi'          => [
+            'R8 V10'    => [2009, 2024],
+            'RS6 Avant' => [2002, null],
+            'RS3'       => [2011, null],
+            'TT RS'     => [2009, 2023],
+            'Q8'        => [2018, null],
+        ],
+        'Lexus'         => [
+            'LC 500' => [2017, null],
+            'RC F'   => [2015, null],
+            'IS 300' => [2001, null],
+            'RX 350' => [2006, null],
+        ],
+        'Honda'         => [
+            'Civic'  => [1990, null],
+            'Accord' => [1990, null],
+            'CR-V'   => [1995, null],
+            'HR-V'   => [1999, null],
+            'City'   => [1996, null],
+            'NSX'    => [1990, 2022],
+        ],
+        'Toyota'        => [
+            'GR Supra' => [2019, null],
+            'GR Yaris' => [2020, null],
+            'GR86'     => [2021, null],
+            'Camry'    => [1990, null],
+            'Vios'     => [2002, null],
+            'Alphard'  => [2002, null],
+        ],
+        'Nissan'        => [
+            'GT-R R35' => [2007, 2025],
+            'Z'        => [2022, null],
+            'Almera'   => [1995, null],
+            'X-Trail'  => [2000, null],
+        ],
+        'Mazda'         => [
+            'MX-5'    => [1990, null],
+            'Mazda 3' => [2003, null],
+            'CX-5'    => [2012, null],
+            'CX-30'   => [2019, null],
+        ],
+        'Subaru'        => [
+            'WRX STI'  => [1994, 2021],
+            'BRZ'      => [2012, null],
+            'Forester' => [1997, null],
+        ],
+        'Volkswagen'    => [
+            'Golf R'   => [2009, null],
+            'Golf GTI' => [1990, null],
+            'Arteon'   => [2017, 2024],
+            'Tiguan'   => [2007, null],
+        ],
+        'Ford'          => [
+            'Mustang GT'    => [1990, null],
+            'Ranger Raptor' => [2018, null],
+            'Focus ST'      => [2005, null],
+        ],
+        'Tesla'         => [
+            'Model 3'       => [2017, null],
+            'Model Y'       => [2020, null],
+            'Model S Plaid' => [2021, null],
+        ],
+        'BYD'           => [
+            'Seal'    => [2022, null],
+            'Atto 3'  => [2022, null],
+            'Dolphin' => [2021, null],
+        ],
+        'Proton'        => [
+            'X50'     => [2020, null],
+            'X70'     => [2018, null],
+            'S70'     => [2023, null],
+            'Saga'    => [1990, null],
+            'Persona' => [2007, null],
+        ],
+        'Perodua'       => [
+            'Myvi'  => [2005, null],
+            'Ativa' => [2021, null],
+            'Alza'  => [2009, null],
+            'Bezza' => [2016, null],
+            'Axia'  => [2014, null],
+        ],
     ];
+}
+
+function vehicle_year_bounds(string $make, string $model): array
+{
+    $globalMax = (int) date('Y') + 1;
+    $catalog   = vehicle_catalog();
+
+    if (isset($catalog[$make][$model])) {
+        [$minY, $maxY] = $catalog[$make][$model];
+        return [(int) $minY, min($globalMax, (int) ($maxY ?? $globalMax)), true];
+    }
+
+    return [1900, $globalMax, false];
 }
 
 
@@ -101,13 +224,13 @@ function is_ajax(): bool
     return strtolower($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'xmlhttprequest';
 }
 
-function get(string $key, $default = '')
+function get(string $key, mixed $default = '')
 {
     $value = $_GET[$key] ?? $default;
     return is_array($value) ? array_map('trim', $value) : trim((string) $value);
 }
 
-function post(string $key, $default = '')
+function post(string $key, mixed $default = '')
 {
     $value = $_POST[$key] ?? $default;
     return is_array($value) ? array_map('trim', $value) : trim((string) $value);
@@ -120,12 +243,12 @@ function redirect(?string $url = null): void
     exit();
 }
 
-function encode($value): string
+function encode(mixed $value): string
 {
     return htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }
 
-function temp(string $key, $value = null)
+function temp(string $key, mixed $value = null)
 {
     if ($value !== null) {
         $_SESSION["temp_$key"] = $value;

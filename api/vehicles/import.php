@@ -8,17 +8,12 @@ if (!is_post()) {
 auth();
 
 $isCustomer = strcasecmp($_user->Role, 'Customer') === 0;
-$isStaff    = !$isCustomer;
-$dryRun     = post('dry_run') === '1';
-$defaultCid = post('default_customer_id', '');
-
-if ($isStaff && $defaultCid !== '') {
-    $chkDef = $_db->prepare("SELECT COUNT(*) FROM `USER` WHERE UserID = ? AND Role = 'Customer' AND AccountStatus = 'Active'");
-    $chkDef->execute([$defaultCid]);
-    if ((int) $chkDef->fetchColumn() === 0) {
-        ajax_response('error', 'Selected default customer is invalid or deactivated.');
-    }
+if ($isCustomer) {
+    http_response_code(403);
+    ajax_response('error', 'Batch vehicle import is restricted to Admin and Technician staff.');
 }
+
+$dryRun = post('dry_run') === '1';
 
 if (empty($_FILES['import_file']['name'])) {
     ajax_response('error', 'Please select a CSV or TXT file to import.');
@@ -92,11 +87,17 @@ if (!$dataRows) {
     ajax_response('error', 'No vehicle data rows found in file.');
 }
 
-// Preload active customer IDs for fast O(1) verification
-$activeCustIds = [];
-if ($isStaff) {
-    $custRows = $_db->query("SELECT UserID FROM `USER` WHERE Role = 'Customer' AND AccountStatus = 'Active'")->fetchAll(PDO::FETCH_COLUMN);
-    $activeCustIds = array_flip($custRows);
+// Preload active customer IDs and vehicle catalog for fast verification
+$custRows      = $_db->query("SELECT UserID FROM `USER` WHERE Role = 'Customer' AND AccountStatus = 'Active'")->fetchAll(PDO::FETCH_COLUMN);
+$activeCustIds = array_flip($custRows);
+
+$catalogLookup = [];
+foreach (vehicle_catalog() as $canonBrand => $models) {
+    $bKey = strtolower($canonBrand);
+    $catalogLookup[$bKey] = ['brand' => $canonBrand, 'models' => []];
+    foreach ($models as $canonModel => $bounds) {
+        $catalogLookup[$bKey]['models'][strtolower($canonModel)] = $canonModel;
+    }
 }
 
 $maxYear    = (int) date('Y') + 1;
@@ -114,12 +115,12 @@ foreach ($dataRows as $entry) {
     $lineNo = $entry['line'];
     $cols   = $entry['cols'];
 
-    if (count($cols) < 6) {
+    if (count($cols) < 7) {
         $errors[] = [
             'line'   => $lineNo,
             'plate'  => $cols[0] ?? '',
             'vin'    => $cols[1] ?? '',
-            'reason' => 'Expected at least 6 columns (LicensePlate, VIN, Make, Model, Year, CurrentMileage' . ($isStaff ? ', CustomerID' : '') . ').',
+            'reason' => 'Expected 7 columns: LicensePlate, VIN, Make, Model, Year, CurrentMileage, CustomerID.',
         ];
         continue;
     }
@@ -130,7 +131,7 @@ foreach ($dataRows as $entry) {
     $model   = $cols[3];
     $year    = $cols[4];
     $mileage = $cols[5];
-    $ownerId = $isCustomer ? $_user->UserID : (($cols[6] ?? '') !== '' ? $cols[6] : $defaultCid);
+    $ownerId = strtoupper($cols[6]);
 
     $rowErrs = [];
     if ($plate === '' || !preg_match('/^[A-Z0-9 ]{2,15}$/', $plate)) {
@@ -145,23 +146,36 @@ foreach ($dataRows as $entry) {
         $rowErrs[] = 'Duplicate VIN';
     }
 
-    if ($make === '' || strlen($make) > 50) {
-        $rowErrs[] = 'Make must be 1-50 chars';
+    $brandEntry = $catalogLookup[strtolower($make)] ?? null;
+    $modelOk    = false;
+    if (!$brandEntry) {
+        $rowErrs[] = "Unsupported Make ('{$make}'); must match vehicle catalog";
+    } else {
+        $make       = $brandEntry['brand'];
+        $canonModel = $brandEntry['models'][strtolower($model)] ?? null;
+        if (!$canonModel) {
+            $rowErrs[] = "Unsupported Model ('{$model}') for {$make}";
+        } else {
+            $model   = $canonModel;
+            $modelOk = true;
+        }
     }
-    if ($model === '' || strlen($model) > 50) {
-        $rowErrs[] = 'Model must be 1-50 chars';
+
+    if ($modelOk) {
+        [$minYear, $rowMaxYear] = vehicle_year_bounds($make, $model);
+        if ($year === '' || !ctype_digit($year) || (int) $year < $minYear || (int) $year > $rowMaxYear) {
+            $rowErrs[] = "Year for {$make} {$model} must be {$minYear}-{$rowMaxYear}";
+        }
+    } elseif ($year === '' || !ctype_digit($year) || (int) $year < 1990 || (int) $year > $maxYear) {
+        $rowErrs[] = "Year must be 1990-{$maxYear}";
     }
-    if ($year === '' || !ctype_digit($year) || (int) $year < 1900 || (int) $year > $maxYear) {
-        $rowErrs[] = "Year must be 1900-{$maxYear}";
-    }
+
     if ($mileage === '' || !ctype_digit($mileage) || (int) $mileage < 0 || (int) $mileage > MAX_VEHICLE_MILEAGE) {
         $rowErrs[] = 'Mileage must be 0-' . number_format(MAX_VEHICLE_MILEAGE);
     }
 
-    if ($isStaff) {
-        if ($ownerId === '' || !isset($activeCustIds[$ownerId])) {
-            $rowErrs[] = "Unknown or inactive CustomerID ('{$ownerId}')";
-        }
+    if ($ownerId === '' || !isset($activeCustIds[$ownerId])) {
+        $rowErrs[] = "CustomerID ('{$ownerId}') must be an active Customer";
     }
 
     if ($rowErrs) {
