@@ -4,6 +4,7 @@ require_once __DIR__ . '/pages/_base.php';
 $_title      = 'PistonPro — Workshop Command Center';
 $_activePage = 'home';
 
+$kpis = [];
 if ($_user && strcasecmp($_user->Role, 'Customer') === 0) {
     $stmt = $_db->prepare("SELECT COUNT(*) FROM `VEHICLE` WHERE CustomerID = ? AND IsActive = 1");
     $stmt->execute([$_user->UserID]);
@@ -46,7 +47,7 @@ if ($_user && strcasecmp($_user->Role, 'Customer') === 0) {
         ['label' => 'Overdue Services',       'value' => $overdueCount,  'meta' => 'Needs workshop check-in soon',       'accent' => 'amber'],
         ['label' => 'Service History Logs',   'value' => $historyCount,  'meta' => 'Verified maintenance records',      'accent' => 'cyan'],
     ];
-} else {
+} elseif ($_user) {
     $userCount     = (int) $_db->query("SELECT COUNT(*) FROM `USER` WHERE AccountStatus = 'Active'")->fetchColumn();
     $vehicleCount  = (int) $_db->query("SELECT COUNT(*) FROM `VEHICLE` WHERE IsActive = 1")->fetchColumn();
     $upcomingCount = (int) $_db->query("
@@ -115,25 +116,27 @@ require __DIR__ . '/pages/_header.php';
     </div>
 </section>
 
-<div class="dashboard-container">
-    <section class="kpi-section" aria-label="System Overview">
-        <div style="display: flex; justify-content: flex-start; align-items: center; margin-bottom: 14px;">
-            <span id="kpiLastUpdated" class="text-muted" style="font-size: 0.82rem;">
-                Live synced &bull; <?= date('H:i:s') ?>
-            </span>
-        </div>
-        <div class="kpi-grid" id="dashboardKpiGrid">
-            <?php foreach ($kpis as $idx => $kpi): ?>
-                <article class="kpi-card kpi-<?= encode($kpi['accent']) ?>" data-kpi-index="<?= (int) $idx ?>">
-                    <div class="kpi-header">
-                        <span class="kpi-label"><?= encode($kpi['label']) ?></span>
-                    </div>
-                    <div class="kpi-value"><?= encode($kpi['value']) ?></div>
-                    <div class="kpi-meta"><?= encode($kpi['meta']) ?></div>
-                </article>
-            <?php endforeach; ?>
-        </div>
-    </section>
-</div>
+<?php if ($_user): ?>
+    <div class="dashboard-container">
+        <section class="kpi-section" aria-label="System Overview">
+            <div style="display: flex; justify-content: flex-start; align-items: center; margin-bottom: 14px;">
+                <span id="kpiLastUpdated" class="text-muted" style="font-size: 0.82rem;">
+                    Live synced &bull; <?= date('H:i:s') ?>
+                </span>
+            </div>
+            <div class="kpi-grid" id="dashboardKpiGrid">
+                <?php foreach ($kpis as $idx => $kpi): ?>
+                    <article class="kpi-card kpi-<?= encode($kpi['accent']) ?>" data-kpi-index="<?= (int) $idx ?>">
+                        <div class="kpi-header">
+                            <span class="kpi-label"><?= encode($kpi['label']) ?></span>
+                        </div>
+                        <div class="kpi-value"><?= encode($kpi['value']) ?></div>
+                        <div class="kpi-meta"><?= encode($kpi['meta']) ?></div>
+                    </article>
+                <?php endforeach; ?>
+            </div>
+        </section>
+    </div>
+<?php endif; ?>
 
 <?php require __DIR__ . '/pages/_footer.php'; ?>

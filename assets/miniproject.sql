@@ -3,11 +3,12 @@
 -- https://www.phpmyadmin.net/
 --
 -- Host: 127.0.0.1
--- Generation Time: Dec 04, 2026 at 04:28 AM
+-- Generation Time: Dec 06, 2026 at 10:21 PM
 -- Server version: 10.11.19-MariaDB
 -- PHP Version: 8.5.13
 
 SET SQL_MODE = "NO_AUTO_VALUE_ON_ZERO";
+SET FOREIGN_KEY_CHECKS = 0;
 START TRANSACTION;
 SET time_zone = "+00:00";
 
@@ -44,7 +45,9 @@ CREATE TABLE `odometer_audit_log` (
 -- Dumping data for table `odometer_audit_log`
 --
 
--- Clean initial seed (no extreme test entries)
+INSERT INTO `odometer_audit_log` (`AuditID`, `OldMileage`, `NewMileage`, `Reason`, `UpdatedBy`, `UpdatedAt`, `VehicleID`) VALUES
+(1, 20800, 21400, 'Adjusted intake cluster reading from 20,800 km after workshop test drive.', 'U0016', '2026-11-12 14:20:00', 'V0006'),
+(2, 44100, 44600, 'Corrected intake odometer typo against service bay inspection sheet.', 'U0015', '2026-11-20 10:15:00', 'V0011');
 
 -- --------------------------------------------------------
 
@@ -90,7 +93,19 @@ CREATE TABLE `service_due_schedule` (
 
 INSERT INTO `service_due_schedule` (`ScheduleID`, `NextDueDate`, `NextDueMileage`, `Status`, `VehicleID`, `UpdatedByTechID`) VALUES
 ('SD0001', '2027-04-03', 17500, 'Upcoming', 'V0001', NULL),
-('SD0002', '2026-11-23', 23000, 'Overdue', 'V0002', NULL);
+('SD0002', '2026-11-23', 23000, 'Overdue', 'V0002', NULL),
+('SD0003', '2027-05-15', 9200, 'Upcoming', 'V0003', 'U0015'),
+('SD0004', '2027-04-20', 13900, 'Upcoming', 'V0004', NULL),
+('SD0005', '2026-11-28', 15000, 'Overdue', 'V0005', NULL),
+('SD0006', '2027-03-10', 26400, 'Upcoming', 'V0006', 'U0016'),
+('SD0007', '2027-05-01', 16200, 'Upcoming', 'V0007', NULL),
+('SD0008', '2026-11-18', 28000, 'Overdue', 'V0008', NULL),
+('SD0009', '2027-04-12', 24800, 'Upcoming', 'V0009', 'U0017'),
+('SD0010', '2027-02-28', 37400, 'Upcoming', 'V0010', NULL),
+('SD0011', '2026-12-01', 44000, 'Overdue', 'V0011', NULL),
+('SD0012', '2027-05-22', 34100, 'Upcoming', 'V0012', 'U0015'),
+('SD0013', '2027-01-19', 56200, 'Upcoming', 'V0013', NULL),
+('SD0014', '2027-04-08', 18900, 'Upcoming', 'V0014', 'U0016');
 
 -- --------------------------------------------------------
 
@@ -116,7 +131,16 @@ CREATE TABLE `service_history` (
 --
 
 INSERT INTO `service_history` (`HistoryID`, `ServiceDate`, `RecordedMileage`, `ServiceSummary`, `DiagnosticDocUrl`, `IsVoided`, `VehicleID`, `WorkOrderID`, `CreatedBy`) VALUES
-('SH0001', '2026-10-03', 12500, 'Engine oil replacement, brake pad check & OBD-II scan.', NULL, 0, 'V0001', NULL, 'U0002');
+('SH0001', '2026-10-03', 12500, 'Engine oil replacement, brake pad check & OBD-II scan.', NULL, 0, 'V0001', NULL, 'U0002'),
+('SH0002', '2026-11-15', 4200, 'Break-in fluid flush, carbon ceramic brake inspection & telemetry check.', NULL, 0, 'V0003', NULL, 'U0015'),
+('SH0003', '2026-10-20', 8900, 'Annual twin-turbo V6 oil service, DCT filter check & diagnostics.', NULL, 0, 'V0004', NULL, 'U0015'),
+('SH0004', '2026-05-28', 10200, 'Scheduled 10,000 km synthetic oil change & air suspension calibration.', NULL, 0, 'V0005', NULL, 'U0016'),
+('SH0005', '2026-09-10', 20800, 'Brake fluid flush, spark plug check & wheel alignment.', NULL, 0, 'V0006', NULL, 'U0016'),
+('SH0006', '2026-11-01', 11200, 'Dry-sump synthetic oil change & rear differential fluid service.', NULL, 0, 'V0007', NULL, 'U0017'),
+('SH0007', '2026-05-18', 22500, 'Major PDK gearbox inspection, engine oil & cabin microfilter.', NULL, 0, 'V0008', NULL, 'U0017'),
+('SH0008', '2026-10-12', 19800, 'ATTESA E-TS AWD fluid service, Brembo pad check & alignment.', NULL, 0, 'V0009', NULL, 'U0002'),
+('SH0009', '2026-05-01', 39200, 'CVT fluid flush, engine oil, coolant top-up & battery health test.', NULL, 0, 'V0011', NULL, 'U0015'),
+('SH0010', '2026-11-22', 29100, '30,000 km preventive maintenance, throttle cleaning & OBD-II scan.', NULL, 0, 'V0012', NULL, 'U0016');
 
 -- --------------------------------------------------------
 
@@ -144,9 +168,22 @@ CREATE TABLE `user` (
 INSERT INTO `user` (`UserID`, `Username`, `Email`, `PasswordHash`, `PhoneNumber`, `Role`, `AccountStatus`, `AvatarUrl`, `CreatedAt`) VALUES
 ('ADMIN', 'System Admin', 'admin@pistonpro.com', '$2y$12$E95jioI02v5WvK8p32A2v.K9VnkQepl2qx/GTAv9gFTqrVdxvfSUS', '010-0000000', 'Admin', 'Active', NULL, '2026-12-03 20:18:56'),
 ('U0001', 'john_doe', 'customer@test.com', '$2y$12$bQMlcnK/h1xSsId6vLdk/O8H8TeehbyCQgYTQbQBg.iI3dXfNWSNe', '012-3456789', 'Customer', 'Active', NULL, '2026-12-03 20:18:56'),
-('U0002', 'tech_alex', 'tech@test.com', '$2y$12$bQMlcnK/h1xSsId6vLdk/O8H8TeehbyCQgYTQbQBg.iI3dXfNWSNe', '019-8765432', 'Technician', 'Active', NULL, '2026-12-03 20:18:56'),
 ('U0003', 'atzj', 'atzj@gmail.com', '$2y$12$fhlv6Df0C/4PDgRM3GH65e/yyVLFIs2sAF2Xs07rf2/licSTWsNTK', '011-11111111', 'Customer', 'Active', NULL, '2026-12-03 21:12:51'),
-('U0004', 'tech_uo_jack', 'jack@pistontech.com', '$2y$12$vWsRSR3R7Wp0R5fcpG0WXeJrltys8aEyrejqSOfiAc/5.k25zyUey', '011-21213333', 'Technician', 'Deactivated', NULL, '2026-12-03 21:27:52');
+('U0005', 'mei_ling', 'meiling@pistonmail.com', '$2y$12$tJPb4n40l9u5NM6rBf7oGOl8.gyq.B.cbs9kDuTNrtNQakdCufhZq', '012-2345101', 'Customer', 'Active', NULL, '2026-12-04 09:10:00'),
+('U0006', 'daniel_lim', 'daniellim@pistonmail.com', '$2y$12$tJPb4n40l9u5NM6rBf7oGOl8.gyq.B.cbs9kDuTNrtNQakdCufhZq', '016-3456102', 'Customer', 'Active', NULL, '2026-12-04 09:25:00'),
+('U0007', 'farah_nadia', 'farahnadia@pistonmail.com', '$2y$12$tJPb4n40l9u5NM6rBf7oGOl8.gyq.B.cbs9kDuTNrtNQakdCufhZq', '017-4567103', 'Customer', 'Active', NULL, '2026-12-04 09:40:00'),
+('U0008', 'kevin_wong', 'kevinwong@pistonmail.com', '$2y$12$tJPb4n40l9u5NM6rBf7oGOl8.gyq.B.cbs9kDuTNrtNQakdCufhZq', '013-5678104', 'Customer', 'Active', NULL, '2026-12-04 10:05:00'),
+('U0009', 'arjun_nair', 'arjunnair@pistonmail.com', '$2y$12$tJPb4n40l9u5NM6rBf7oGOl8.gyq.B.cbs9kDuTNrtNQakdCufhZq', '014-6789105', 'Customer', 'Active', NULL, '2026-12-04 10:20:00'),
+('U0010', 'chloe_tan', 'chloetan@pistonmail.com', '$2y$12$tJPb4n40l9u5NM6rBf7oGOl8.gyq.B.cbs9kDuTNrtNQakdCufhZq', '018-7890106', 'Customer', 'Active', NULL, '2026-12-04 10:45:00'),
+('U0011', 'hafiz_razak', 'hafizrazak@pistonmail.com', '$2y$12$tJPb4n40l9u5NM6rBf7oGOl8.gyq.B.cbs9kDuTNrtNQakdCufhZq', '011-23456107', 'Customer', 'Active', NULL, '2026-12-04 11:10:00'),
+('U0012', 'rachel_goh', 'rachelgoh@pistonmail.com', '$2y$12$tJPb4n40l9u5NM6rBf7oGOl8.gyq.B.cbs9kDuTNrtNQakdCufhZq', '019-8901108', 'Customer', 'Active', NULL, '2026-12-04 11:30:00'),
+('U0013', 'jason_ng', 'jasonng@pistonmail.com', '$2y$12$tJPb4n40l9u5NM6rBf7oGOl8.gyq.B.cbs9kDuTNrtNQakdCufhZq', '012-9012109', 'Customer', 'Active', NULL, '2026-12-04 12:00:00'),
+('U0014', 'nurul_aina', 'nurulaina@pistonmail.com', '$2y$12$tJPb4n40l9u5NM6rBf7oGOl8.gyq.B.cbs9kDuTNrtNQakdCufhZq', '016-0123110', 'Customer', 'Active', NULL, '2026-12-04 12:20:00'),
+('U0002', 'tech_alex', 'tech@test.com', '$2y$12$bQMlcnK/h1xSsId6vLdk/O8H8TeehbyCQgYTQbQBg.iI3dXfNWSNe', '019-8765432', 'Technician', 'Active', NULL, '2026-12-03 20:18:56'),
+('U0004', 'tech_uo_jack', 'jack@pistontech.com', '$2y$12$vWsRSR3R7Wp0R5fcpG0WXeJrltys8aEyrejqSOfiAc/5.k25zyUey', '011-21213333', 'Technician', 'Deactivated', NULL, '2026-12-03 21:27:52'),
+('U0015', 'tech_marcus', 'marcus@pistontech.com', '$2y$12$tJPb4n40l9u5NM6rBf7oGOl8.gyq.B.cbs9kDuTNrtNQakdCufhZq', '017-1122301', 'Technician', 'Active', NULL, '2026-12-04 13:00:00'),
+('U0016', 'tech_aisyah', 'aisyah@pistontech.com', '$2y$12$tJPb4n40l9u5NM6rBf7oGOl8.gyq.B.cbs9kDuTNrtNQakdCufhZq', '013-2233402', 'Technician', 'Active', NULL, '2026-12-04 13:15:00'),
+('U0017', 'tech_raymond', 'raymond@pistontech.com', '$2y$12$tJPb4n40l9u5NM6rBf7oGOl8.gyq.B.cbs9kDuTNrtNQakdCufhZq', '019-3344503', 'Technician', 'Active', NULL, '2026-12-04 13:30:00');
 
 -- --------------------------------------------------------
 
@@ -173,133 +210,19 @@ CREATE TABLE `vehicle` (
 
 INSERT INTO `vehicle` (`VehicleID`, `LicensePlate`, `VIN`, `Make`, `Model`, `Year`, `CurrentMileage`, `IsActive`, `CustomerID`) VALUES
 ('V0001', 'WXY 8812', 'ZHWUC1ZF7PLA01234', 'Lamborghini', 'Revuelto', 2024, 12500, 1, 'U0001'),
-('V0002', 'VKA 4091', 'WP0ZZZ99ZPS204091', 'Porsche', '911 GT3 RS', 2023, 24000, 1, 'U0003');
-
--- --------------------------------------------------------
-
---
--- Table structure for table `service_bay`
---
-
-DROP TABLE IF EXISTS `notification_log`;
-DROP TABLE IF EXISTS `qc_inspection`;
-DROP TABLE IF EXISTS `work_order_stage_log`;
-DROP TABLE IF EXISTS `work_order`;
-DROP TABLE IF EXISTS `service_bay`;
-
-CREATE TABLE `service_bay` (
-  `BayID` varchar(4) NOT NULL,
-  `BayName` varchar(50) NOT NULL,
-  `BayType` varchar(50) NOT NULL,
-  `WeightCapacityKg` decimal(10,2) NOT NULL,
-  `VehicleDimensionLimit` varchar(100) DEFAULT NULL,
-  `ToolingConstraints` varchar(255) DEFAULT NULL,
-  `OperatingHours` varchar(100) NOT NULL DEFAULT '08:00 - 18:00',
-  `MaintenanceWindow` varchar(100) DEFAULT NULL,
-  `CalibrationDate` date DEFAULT NULL,
-  `DefaultTechID` varchar(5) DEFAULT NULL,
-  `BayStatus` varchar(30) NOT NULL DEFAULT 'Available',
-  `AlertFlag` tinyint(1) NOT NULL DEFAULT 0,
-  `AlertMessage` varchar(255) DEFAULT NULL,
-  `IsArchived` tinyint(1) NOT NULL DEFAULT 0
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-INSERT INTO `service_bay` (`BayID`, `BayName`, `BayType`, `WeightCapacityKg`, `VehicleDimensionLimit`, `ToolingConstraints`, `OperatingHours`, `MaintenanceWindow`, `CalibrationDate`, `DefaultTechID`, `BayStatus`, `AlertFlag`, `AlertMessage`, `IsArchived`) VALUES
-('B001', 'Bay 01 - 2-Post Hoist A', '2-Post Hoist', 4000.00, 'Max Length 5.2m / Width 2.1m', 'Hydraulic Arms, Torque Wrench Set', '08:00 - 18:00', 'Sunday 00:00 - 06:00', '2026-08-15', 'U0002', 'Occupied', 0, NULL, 0),
-('B002', 'Bay 02 - 4-Post Alignment Rack', '4-Post Alignment Rack', 5000.00, 'Max Wheelbase 3.8m', '3D Laser Wheel Alignment Rig', '08:00 - 18:00', 'Sunday 00:00 - 06:00', '2026-09-01', 'U0002', 'Available', 0, NULL, 0),
-('B003', 'Bay 03 - Scissor Lift Express', 'Scissor Lift', 3500.00, 'Standard Sedan / Coupe / SUV', 'Quick-Service Oil Drain & Pneumatic Impact', '08:00 - 18:00', 'Saturday 18:00 - 20:00', '2026-07-20', NULL, 'Available', 0, NULL, 0),
-('B004', 'Bay 04 - Diagnostic Station', 'Diagnostic Station', 3500.00, 'All Light Passenger Vehicles', 'OBD-II Pro Scanner, Oscilloscope, EV Multimeter', '08:00 - 18:00', NULL, '2026-10-10', 'U0002', 'Maintenance Downtime', 1, 'Scheduled OBD-II calibration check', 0);
-
--- --------------------------------------------------------
-
---
--- Table structure for table `work_order`
---
-
-CREATE TABLE `work_order` (
-  `WorkOrderID` varchar(6) NOT NULL,
-  `VehicleID` varchar(5) DEFAULT NULL,
-  `CustomerID` varchar(5) DEFAULT NULL,
-  `TechnicianID` varchar(5) DEFAULT NULL,
-  `BayID` varchar(4) DEFAULT NULL,
-  `IsWalkIn` tinyint(1) NOT NULL DEFAULT 0,
-  `CustomerName` varchar(100) NOT NULL,
-  `CustomerPhone` varchar(20) NOT NULL,
-  `CustomerEmail` varchar(100) NOT NULL,
-  `LicensePlate` varchar(15) NOT NULL,
-  `IntakeMileage` int(11) NOT NULL DEFAULT 0,
-  `ServiceScope` varchar(255) NOT NULL,
-  `PreferredSlot` datetime DEFAULT NULL,
-  `WorkOrderStatus` varchar(30) NOT NULL DEFAULT 'Pending',
-  `QcReworkRequired` tinyint(1) NOT NULL DEFAULT 0,
-  `EstimatedHours` decimal(6,2) NOT NULL DEFAULT 1.00,
-  `EstimatedCompletionTime` datetime DEFAULT NULL,
-  `StartedAt` datetime DEFAULT NULL,
-  `CompletedAt` datetime DEFAULT NULL,
-  `CreatedAt` datetime NOT NULL DEFAULT current_timestamp()
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-INSERT INTO `work_order` (`WorkOrderID`, `VehicleID`, `CustomerID`, `TechnicianID`, `BayID`, `IsWalkIn`, `CustomerName`, `CustomerPhone`, `CustomerEmail`, `LicensePlate`, `IntakeMileage`, `ServiceScope`, `PreferredSlot`, `WorkOrderStatus`, `QcReworkRequired`, `EstimatedHours`, `EstimatedCompletionTime`, `StartedAt`, `CompletedAt`, `CreatedAt`) VALUES
-('WO0001', 'V0001', 'U0001', 'U0002', 'B001', 0, 'john_doe', '012-3456789', 'customer@test.com', 'WXY 8812', 12500, 'Full Synthetic Oil Service & Brake Pad Inspection', '2026-12-06 10:00:00', 'In Repair', 0, 2.50, '2026-12-06 17:30:00', '2026-12-06 10:15:00', NULL, '2026-12-06 09:30:00'),
-('WO0002', 'V0002', 'U0003', NULL, NULL, 0, 'atzj', '011-11111111', 'atzj@gmail.com', 'VKA 4091', 24000, '4-Wheel Laser Alignment & Suspension Check', '2026-12-06 15:00:00', 'Pending', 0, 1.50, NULL, NULL, NULL, '2026-12-06 11:00:00');
-
--- --------------------------------------------------------
-
---
--- Table structure for table `work_order_stage_log`
---
-
-CREATE TABLE `work_order_stage_log` (
-  `StageLogID` varchar(7) NOT NULL,
-  `StageName` varchar(50) NOT NULL,
-  `LoggedHours` decimal(6,2) NOT NULL DEFAULT 0.00,
-  `Remarks` text DEFAULT NULL,
-  `UpdatedAt` datetime NOT NULL DEFAULT current_timestamp(),
-  `WorkOrderID` varchar(6) NOT NULL,
-  `TechnicianID` varchar(5) NOT NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-INSERT INTO `work_order_stage_log` (`StageLogID`, `StageName`, `LoggedHours`, `Remarks`, `UpdatedAt`, `WorkOrderID`, `TechnicianID`) VALUES
-('SL00001', 'Checked In', 0.25, 'Vehicle checked in at Bay 01, intake mileage verified.', '2026-12-06 10:15:00', 'WO0001', 'U0002'),
-('SL00002', 'In Diagnostics', 0.75, 'OBD-II scan clean; front brake pads at 4mm.', '2026-12-06 11:00:00', 'WO0001', 'U0002'),
-('SL00003', 'In Repair', 1.25, 'Oil drained and new filter installed; servicing front calipers.', '2026-12-06 12:30:00', 'WO0001', 'U0002');
-
--- --------------------------------------------------------
-
---
--- Table structure for table `qc_inspection`
---
-
-CREATE TABLE `qc_inspection` (
-  `QcID` varchar(6) NOT NULL,
-  `WorkOrderID` varchar(6) NOT NULL,
-  `TechnicianID` varchar(5) NOT NULL,
-  `CheckItem` varchar(150) NOT NULL,
-  `IsMandatory` tinyint(1) NOT NULL DEFAULT 1,
-  `QcResult` varchar(10) NOT NULL,
-  `Notes` varchar(255) DEFAULT NULL,
-  `CheckedAt` datetime NOT NULL DEFAULT current_timestamp()
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- --------------------------------------------------------
-
---
--- Table structure for table `notification_log`
---
-
-CREATE TABLE `notification_log` (
-  `NotificationID` int(11) NOT NULL,
-  `WorkOrderID` varchar(6) NOT NULL,
-  `Channel` varchar(20) NOT NULL,
-  `Recipient` varchar(100) NOT NULL,
-  `Milestone` varchar(50) NOT NULL,
-  `Message` text NOT NULL,
-  `DeliveryStatus` varchar(20) NOT NULL DEFAULT 'Sent',
-  `CreatedAt` datetime NOT NULL DEFAULT current_timestamp()
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-INSERT INTO `notification_log` (`NotificationID`, `WorkOrderID`, `Channel`, `Recipient`, `Milestone`, `Message`, `DeliveryStatus`, `CreatedAt`) VALUES
-(1, 'WO0001', 'Portal', 'customer@test.com', 'Checked In', 'Work Order WO0001 has been checked into Bay 01 by tech_alex.', 'Sent', '2026-12-06 10:15:00');
+('V0002', 'VKA 4091', 'WP0ZZZ99ZPS204091', 'Porsche', '911 GT3 RS', 2023, 24000, 1, 'U0003'),
+('V0003', 'VMC 7501', 'SBM14DCA3RW007501', 'McLaren', '750S', 2024, 4200, 1, 'U0005'),
+('V0004', 'WFR 2962', 'ZFF92LLA6P0296002', 'Ferrari', '296 GTB', 2023, 8900, 1, 'U0006'),
+('V0005', 'VUR 8803', 'ZHWUA1ZL4RLA08803', 'Lamborghini', 'Urus', 2024, 15600, 1, 'U0007'),
+('V0006', 'BMV 4004', 'WBS43AZ07PCJ40004', 'BMW', 'M4 Competition', 2023, 21400, 1, 'U0008'),
+('V0007', 'AMG 6305', 'W1K7X8KB2RA063005', 'Mercedes-Benz', 'AMG GT', 2024, 11200, 1, 'U0009'),
+('V0008', 'PGT 9116', 'WP0AD2A95NS209116', 'Porsche', '911 Turbo S', 2022, 28500, 1, 'U0010'),
+('V0009', 'GTR 3507', 'JN1AR5EF4PM350007', 'Nissan', 'GT-R R35', 2023, 19800, 1, 'U0011'),
+('V0010', 'SUP 9008', 'WZ1DB0C08NW090008', 'Toyota', 'GR Supra', 2022, 32400, 1, 'U0012'),
+('V0011', 'HND 2209', 'PMHFC1652NG022009', 'Honda', 'Civic', 2022, 44600, 1, 'U0013'),
+('V0012', 'PRX 5010', 'PL1CF6CR9PG050010', 'Proton', 'X50', 2023, 29100, 1, 'U0014'),
+('V0013', 'MYV 1511', 'PM2L200S8NN015011', 'Perodua', 'Myvi', 2022, 51200, 1, 'U0005'),
+('V0014', 'AST 1212', 'SCFHDDAJ6PGS12012', 'Aston Martin', 'Vantage', 2023, 13900, 1, 'U0006');
 
 --
 -- Indexes for dumped tables
@@ -353,48 +276,6 @@ ALTER TABLE `vehicle`
   ADD KEY `idx_vehicle_customer` (`CustomerID`);
 
 --
--- Indexes for table `service_bay`
---
-ALTER TABLE `service_bay`
-  ADD PRIMARY KEY (`BayID`),
-  ADD KEY `idx_bay_default_tech` (`DefaultTechID`),
-  ADD KEY `idx_bay_status` (`BayStatus`);
-
---
--- Indexes for table `work_order`
---
-ALTER TABLE `work_order`
-  ADD PRIMARY KEY (`WorkOrderID`),
-  ADD KEY `idx_wo_vehicle` (`VehicleID`),
-  ADD KEY `idx_wo_customer` (`CustomerID`),
-  ADD KEY `idx_wo_tech` (`TechnicianID`),
-  ADD KEY `idx_wo_bay` (`BayID`),
-  ADD KEY `idx_wo_status` (`WorkOrderStatus`);
-
---
--- Indexes for table `work_order_stage_log`
---
-ALTER TABLE `work_order_stage_log`
-  ADD PRIMARY KEY (`StageLogID`),
-  ADD KEY `idx_stagelog_wo` (`WorkOrderID`),
-  ADD KEY `idx_stagelog_tech` (`TechnicianID`);
-
---
--- Indexes for table `qc_inspection`
---
-ALTER TABLE `qc_inspection`
-  ADD PRIMARY KEY (`QcID`),
-  ADD KEY `idx_qc_wo` (`WorkOrderID`),
-  ADD KEY `idx_qc_tech` (`TechnicianID`);
-
---
--- Indexes for table `notification_log`
---
-ALTER TABLE `notification_log`
-  ADD PRIMARY KEY (`NotificationID`),
-  ADD KEY `idx_notif_wo` (`WorkOrderID`);
-
---
 -- AUTO_INCREMENT for dumped tables
 --
 
@@ -402,19 +283,13 @@ ALTER TABLE `notification_log`
 -- AUTO_INCREMENT for table `odometer_audit_log`
 --
 ALTER TABLE `odometer_audit_log`
-  MODIFY `AuditID` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=1;
+  MODIFY `AuditID` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=3;
 
 --
 -- AUTO_INCREMENT for table `otp_token`
 --
 ALTER TABLE `otp_token`
   MODIFY `OtpID` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=2;
-
---
--- AUTO_INCREMENT for table `notification_log`
---
-ALTER TABLE `notification_log`
-  MODIFY `NotificationID` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=2;
 
 --
 -- Constraints for dumped tables
@@ -443,49 +318,14 @@ ALTER TABLE `service_due_schedule`
 -- Constraints for table `service_history`
 --
 ALTER TABLE `service_history`
-  ADD CONSTRAINT `fk_history_vehicle` FOREIGN KEY (`VehicleID`) REFERENCES `vehicle` (`VehicleID`) ON DELETE CASCADE ON UPDATE CASCADE,
-  ADD CONSTRAINT `fk_history_workorder` FOREIGN KEY (`WorkOrderID`) REFERENCES `work_order` (`WorkOrderID`) ON DELETE SET NULL ON UPDATE CASCADE;
+  ADD CONSTRAINT `fk_history_vehicle` FOREIGN KEY (`VehicleID`) REFERENCES `vehicle` (`VehicleID`) ON DELETE CASCADE ON UPDATE CASCADE;
 
 --
 -- Constraints for table `vehicle`
 --
 ALTER TABLE `vehicle`
   ADD CONSTRAINT `fk_vehicle_customer` FOREIGN KEY (`CustomerID`) REFERENCES `user` (`UserID`) ON UPDATE CASCADE;
-
---
--- Constraints for table `service_bay`
---
-ALTER TABLE `service_bay`
-  ADD CONSTRAINT `fk_bay_default_tech` FOREIGN KEY (`DefaultTechID`) REFERENCES `user` (`UserID`) ON DELETE SET NULL ON UPDATE CASCADE;
-
---
--- Constraints for table `work_order`
---
-ALTER TABLE `work_order`
-  ADD CONSTRAINT `fk_wo_vehicle` FOREIGN KEY (`VehicleID`) REFERENCES `vehicle` (`VehicleID`) ON DELETE SET NULL ON UPDATE CASCADE,
-  ADD CONSTRAINT `fk_wo_customer` FOREIGN KEY (`CustomerID`) REFERENCES `user` (`UserID`) ON DELETE SET NULL ON UPDATE CASCADE,
-  ADD CONSTRAINT `fk_wo_tech` FOREIGN KEY (`TechnicianID`) REFERENCES `user` (`UserID`) ON DELETE SET NULL ON UPDATE CASCADE,
-  ADD CONSTRAINT `fk_wo_bay` FOREIGN KEY (`BayID`) REFERENCES `service_bay` (`BayID`) ON DELETE SET NULL ON UPDATE CASCADE;
-
---
--- Constraints for table `work_order_stage_log`
---
-ALTER TABLE `work_order_stage_log`
-  ADD CONSTRAINT `fk_stagelog_wo` FOREIGN KEY (`WorkOrderID`) REFERENCES `work_order` (`WorkOrderID`) ON DELETE CASCADE ON UPDATE CASCADE,
-  ADD CONSTRAINT `fk_stagelog_tech` FOREIGN KEY (`TechnicianID`) REFERENCES `user` (`UserID`) ON UPDATE CASCADE;
-
---
--- Constraints for table `qc_inspection`
---
-ALTER TABLE `qc_inspection`
-  ADD CONSTRAINT `fk_qc_wo` FOREIGN KEY (`WorkOrderID`) REFERENCES `work_order` (`WorkOrderID`) ON DELETE CASCADE ON UPDATE CASCADE,
-  ADD CONSTRAINT `fk_qc_tech` FOREIGN KEY (`TechnicianID`) REFERENCES `user` (`UserID`) ON UPDATE CASCADE;
-
---
--- Constraints for table `notification_log`
---
-ALTER TABLE `notification_log`
-  ADD CONSTRAINT `fk_notif_wo` FOREIGN KEY (`WorkOrderID`) REFERENCES `work_order` (`WorkOrderID`) ON DELETE CASCADE ON UPDATE CASCADE;
+SET FOREIGN_KEY_CHECKS = 1;
 COMMIT;
 
 /*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;

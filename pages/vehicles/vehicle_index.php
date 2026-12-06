@@ -377,7 +377,7 @@ require __DIR__ . '/../_header.php';
     ?>
     <!-- Batch Import Modal (Admin & Technician Only) -->
     <div class="modal-backdrop" id="batchImportModal" hidden>
-        <div class="modal-dialog" style="max-width: 580px;" role="dialog" aria-modal="true" aria-labelledby="batchImportModalTitle">
+        <div class="modal-dialog" style="max-width: 720px;" role="dialog" aria-modal="true" aria-labelledby="batchImportModalTitle">
             <div class="modal-header">
                 <h2 class="modal-title" id="batchImportModalTitle"><i class="fa-solid fa-file-csv"></i> Batch Vehicle Import</h2>
                 <button type="button" class="modal-close" data-close-modal="batchImportModal" aria-label="Close modal">&times;</button>
