@@ -94,22 +94,32 @@ if (is_post()) {
 
 $roleFilter = get('role', 'all');
 $keyword    = get('q', '');
+$perPage    = 10;
+$page       = 1;
 
-$sql    = "SELECT UserID, Username, Email, PhoneNumber, Role, AccountStatus, CreatedAt FROM `USER` WHERE 1=1";
-$params = [];
+$whereSql = " WHERE 1=1";
+$params   = [];
 
-if (in_array($roleFilter, ['Customer', 'Technician'], true)) {
-    $sql .= " AND Role = ?";
+if (in_array($roleFilter, ['Admin', 'Customer', 'Technician'], true)) {
+    $whereSql .= " AND Role = ?";
     $params[] = $roleFilter;
 }
 
 if ($keyword !== '') {
-    $sql .= " AND (UserID LIKE ? OR Username LIKE ? OR Email LIKE ? OR PhoneNumber LIKE ?)";
+    $whereSql .= " AND (UserID LIKE ? OR Username LIKE ? OR Email LIKE ? OR PhoneNumber LIKE ?)";
     $like = '%' . $keyword . '%';
     array_push($params, $like, $like, $like, $like);
 }
 
-$sql .= " ORDER BY CreatedAt DESC, UserID DESC";
+$countStmt = $_db->prepare("SELECT COUNT(*) FROM `USER`" . $whereSql);
+$countStmt->execute($params);
+$totalUsers = (int) $countStmt->fetchColumn();
+$totalPages = max(1, (int) ceil($totalUsers / $perPage));
+
+$sql = "SELECT UserID, Username, Email, PhoneNumber, Role, AccountStatus, AvatarUrl, CreatedAt
+        FROM `USER`" . $whereSql . "
+        ORDER BY CreatedAt DESC, UserID DESC
+        LIMIT {$perPage} OFFSET 0";
 $stmt = $_db->prepare($sql);
 $stmt->execute($params);
 $users = $stmt->fetchAll();
@@ -131,6 +141,7 @@ require __DIR__ . '/../_header.php';
 
         <div class="filter-bar" id="userRoleFilter">
             <a href="?role=all" data-role="all" class="filter-btn<?= $roleFilter === 'all' ? ' active' : '' ?>">All</a>
+            <a href="?role=Admin" data-role="Admin" class="filter-btn<?= $roleFilter === 'Admin' ? ' active' : '' ?>">Admin</a>
             <a href="?role=Customer" data-role="Customer" class="filter-btn<?= $roleFilter === 'Customer' ? ' active' : '' ?>">Customers</a>
             <a href="?role=Technician" data-role="Technician" class="filter-btn<?= $roleFilter === 'Technician' ? ' active' : '' ?>">Technicians</a>
         </div>
@@ -191,26 +202,32 @@ require __DIR__ . '/../_header.php';
 
         
         <section>
-            <form method="get" id="userSearchForm" style="display: flex; gap: 10px; margin-bottom: 16px;">
+            <form method="get" id="userSearchForm" style="display: flex; gap: 10px; margin-bottom: 16px; flex-wrap: wrap;">
                 <input type="hidden" name="role" id="userRoleHidden" value="<?= encode($roleFilter) ?>">
-                <input type="text" id="userSearchInput" name="q" class="form-input" value="<?= encode($keyword) ?>"
+                <input type="text" id="userSearchInput" name="q" class="form-input" style="flex: 1; min-width: 180px;" value="<?= encode($keyword) ?>"
                        placeholder="Search by UserID, username, email, or phone...">
+                <select id="userPerPage" class="form-input" style="width: auto; min-width: 110px;" aria-label="Rows per page">
+                    <option value="5">5 / page</option>
+                    <option value="10" selected>10 / page</option>
+                    <option value="20">20 / page</option>
+                    <option value="50">50 / page</option>
+                </select>
                 <button type="submit" class="btn btn-glass btn-sm">Search</button>
                 <button type="button" id="userSearchResetBtn" class="btn btn-glass btn-sm">Reset</button>
             </form>
 
             <div class="table-card">
                 <div class="table-responsive">
-                    <table class="bays-table" style="min-width: 680px;">
+                    <table class="bays-table" id="userDirectoryTable" style="min-width: 680px;">
                         <thead>
                             <tr>
-                                <th>User ID</th>
-                                <th>Username</th>
-                                <th>Email</th>
+                                <th class="sortable-th" data-sort="UserID">User ID <span class="sort-icon"><i class="fa-solid fa-sort"></i></span></th>
+                                <th class="sortable-th" data-sort="Username">Username <span class="sort-icon"><i class="fa-solid fa-sort"></i></span></th>
+                                <th class="sortable-th" data-sort="Email">Email <span class="sort-icon"><i class="fa-solid fa-sort"></i></span></th>
                                 <th>Phone</th>
-                                <th>Role</th>
-                                <th>Status</th>
-                                <th>Created</th>
+                                <th class="sortable-th" data-sort="Role">Role <span class="sort-icon"><i class="fa-solid fa-sort"></i></span></th>
+                                <th class="sortable-th" data-sort="AccountStatus">Status <span class="sort-icon"><i class="fa-solid fa-sort"></i></span></th>
+                                <th class="sortable-th sort-active" data-sort="CreatedAt" data-dir="desc">Created <span class="sort-icon"><i class="fa-solid fa-sort-down"></i></span></th>
                             </tr>
                         </thead>
                         <tbody id="userTableBody">
@@ -222,15 +239,30 @@ require __DIR__ . '/../_header.php';
                                 <?php foreach ($users as $u): ?>
                                     <?php
                                         $isActive = strcasecmp($u->AccountStatus, 'Active') === 0;
-                                        $isTech   = strcasecmp($u->Role, 'Technician') === 0;
+                                        $roleLow  = strtolower($u->Role);
+                                        $roleCls  = $roleLow === 'admin'
+                                            ? 'status-admin'
+                                            : ($roleLow === 'technician' ? 'status-in-progress' : 'status-open-job');
+                                        $uInit = strtoupper(substr(trim((string) $u->Username), 0, 1) ?: 'U');
                                     ?>
                                     <tr>
                                         <td><span class="bay-chip"><?= encode($u->UserID) ?></span></td>
-                                        <td><strong><?= encode($u->Username) ?></strong></td>
+                                        <td>
+                                            <div class="user-cell">
+                                                <span class="mini-avatar">
+                                                    <?php if (!empty($u->AvatarUrl)): ?>
+                                                        <img src="<?= encode($u->AvatarUrl) ?>" alt="">
+                                                    <?php else: ?>
+                                                        <?= encode($uInit) ?>
+                                                    <?php endif; ?>
+                                                </span>
+                                                <strong><?= encode($u->Username) ?></strong>
+                                            </div>
+                                        </td>
                                         <td class="text-muted"><?= encode($u->Email) ?></td>
                                         <td><?= encode($u->PhoneNumber) ?></td>
                                         <td>
-                                            <span class="status-pill <?= $isTech ? 'status-in-progress' : 'status-open-job' ?>">
+                                            <span class="status-pill <?= $roleCls ?>">
                                                 <?= encode($u->Role) ?>
                                             </span>
                                         </td>
@@ -247,6 +279,11 @@ require __DIR__ . '/../_header.php';
                     </table>
                 </div>
             </div>
+            <div class="pagination-bar" id="userPaginationBar"
+                 data-total="<?= (int) $totalUsers ?>"
+                 data-page="1"
+                 data-per-page="10"
+                 data-total-pages="<?= (int) $totalPages ?>"></div>
         </section>
     </div>
 </div>

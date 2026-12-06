@@ -19,13 +19,15 @@ function showAjaxNotification(type, message, duration = 3000) {
 }
 
 function setFieldHint($input, state, message) {
-    // Clear existing inline hints for this field
-    $input.siblings('.err, .ok').remove();
+    const $pwdWrap = $input.closest('.password-field');
+    const $target  = $pwdWrap.length ? $pwdWrap : $input;
+
+    $target.siblings('.err, .ok').remove();
 
     if (!message) return;
 
     const cls = state === 'ok' ? 'ok' : 'err';
-    $input.after($('<span>').addClass(cls).text(message));
+    $target.after($('<span>').addClass(cls).text(message));
 }
 
 function escapeHtml(text) {
@@ -116,4 +118,52 @@ function handleAjaxNetworkFail(xhr, fallbackMsg) {
         return;
     }
     showAjaxNotification('error', fallbackMsg || 'Network or server error. Please try again.');
+}
+
+function renderPaginationBar($container, pagination, onPageChange) {
+    if (!$container || !$container.length || !pagination) return;
+
+    const page       = Number(pagination.page || 1);
+    const total      = Number(pagination.total || 0);
+    const perPage    = Number(pagination.perPage || 10);
+    const totalPages = Math.max(1, Number(pagination.totalPages || 1));
+
+    if (total === 0) {
+        $container.empty();
+        return;
+    }
+
+    const from = ((page - 1) * perPage) + 1;
+    const to   = Math.min(total, page * perPage);
+
+    const $info = $('<span>')
+        .addClass('pagination-info')
+        .text(`Showing ${from}\u2013${to} of ${total}`);
+
+    const $controls = $('<div>').addClass('pagination-controls');
+
+    function makeBtn(label, targetPage, disabled, active) {
+        const $b = $('<button>')
+            .attr('type', 'button')
+            .addClass('page-btn')
+            .prop('disabled', disabled)
+            .text(label);
+        if (active) $b.addClass('active');
+        if (!disabled && !active) {
+            $b.on('click', () => onPageChange(targetPage));
+        }
+        return $b;
+    }
+
+    $controls.append(makeBtn('Prev', page - 1, page <= 1, false));
+
+    const start = Math.max(1, page - 2);
+    const end   = Math.min(totalPages, page + 2);
+    for (let p = start; p <= end; p++) {
+        $controls.append(makeBtn(String(p), p, false, p === page));
+    }
+
+    $controls.append(makeBtn('Next', page + 1, page >= totalPages, false));
+
+    $container.empty().append($info, $controls);
 }

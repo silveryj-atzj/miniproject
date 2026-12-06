@@ -111,9 +111,7 @@ if (is_post()) {
 
 
 
-$sql = "
-    SELECT v.*, u.Username AS OwnerName,
-           s.NextDueDate, s.NextDueMileage, s.Status AS DueStatus
+$fromAndJoin = "
     FROM `VEHICLE` v
     JOIN `USER` u ON v.CustomerID = u.UserID
     LEFT JOIN `SERVICE_DUE_SCHEDULE` s
@@ -129,16 +127,30 @@ $sql = "
 ";
 $params = [];
 if ($isCustomer) {
-    $sql .= " AND v.CustomerID = ?";
+    $fromAndJoin .= " AND v.CustomerID = ?";
     $params[] = $_user->UserID;
 }
-$sql .= " ORDER BY v.VehicleID DESC";
+
+$countStmt = $_db->prepare("SELECT COUNT(*) " . $fromAndJoin);
+$countStmt->execute($params);
+$totalVehicles = (int) $countStmt->fetchColumn();
+$perPage       = 10;
+$totalPages    = max(1, (int) ceil($totalVehicles / $perPage));
+
+$sql = "
+    SELECT v.*, u.Username AS OwnerName,
+           s.NextDueDate, s.NextDueMileage, s.Status AS DueStatus
+    {$fromAndJoin}
+    ORDER BY v.VehicleID DESC
+    LIMIT {$perPage} OFFSET 0
+";
 
 $stmt = $_db->prepare($sql);
 $stmt->execute($params);
 $vehicles = $stmt->fetchAll();
 
-$today = date('Y-m-d');
+$today   = date('Y-m-d');
+$todayTs = strtotime($today);
 
 $_title      = 'Vehicle Registry — PistonPro';
 $_activePage = 'vehicles';
@@ -157,7 +169,7 @@ require __DIR__ . '/../_header.php';
                 </p>
             </div>
             <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
-                <span class="role-pill">Showing <strong id="vehicleResultCount" class="text-cyan"><?= count($vehicles) ?></strong>&nbsp;vehicles</span>
+                <span class="role-pill">Showing <strong id="vehicleResultCount" class="text-cyan"><?= (int) $totalVehicles ?></strong>&nbsp;vehicles</span>
                 <button type="button" class="btn btn-primary btn-sm" id="openRegisterVehicleBtn" data-open-modal="registerVehicleModal">
                     <i class="fa-solid fa-plus"></i> Register Vehicle
                 </button>
@@ -168,6 +180,12 @@ require __DIR__ . '/../_header.php';
             <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 16px;">
                 <input type="text" id="vehicleSearchInput" class="form-input" style="flex: 1; min-width: 220px;"
                        placeholder="Live search by License Plate, VIN, Make, or Model...">
+                <select id="vehiclePerPage" class="form-input" style="width: auto; min-width: 110px;" aria-label="Rows per page">
+                    <option value="5">5 / page</option>
+                    <option value="10" selected>10 / page</option>
+                    <option value="20">20 / page</option>
+                    <option value="50">50 / page</option>
+                </select>
                 <?php if (is_admin()): ?>
                     <label style="display: inline-flex; align-items: center; gap: 8px; font-size: 0.84rem; color: var(--text-secondary); cursor: pointer;">
                         <input type="checkbox" id="showArchivedToggle"> Show Archived
@@ -177,16 +195,16 @@ require __DIR__ . '/../_header.php';
 
             <div class="table-card">
                 <div class="table-responsive">
-                    <table class="bays-table" style="min-width: 820px;">
+                    <table class="bays-table" id="vehicleRegistryTable" style="min-width: 820px;">
                         <thead>
                             <tr>
-                                <th>ID</th>
-                                <th>Plate No.</th>
+                                <th class="sortable-th sort-active" data-sort="VehicleID" data-dir="desc">ID <span class="sort-icon"><i class="fa-solid fa-sort-down"></i></span></th>
+                                <th class="sortable-th" data-sort="LicensePlate">Plate No. <span class="sort-icon"><i class="fa-solid fa-sort"></i></span></th>
                                 <th>VIN</th>
-                                <th>Vehicle</th>
-                                <th>Owner</th>
-                                <th>Odometer</th>
-                                <th>Next Service Due</th>
+                                <th class="sortable-th" data-sort="Make">Vehicle <span class="sort-icon"><i class="fa-solid fa-sort"></i></span></th>
+                                <th class="sortable-th" data-sort="OwnerName">Owner <span class="sort-icon"><i class="fa-solid fa-sort"></i></span></th>
+                                <th class="sortable-th" data-sort="CurrentMileage">Odometer <span class="sort-icon"><i class="fa-solid fa-sort"></i></span></th>
+                                <th class="sortable-th" data-sort="NextDueDate">Next Service Due <span class="sort-icon"><i class="fa-solid fa-sort"></i></span></th>
                                 <th class="text-right">Action</th>
                             </tr>
                         </thead>
@@ -232,6 +250,11 @@ require __DIR__ . '/../_header.php';
                     </table>
                 </div>
             </div>
+            <div class="pagination-bar" id="vehiclePaginationBar"
+                 data-total="<?= (int) $totalVehicles ?>"
+                 data-page="1"
+                 data-per-page="10"
+                 data-total-pages="<?= (int) $totalPages ?>"></div>
         </section>
     </div>
 </div>

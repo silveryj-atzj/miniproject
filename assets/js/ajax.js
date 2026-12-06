@@ -8,10 +8,34 @@ $(() => {
     const $searchInput   = $('#vehicleSearchInput');
     const $archivedCheck = $('#showArchivedToggle');
     const $tableBody     = $('#vehicleTableBody');
+    const $table         = $('#vehicleRegistryTable');
+    const $perPageSelect = $('#vehiclePerPage');
+    const $paginationBar = $('#vehiclePaginationBar');
 
     if (!$tableBody.length) return;
 
     let latestVehicleReq = 0;
+    const state = {
+        sort: 'VehicleID',
+        dir: 'desc',
+        page: 1,
+        perPage: Number($perPageSelect.val() || 10),
+    };
+
+    function updateSortHeaders() {
+        $table.find('.sortable-th').each(function () {
+            const $th   = $(this);
+            const col   = $th.data('sort');
+            const $icon = $th.find('.sort-icon i');
+            if (col === state.sort) {
+                $th.addClass('sort-active').attr('data-dir', state.dir);
+                $icon.attr('class', state.dir === 'asc' ? 'fa-solid fa-sort-up' : 'fa-solid fa-sort-down');
+            } else {
+                $th.removeClass('sort-active').removeAttr('data-dir');
+                $icon.attr('class', 'fa-solid fa-sort');
+            }
+        });
+    }
 
     function renderDueBadge(v) {
         if (!v.ComputedDueStatus) {
@@ -19,11 +43,19 @@ $(() => {
         }
         const isOverdue = v.ComputedDueStatus === 'Overdue';
         const pillClass = isOverdue ? 'status-open-job' : 'status-available';
+        const cdClass   = v.CountdownUrgency === 'overdue'
+            ? 'countdown-overdue'
+            : (v.CountdownUrgency === 'soon' ? 'countdown-soon' : 'text-muted');
+        const cdHtml    = v.CountdownText
+            ? `<div class="due-countdown-mini ${cdClass}">${escapeHtml(v.CountdownText)}</div>`
+            : '';
+
         return `
             <span class="status-pill ${pillClass}">${escapeHtml(v.ComputedDueStatus)}</span>
             <div class="text-muted" style="font-size: 0.76rem; margin-top: 4px;">
                 ${escapeHtml(v.NextDueDate)} &bull; ${Number(v.NextDueMileage).toLocaleString()} km
             </div>
+            ${cdHtml}
         `;
     }
 
@@ -32,7 +64,14 @@ $(() => {
         const q        = $searchInput.val().trim();
         const archived = $archivedCheck.length && $archivedCheck.is(':checked') ? '1' : '0';
 
-        $.getJSON('/api/vehicles/search.php', { q, archived }, (res) => {
+        $.getJSON('/api/vehicles/search.php', {
+            q,
+            archived,
+            sort: state.sort,
+            dir: state.dir,
+            page: state.page,
+            per_page: state.perPage,
+        }, (res) => {
             if (reqId !== latestVehicleReq) return;
 
             if (res.status !== 'success') {
@@ -40,8 +79,15 @@ $(() => {
                 return;
             }
 
-            const rows = res.vehicles || [];
-            $('#vehicleResultCount').text(rows.length);
+            const rows       = res.vehicles || [];
+            const pagination = res.pagination || { page: state.page, perPage: state.perPage, total: rows.length, totalPages: 1 };
+            state.page       = pagination.page;
+            $('#vehicleResultCount').text(pagination.total);
+
+            renderPaginationBar($paginationBar, pagination, (nextPage) => {
+                state.page = nextPage;
+                fetchVehicles();
+            });
 
             if (!rows.length) {
                 $tableBody.html('<tr><td colspan="8" class="table-empty">No vehicles match your search.</td></tr>');
@@ -78,13 +124,51 @@ $(() => {
 
     window.refreshVehiclesTable = fetchVehicles;
 
+    if ($paginationBar.length && Number($paginationBar.data('total') || 0) > 0) {
+        renderPaginationBar($paginationBar, {
+            page: Number($paginationBar.data('page') || 1),
+            perPage: Number($paginationBar.data('per-page') || 10),
+            total: Number($paginationBar.data('total') || 0),
+            totalPages: Number($paginationBar.data('total-pages') || 1),
+        }, (nextPage) => {
+            state.page = nextPage;
+            fetchVehicles();
+        });
+    }
+
+    $table.on('click', '.sortable-th', function () {
+        const col = $(this).data('sort');
+        if (!col) return;
+        if (state.sort === col) {
+            state.dir = state.dir === 'asc' ? 'desc' : 'asc';
+        } else {
+            state.sort = col;
+            state.dir  = 'asc';
+        }
+        state.page = 1;
+        updateSortHeaders();
+        fetchVehicles();
+    });
+
+    $perPageSelect.on('change', function () {
+        state.perPage = Number($(this).val() || 10);
+        state.page    = 1;
+        fetchVehicles();
+    });
+
     let searchTimer = null;
     $searchInput.on('input', () => {
         clearTimeout(searchTimer);
-        searchTimer = setTimeout(fetchVehicles, 250);
+        searchTimer = setTimeout(() => {
+            state.page = 1;
+            fetchVehicles();
+        }, 250);
     });
 
-    $archivedCheck.on('change', fetchVehicles);
+    $archivedCheck.on('change', () => {
+        state.page = 1;
+        fetchVehicles();
+    });
 });
 
 // Real-time account field uniqueness validation
@@ -187,24 +271,55 @@ $(() => {
 });
 
 
-// Admin user directory live search, role filter & create technician
+// Admin user directory live search, role filter, sort, pagination & create technician
 $(() => {
-    const $tableBody   = $('#userTableBody');
-    const $searchForm  = $('#userSearchForm');
-    const $searchInput = $('#userSearchInput');
-    const $roleFilter  = $('#userRoleFilter');
-    const $roleHidden  = $('#userRoleHidden');
+    const $tableBody     = $('#userTableBody');
+    const $table         = $('#userDirectoryTable');
+    const $searchForm    = $('#userSearchForm');
+    const $searchInput   = $('#userSearchInput');
+    const $roleFilter    = $('#userRoleFilter');
+    const $roleHidden    = $('#userRoleHidden');
+    const $perPageSelect = $('#userPerPage');
+    const $paginationBar = $('#userPaginationBar');
 
     if (!$tableBody.length) return;
 
     let latestUserReq = 0;
+    const state = {
+        sort: 'CreatedAt',
+        dir: 'desc',
+        page: 1,
+        perPage: Number($perPageSelect.val() || 10),
+    };
+
+    function updateUserSortHeaders() {
+        $table.find('.sortable-th').each(function () {
+            const $th   = $(this);
+            const col   = $th.data('sort');
+            const $icon = $th.find('.sort-icon i');
+            if (col === state.sort) {
+                $th.addClass('sort-active').attr('data-dir', state.dir);
+                $icon.attr('class', state.dir === 'asc' ? 'fa-solid fa-sort-up' : 'fa-solid fa-sort-down');
+            } else {
+                $th.removeClass('sort-active').removeAttr('data-dir');
+                $icon.attr('class', 'fa-solid fa-sort');
+            }
+        });
+    }
 
     function fetchUsers() {
         const reqId = ++latestUserReq;
         const role  = $roleHidden.val() || 'all';
         const q     = $searchInput.val().trim();
 
-        $.getJSON('/api/admin/users_search.php', { role, q }, (res) => {
+        $.getJSON('/api/admin/users_search.php', {
+            role,
+            q,
+            sort: state.sort,
+            dir: state.dir,
+            page: state.page,
+            per_page: state.perPage,
+        }, (res) => {
             if (reqId !== latestUserReq) return;
 
             if (res.status !== 'success') {
@@ -212,7 +327,15 @@ $(() => {
                 return;
             }
 
-            const rows = res.users || [];
+            const rows       = res.users || [];
+            const pagination = res.pagination || { page: state.page, perPage: state.perPage, total: rows.length, totalPages: 1 };
+            state.page       = pagination.page;
+
+            renderPaginationBar($paginationBar, pagination, (nextPage) => {
+                state.page = nextPage;
+                fetchUsers();
+            });
+
             if (!rows.length) {
                 $tableBody.html('<tr><td colspan="7" class="table-empty">No matching user accounts found.</td></tr>');
                 return;
@@ -220,17 +343,29 @@ $(() => {
 
             const html = rows.map((u) => {
                 const isActive = String(u.AccountStatus).toLowerCase() === 'active';
-                const isTech   = String(u.Role).toLowerCase() === 'technician';
+                const roleLow  = String(u.Role).toLowerCase();
+                const roleCls  = roleLow === 'admin'
+                    ? 'status-admin'
+                    : (roleLow === 'technician' ? 'status-in-progress' : 'status-open-job');
                 const created  = String(u.CreatedAt || '').slice(0, 10);
+                const init     = String(u.Username || 'U').trim().charAt(0).toUpperCase() || 'U';
+                const avatarHtml = u.AvatarUrl
+                    ? `<img src="${escapeHtml(u.AvatarUrl)}" alt="">`
+                    : escapeHtml(init);
 
                 return `
                     <tr>
                         <td><span class="bay-chip">${escapeHtml(u.UserID)}</span></td>
-                        <td><strong>${escapeHtml(u.Username)}</strong></td>
+                        <td>
+                            <div class="user-cell">
+                                <span class="mini-avatar">${avatarHtml}</span>
+                                <strong>${escapeHtml(u.Username)}</strong>
+                            </div>
+                        </td>
                         <td class="text-muted">${escapeHtml(u.Email)}</td>
                         <td>${escapeHtml(u.PhoneNumber)}</td>
                         <td>
-                            <span class="status-pill ${isTech ? 'status-in-progress' : 'status-open-job'}">
+                            <span class="status-pill ${roleCls}">
                                 ${escapeHtml(u.Role)}
                             </span>
                         </td>
@@ -253,6 +388,38 @@ $(() => {
 
     window.refreshAdminUsersTable = fetchUsers;
 
+    if ($paginationBar.length && Number($paginationBar.data('total') || 0) > 0) {
+        renderPaginationBar($paginationBar, {
+            page: Number($paginationBar.data('page') || 1),
+            perPage: Number($paginationBar.data('per-page') || 10),
+            total: Number($paginationBar.data('total') || 0),
+            totalPages: Number($paginationBar.data('total-pages') || 1),
+        }, (nextPage) => {
+            state.page = nextPage;
+            fetchUsers();
+        });
+    }
+
+    $table.on('click', '.sortable-th', function () {
+        const col = $(this).data('sort');
+        if (!col) return;
+        if (state.sort === col) {
+            state.dir = state.dir === 'asc' ? 'desc' : 'asc';
+        } else {
+            state.sort = col;
+            state.dir  = 'asc';
+        }
+        state.page = 1;
+        updateUserSortHeaders();
+        fetchUsers();
+    });
+
+    $perPageSelect.on('change', function () {
+        state.perPage = Number($(this).val() || 10);
+        state.page    = 1;
+        fetchUsers();
+    });
+
     $roleFilter.on('click', '.filter-btn', function (e) {
         e.preventDefault();
         const $btn = $(this);
@@ -261,18 +428,23 @@ $(() => {
         $roleFilter.find('.filter-btn').removeClass('active');
         $btn.addClass('active');
         $roleHidden.val(role);
+        state.page = 1;
         fetchUsers();
     });
 
     let timer = null;
     $searchInput.on('input', () => {
         clearTimeout(timer);
-        timer = setTimeout(fetchUsers, 250);
+        timer = setTimeout(() => {
+            state.page = 1;
+            fetchUsers();
+        }, 250);
     });
 
     $searchForm.on('submit', (e) => {
         e.preventDefault();
         clearTimeout(timer);
+        state.page = 1;
         fetchUsers();
     });
 
@@ -282,6 +454,7 @@ $(() => {
         $roleHidden.val('all');
         $roleFilter.find('.filter-btn').removeClass('active')
             .filter('[data-role="all"]').addClass('active');
+        state.page = 1;
         fetchUsers();
     });
 });
