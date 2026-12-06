@@ -9,6 +9,14 @@ $avatarUrl = $_user->AvatarUrl ?? null;
 $initial   = strtoupper(substr(trim((string) $username), 0, 1) ?: 'U');
 
 if (is_post()) {
+    if (is_admin()) {
+        if (is_ajax()) {
+            ajax_response('error', 'System Admin is a built-in read-only account and cannot be modified.');
+        }
+        temp('error', 'System Admin is a built-in read-only account and cannot be modified.');
+        redirect('/pages/account/profile.php');
+    }
+
     $action = post('action');
 
     if ($action === 'update_profile') {
@@ -283,6 +291,13 @@ require __DIR__ . '/../_header.php';
         </div>
     </div>
 
+    <?php if (is_admin()): ?>
+        <div class="alert alert-info" style="margin-bottom: 20px;">
+            <i class="fa-solid fa-lock"></i>
+            <span>System Admin is a built-in read-only account. Profile details, photo, and password are locked.</span>
+        </div>
+    <?php endif; ?>
+
     <section class="card-panel">
         <h2 class="section-title" style="font-size: 1.35rem; margin-bottom: 16px;">Profile Photo &amp; Avatar</h2>
         <div class="avatar-panel-grid">
@@ -297,45 +312,51 @@ require __DIR__ . '/../_header.php';
                 <span class="input-hint" style="margin-top: 8px;">Max 3 MB (JPG, JPEG, PNG)</span>
             </div>
 
-            <form method="post" id="avatarUploadForm" enctype="multipart/form-data" style="flex: 1;" novalidate>
-                <input type="hidden" name="action" value="upload_avatar">
-                <input type="file" id="avatar_file" name="avatar" accept=".jpg,.jpeg,.png" hidden>
+            <?php if (!is_admin()): ?>
+                <form method="post" id="avatarUploadForm" enctype="multipart/form-data" style="flex: 1;" novalidate>
+                    <input type="hidden" name="action" value="upload_avatar">
+                    <input type="file" id="avatar_file" name="avatar" accept=".jpg,.jpeg,.png" hidden>
 
-                <div class="dropzone" data-dropzone="avatar" data-input="#avatar_file" data-max-mb="3" data-types="image" tabindex="0">
-                    <div class="dropzone-prompt">
-                        <i class="fa-solid fa-cloud-arrow-up"></i>
-                        <strong>Drag &amp; drop a photo here</strong> or <span class="text-cyan">click to browse</span>
-                        <small>Supports instant Canvas preview and 90&deg; rotation before upload</small>
-                    </div>
-                    <div class="dropzone-preview" hidden>
-                        <img class="dropzone-thumb" alt="Selected avatar preview">
-                        <div class="dropzone-meta">
-                            <span class="dropzone-filename"></span>
-                            <div class="rotate-toolbar">
-                                <button type="button" class="btn btn-glass btn-sm js-rotate-left" title="Rotate 90° left">
-                                    <i class="fa-solid fa-rotate-left"></i> -90&deg;
-                                </button>
-                                <button type="button" class="btn btn-glass btn-sm js-rotate-right" title="Rotate 90° right">
-                                    <i class="fa-solid fa-rotate-right"></i> +90&deg;
-                                </button>
-                                <button type="button" class="btn btn-glass btn-sm js-clear-dropzone" title="Clear selection">
-                                    Clear
-                                </button>
+                    <div class="dropzone" data-dropzone="avatar" data-input="#avatar_file" data-max-mb="3" data-types="image" tabindex="0">
+                        <div class="dropzone-prompt">
+                            <i class="fa-solid fa-cloud-arrow-up"></i>
+                            <strong>Drag &amp; drop a photo here</strong> or <span class="text-cyan">click to browse</span>
+                            <small>Supports instant Canvas preview and 90&deg; rotation before upload</small>
+                        </div>
+                        <div class="dropzone-preview" hidden>
+                            <img class="dropzone-thumb" alt="Selected avatar preview">
+                            <div class="dropzone-meta">
+                                <span class="dropzone-filename"></span>
+                                <div class="rotate-toolbar">
+                                    <button type="button" class="btn btn-glass btn-sm js-rotate-left" title="Rotate 90° left">
+                                        <i class="fa-solid fa-rotate-left"></i> -90&deg;
+                                    </button>
+                                    <button type="button" class="btn btn-glass btn-sm js-rotate-right" title="Rotate 90° right">
+                                        <i class="fa-solid fa-rotate-right"></i> +90&deg;
+                                    </button>
+                                    <button type="button" class="btn btn-glass btn-sm js-clear-dropzone" title="Clear selection">
+                                        Clear
+                                    </button>
+                                </div>
                             </div>
                         </div>
                     </div>
-                </div>
-                <?php err('avatar'); ?>
+                    <?php err('avatar'); ?>
 
-                <div style="display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap;">
-                    <button type="submit" class="btn btn-primary btn-sm" id="uploadAvatarBtn">
-                        <i class="fa-solid fa-upload"></i> Upload Photo
-                    </button>
-                    <button type="button" class="btn btn-danger btn-sm" id="removeAvatarBtn" <?= $avatarUrl ? '' : 'hidden' ?>>
-                        <i class="fa-solid fa-trash"></i> Remove Photo
-                    </button>
-                </div>
-            </form>
+                    <div style="display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap;">
+                        <button type="submit" class="btn btn-primary btn-sm" id="uploadAvatarBtn">
+                            <i class="fa-solid fa-upload"></i> Upload Photo
+                        </button>
+                        <button type="button" class="btn btn-danger btn-sm" id="removeAvatarBtn" <?= $avatarUrl ? '' : 'hidden' ?>>
+                            <i class="fa-solid fa-trash"></i> Remove Photo
+                        </button>
+                    </div>
+                </form>
+            <?php else: ?>
+                <p class="text-muted" style="margin: 0; font-size: 0.9rem;">
+                    Avatar upload is disabled for the hardcoded System Admin account.
+                </p>
+            <?php endif; ?>
         </div>
     </section>
 
@@ -349,7 +370,7 @@ require __DIR__ . '/../_header.php';
                     <label class="form-label" for="username">Username</label>
                     <input type="text" id="username" name="username" class="form-input" data-trim
                            data-orig="<?= encode($username) ?>" value="<?= encode($username) ?>"
-                           <?= $profileEditOpen ? '' : 'disabled' ?> required>
+                           <?= (!is_admin() && $profileEditOpen) ? '' : 'disabled' ?> required>
                     <?php err('username'); ?>
                 </div>
 
@@ -357,7 +378,7 @@ require __DIR__ . '/../_header.php';
                     <label class="form-label" for="email">Email Address</label>
                     <input type="email" id="email" name="email" class="form-input" data-trim
                            data-orig="<?= encode($email) ?>" value="<?= encode($email) ?>"
-                           <?= $profileEditOpen ? '' : 'disabled' ?> required>
+                           <?= (!is_admin() && $profileEditOpen) ? '' : 'disabled' ?> required>
                     <?php err('email'); ?>
                 </div>
 
@@ -365,66 +386,70 @@ require __DIR__ . '/../_header.php';
                     <label class="form-label" for="phone">Phone Number</label>
                     <input type="text" id="phone" name="phone" class="form-input" data-trim
                            data-orig="<?= encode($phone) ?>" value="<?= encode($phone) ?>"
-                           <?= $profileEditOpen ? '' : 'disabled' ?> required>
+                           <?= (!is_admin() && $profileEditOpen) ? '' : 'disabled' ?> required>
                     <?php err('phone'); ?>
                 </div>
 
-                <div class="form-actions">
-                    <button type="button" id="editProfileBtn" class="btn btn-primary btn-sm"<?= $profileEditOpen ? ' hidden' : '' ?>>Edit</button>
-                    <button type="submit" id="saveProfileBtn" class="btn btn-primary btn-sm"<?= $profileEditOpen ? '' : ' hidden' ?>>Save</button>
-                    <button type="button" id="cancelProfileBtn" class="btn btn-glass btn-sm"<?= $profileEditOpen ? '' : ' hidden' ?>>Cancel</button>
-                </div>
+                <?php if (!is_admin()): ?>
+                    <div class="form-actions">
+                        <button type="button" id="editProfileBtn" class="btn btn-primary btn-sm"<?= $profileEditOpen ? ' hidden' : '' ?>>Edit</button>
+                        <button type="submit" id="saveProfileBtn" class="btn btn-primary btn-sm"<?= $profileEditOpen ? '' : ' hidden' ?>>Save</button>
+                        <button type="button" id="cancelProfileBtn" class="btn btn-glass btn-sm"<?= $profileEditOpen ? '' : ' hidden' ?>>Cancel</button>
+                    </div>
+                <?php endif; ?>
             </form>
         </section>
 
-        <section class="card-panel">
-            <h2 class="section-title" style="font-size: 1.35rem; margin-bottom: 16px;">Change Password</h2>
-            <button type="button" id="openChangePasswordBtn" class="btn btn-primary btn-sm"<?= $pwdEditOpen ? ' hidden' : '' ?>>Change</button>
-            <div id="changePasswordFormWrap"<?= $pwdEditOpen ? '' : ' hidden' ?>>
-                <form method="post" id="changePasswordForm" novalidate>
-                    <input type="hidden" name="action" value="change_password">
+        <?php if (!is_admin()): ?>
+            <section class="card-panel">
+                <h2 class="section-title" style="font-size: 1.35rem; margin-bottom: 16px;">Change Password</h2>
+                <button type="button" id="openChangePasswordBtn" class="btn btn-primary btn-sm"<?= $pwdEditOpen ? ' hidden' : '' ?>>Change</button>
+                <div id="changePasswordFormWrap"<?= $pwdEditOpen ? '' : ' hidden' ?>>
+                    <form method="post" id="changePasswordForm" novalidate>
+                        <input type="hidden" name="action" value="change_password">
 
-                    <div class="form-row">
-                        <label class="form-label" for="current_password">Current Password</label>
-                        <div class="password-field">
-                            <input type="password" id="current_password" name="current_password" class="form-input" required>
-                            <button type="button" class="password-toggle-btn" aria-label="Show password">
-                                <i class="fa-regular fa-eye"></i>
-                            </button>
+                        <div class="form-row">
+                            <label class="form-label" for="current_password">Current Password</label>
+                            <div class="password-field">
+                                <input type="password" id="current_password" name="current_password" class="form-input" required>
+                                <button type="button" class="password-toggle-btn" aria-label="Show password">
+                                    <i class="fa-regular fa-eye"></i>
+                                </button>
+                            </div>
+                            <?php err('current_password'); ?>
                         </div>
-                        <?php err('current_password'); ?>
-                    </div>
 
-                    <div class="form-row">
-                        <label class="form-label" for="new_password">New Password</label>
-                        <div class="password-field">
-                            <input type="password" id="new_password" name="new_password" class="form-input"
-                                   placeholder="Min 8 chars, upper + lower + digit" required>
-                            <button type="button" class="password-toggle-btn" aria-label="Show password">
-                                <i class="fa-regular fa-eye"></i>
-                            </button>
+                        <div class="form-row">
+                            <label class="form-label" for="new_password">New Password</label>
+                            <div class="password-field">
+                                <input type="password" id="new_password" name="new_password" class="form-input"
+                                       placeholder="Min 8 chars, upper + lower + digit" required>
+                                <button type="button" class="password-toggle-btn" aria-label="Show password">
+                                    <i class="fa-regular fa-eye"></i>
+                                </button>
+                            </div>
+                            <?php err('new_password'); ?>
                         </div>
-                        <?php err('new_password'); ?>
-                    </div>
 
-                    <div class="form-row">
-                        <label class="form-label" for="confirm_password">Confirm New Password</label>
-                        <div class="password-field">
-                            <input type="password" id="confirm_password" name="confirm_password" class="form-input" required>
-                            <button type="button" class="password-toggle-btn" aria-label="Show password">
-                                <i class="fa-regular fa-eye"></i>
-                            </button>
+                        <div class="form-row">
+                            <label class="form-label" for="confirm_password">Confirm New Password</label>
+                            <div class="password-field">
+                                <input type="password" id="confirm_password" name="confirm_password" class="form-input" required>
+                                <button type="button" class="password-toggle-btn" aria-label="Show password">
+                                    <i class="fa-regular fa-eye"></i>
+                                </button>
+                            </div>
+                            <?php err('confirm_password'); ?>
                         </div>
-                        <?php err('confirm_password'); ?>
-                    </div>
 
-                    <div class="form-actions">
-                        <button type="submit" class="btn btn-primary btn-sm">Update Password</button>
-                        <button type="button" id="cancelChangePasswordBtn" class="btn btn-glass btn-sm">Cancel</button>
-                    </div>
-                </form>
-            </div>
-        </section>
+                        <div class="form-actions">
+                            <button type="submit" class="btn btn-primary btn-sm">Update Password</button>
+                            <button type="button" id="cancelChangePasswordBtn" class="btn btn-glass btn-sm">Cancel</button>
+                        </div>
+                    </form>
+                </div>
+            </section>
+        <?php endif; ?>
     </div>
 
     <?php if (!is_admin()): ?>
