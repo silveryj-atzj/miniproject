@@ -24,6 +24,7 @@ if ($_user) {
     } elseif ($role === 'admin') {
         $navItems[] = ['id' => 'admin-users', 'label' => 'User Accounts',      'href' => '/pages/admin/users.php'];
         $navItems[] = ['id' => 'vehicles',    'label' => 'Vehicles & History', 'href' => '/pages/vehicles/vehicle_index.php'];
+        $navItems[] = ['id' => 'profile',     'label' => 'My Profile',         'href' => '/pages/account/profile.php'];
     }
 }
 ?>
@@ -74,10 +75,20 @@ if ($_user) {
 
             <div class="nav-actions">
                 <?php if ($_user): ?>
-                    <div class="role-pill">
-                        <span class="role-dot"></span>
+                    <?php
+                        $navAvatarUrl = $_user->AvatarUrl ?? null;
+                        $navInitial   = strtoupper(substr(trim((string) $_user->Username), 0, 1) ?: 'U');
+                    ?>
+                    <a href="/pages/account/profile.php" class="role-pill role-pill-link" title="My Profile">
+                        <span class="nav-avatar" id="navUserAvatar">
+                            <?php if ($navAvatarUrl): ?>
+                                <img src="<?= encode($navAvatarUrl) ?>" alt="Avatar">
+                            <?php else: ?>
+                                <?= encode($navInitial) ?>
+                            <?php endif; ?>
+                        </span>
                         <span id="navUserLabel"><?= encode($_user->Username) ?> (<?= encode($_user->Role) ?>)</span>
-                    </div>
+                    </a>
                     <a href="/pages/account/logout.php" class="btn btn-glass btn-sm">Logout</a>
                 <?php else: ?>
                     <a href="/pages/account/login.php" class="btn btn-glass btn-sm">Login</a>

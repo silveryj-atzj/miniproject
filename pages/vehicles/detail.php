@@ -803,7 +803,31 @@ require __DIR__ . '/../_header.php';
                     </div>
                     <div class="form-row">
                         <label class="form-label" for="diagnostic_doc">Diagnostic Document (Optional: PDF / JPG / PNG, max 5MB)</label>
-                        <input type="file" id="diagnostic_doc" name="diagnostic_doc" class="form-input" accept=".pdf,.jpg,.jpeg,.png">
+                        <input type="file" id="diagnostic_doc" name="diagnostic_doc" accept=".pdf,.jpg,.jpeg,.png" hidden>
+                        <div class="dropzone dropzone-compact" data-dropzone="diagnostic" data-input="#diagnostic_doc" data-max-mb="5" data-types="diagnostic" tabindex="0">
+                            <div class="dropzone-prompt">
+                                <i class="fa-solid fa-file-arrow-up"></i>
+                                <strong>Drag &amp; drop PDF / JPG / PNG</strong> or <span class="text-cyan">click to attach</span>
+                            </div>
+                            <div class="dropzone-preview" hidden>
+                                <img class="dropzone-thumb" alt="Diagnostic image preview" hidden>
+                                <div class="dropzone-pdf-badge" hidden>
+                                    <i class="fa-solid fa-file-pdf"></i> PDF Attached
+                                </div>
+                                <div class="dropzone-meta">
+                                    <span class="dropzone-filename"></span>
+                                    <div class="rotate-toolbar">
+                                        <button type="button" class="btn btn-glass btn-sm js-rotate-left" title="Rotate 90° left">
+                                            <i class="fa-solid fa-rotate-left"></i> -90&deg;
+                                        </button>
+                                        <button type="button" class="btn btn-glass btn-sm js-rotate-right" title="Rotate 90° right">
+                                            <i class="fa-solid fa-rotate-right"></i> +90&deg;
+                                        </button>
+                                        <button type="button" class="btn btn-glass btn-sm js-clear-dropzone">Clear</button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
                         <?php err('diagnostic_doc'); ?>
                     </div>
                     <button type="submit" class="btn btn-primary btn-sm">Log Service &amp; Auto-Calculate Next Due</button>

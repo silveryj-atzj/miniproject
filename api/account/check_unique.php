@@ -32,17 +32,14 @@ if ($field === 'email') {
     if (!filter_var($value, FILTER_VALIDATE_EMAIL)) {
         ajax_response('error', 'Invalid email format.', ['available' => false]);
     }
-    if (strcasecmp($value, ADMIN_EMAIL) === 0) {
-        ajax_response('error', 'This email is reserved.', ['available' => false]);
-    }
 }
 
 if ($field === 'phone' && !preg_match('/^(?:60|0)1[0-9]-?[0-9]{7,8}$/', $value)) {
     ajax_response('error', 'Use valid Malaysian mobile format (e.g. 012-3456789).', ['available' => false]);
 }
 
-// 2. 如果是已登录的普通用户（在 profile.php 改自己资料），排除掉自己的 UserID
-$excludeId = ($_user && !is_admin()) ? $_user->UserID : null;
+$scope     = get('scope', '');
+$excludeId = ($_user && $scope === 'profile') ? $_user->UserID : null;
 
 try {
     if (!is_unique($value, 'USER', $fieldMap[$field], $excludeId)) {

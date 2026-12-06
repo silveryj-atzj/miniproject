@@ -24,6 +24,41 @@ define('REMEMBER_COOKIE_NAME', 'pistonpro_remember');
 define('REMEMBER_SECRET', 'PistonPro_AMCS2194_RememberSecret_2026_!#9f');
 
 
+function ensure_schema_ready(PDO $db): void
+{
+    if (!empty($_SESSION['_schema_ready_v2'])) {
+        return;
+    }
+
+    try {
+        $colStmt = $db->query("
+            SELECT COUNT(*)
+            FROM INFORMATION_SCHEMA.COLUMNS
+            WHERE TABLE_SCHEMA = DATABASE()
+              AND LOWER(TABLE_NAME) = 'user'
+              AND LOWER(COLUMN_NAME) = 'avatarurl'
+        ");
+        if ((int) $colStmt->fetchColumn() === 0) {
+            $db->exec("ALTER TABLE `USER` ADD COLUMN `AvatarUrl` VARCHAR(255) DEFAULT NULL AFTER `AccountStatus`");
+        }
+
+        $admStmt = $db->query("SELECT COUNT(*) FROM `USER` WHERE Role = 'Admin'");
+        if ((int) $admStmt->fetchColumn() === 0) {
+            $ins = $db->prepare("
+                INSERT INTO `USER` (UserID, Username, Email, PasswordHash, PhoneNumber, Role, AccountStatus, AvatarUrl)
+                VALUES ('ADMIN', ?, ?, ?, '010-0000000', 'Admin', 'Active', NULL)
+            ");
+            $ins->execute([ADMIN_USERNAME, ADMIN_EMAIL, ADMIN_PASSWORD_HASH]);
+        }
+
+        $_SESSION['_schema_ready_v2'] = true;
+    } catch (Throwable $e) {
+        // Ignore if schema check fails on initial load; runtime queries handle gracefully.
+    }
+}
+
+ensure_schema_ready($_db);
+
 function is_get(): bool
 {
     return $_SERVER['REQUEST_METHOD'] === 'GET';
@@ -282,12 +317,12 @@ function auth(string ...$roles): void
     }
 
     
-    if (!is_admin()) {
-        $stmt = $_db->prepare("SELECT UserID, Username, Email, PhoneNumber, Role, AccountStatus FROM `USER` WHERE UserID = ?");
-        $stmt->execute([$_user->UserID]);
-        $fresh = $stmt->fetch();
+    $stmt = $_db->prepare("SELECT UserID, Username, Email, PhoneNumber, Role, AccountStatus, AvatarUrl FROM `USER` WHERE UserID = ?");
+    $stmt->execute([$_user->UserID]);
+    $fresh = $stmt->fetch();
 
-        if (!$fresh || strcasecmp($fresh->AccountStatus, 'Active') !== 0) {
+    if ($fresh) {
+        if (strcasecmp($fresh->AccountStatus, 'Active') !== 0) {
             unset($_SESSION['user']);
             clear_remember_cookie();
             $_user = null;
@@ -300,6 +335,15 @@ function auth(string ...$roles): void
 
         $_user = $fresh;
         $_SESSION['user'] = $fresh;
+    } elseif (!is_admin()) {
+        unset($_SESSION['user']);
+        clear_remember_cookie();
+        $_user = null;
+        if (is_ajax()) {
+            ajax_response('error', 'Your account has been deactivated.', ['redirect' => '/pages/account/login.php']);
+        }
+        temp('error', 'Your account is deactivated.');
+        redirect('/pages/account/login.php');
     }
 
     if ($roles) {

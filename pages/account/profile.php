@@ -1,17 +1,16 @@
 <?php
 require_once __DIR__ . '/../_base.php';
-auth('Customer', 'Technician');
+auth('Admin', 'Customer', 'Technician');
 
-$username = $_user->Username;
-$email    = $_user->Email;
-$phone    = $_user->PhoneNumber;
+$username  = $_user->Username;
+$email     = $_user->Email;
+$phone     = $_user->PhoneNumber;
+$avatarUrl = $_user->AvatarUrl ?? null;
+$initial   = strtoupper(substr(trim((string) $username), 0, 1) ?: 'U');
 
 if (is_post()) {
     $action = post('action');
 
-    
-    
-    
     if ($action === 'update_profile') {
         $username = post('username');
         $email    = post('email');
@@ -29,7 +28,7 @@ if (is_post()) {
             $_err['email'] = 'Email is required.';
         } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
             $_err['email'] = 'Invalid email format.';
-        } elseif (strcasecmp($email, ADMIN_EMAIL) === 0 || !is_unique($email, 'USER', 'Email', $_user->UserID)) {
+        } elseif (!is_unique($email, 'USER', 'Email', $_user->UserID)) {
             $_err['email'] = 'This email is already registered.';
         }
 
@@ -61,6 +60,7 @@ if (is_post()) {
                         'role'     => $_user->Role,
                         'email'    => $email,
                         'phone'    => $phone,
+                        'initial'  => strtoupper(substr(trim($username), 0, 1) ?: 'U'),
                     ]);
                 }
 
@@ -73,12 +73,122 @@ if (is_post()) {
                 $_err['username'] = 'Failed to update profile. Please try again.';
             }
         }
-    }
+    } elseif ($action === 'upload_avatar') {
+        $savedPath = null;
 
-    
-    
-    
-    elseif ($action === 'change_password') {
+        if (empty($_FILES['avatar']['name'])) {
+            $_err['avatar'] = 'Please choose or drop an image file first.';
+        } else {
+            $file = $_FILES['avatar'];
+            if ($file['error'] === UPLOAD_ERR_INI_SIZE || $file['error'] === UPLOAD_ERR_FORM_SIZE) {
+                $_err['avatar'] = 'Image exceeds upload size limit (max 3 MB).';
+            } elseif ($file['error'] !== UPLOAD_ERR_OK) {
+                $_err['avatar'] = 'Avatar upload failed (code ' . (int) $file['error'] . ').';
+            } elseif ($file['size'] <= 0 || $file['size'] > 3 * 1024 * 1024) {
+                $_err['avatar'] = 'Avatar size must be between 1 byte and 3 MB.';
+            } else {
+                $finfo   = new finfo(FILEINFO_MIME_TYPE);
+                $mime    = $finfo->file($file['tmp_name']);
+                $mimeMap = [
+                    'image/jpeg' => 'jpg',
+                    'image/png'  => 'png',
+                    'image/webp' => 'webp',
+                ];
+
+                if (!isset($mimeMap[$mime])) {
+                    $_err['avatar'] = 'Only JPG, PNG, or WEBP images are allowed.';
+                } else {
+                    $uploadDir = __DIR__ . '/../../assets/resources/uploads/avatars';
+                    if (!is_dir($uploadDir)) {
+                        mkdir($uploadDir, 0777, true);
+                    }
+
+                    $filename   = 'avatar_' . $_user->UserID . '_' . bin2hex(random_bytes(4)) . '.' . $mimeMap[$mime];
+                    $targetPath = $uploadDir . '/' . $filename;
+
+                    if (move_uploaded_file($file['tmp_name'], $targetPath)) {
+                        $savedPath = $targetPath;
+                        $newUrl    = '/assets/resources/uploads/avatars/' . $filename;
+                    } else {
+                        $_err['avatar'] = 'Failed to store uploaded avatar file.';
+                    }
+                }
+            }
+        }
+
+        if ($_err) {
+            if (is_ajax()) {
+                ajax_response('error', $_err['avatar'], ['errors' => $_err]);
+            }
+        } else {
+            $oldUrl = $_user->AvatarUrl ?? null;
+            try {
+                $_db->prepare("UPDATE `USER` SET AvatarUrl = ? WHERE UserID = ?")
+                    ->execute([$newUrl, $_user->UserID]);
+
+                if ($oldUrl && str_starts_with($oldUrl, '/assets/resources/uploads/avatars/')) {
+                    $oldPath = __DIR__ . '/../../' . ltrim($oldUrl, '/');
+                    if (is_file($oldPath)) {
+                        @unlink($oldPath);
+                    }
+                }
+
+                $_user->AvatarUrl  = $newUrl;
+                $_SESSION['user']  = $_user;
+                $avatarUrl         = $newUrl;
+
+                if (is_ajax()) {
+                    ajax_response('success', 'Profile photo updated.', [
+                        'avatarUrl' => $newUrl,
+                        'initial'   => $initial,
+                    ]);
+                }
+
+                temp('success', 'Profile photo updated.');
+                redirect('/pages/account/profile.php');
+            } catch (Throwable $e) {
+                if ($savedPath && is_file($savedPath)) {
+                    @unlink($savedPath);
+                }
+                if (is_ajax()) {
+                    ajax_response('error', 'Failed to update profile photo in database.');
+                }
+                $_err['avatar'] = 'Failed to update profile photo in database.';
+            }
+        }
+    } elseif ($action === 'remove_avatar') {
+        $oldUrl = $_user->AvatarUrl ?? null;
+        try {
+            $_db->prepare("UPDATE `USER` SET AvatarUrl = NULL WHERE UserID = ?")
+                ->execute([$_user->UserID]);
+
+            if ($oldUrl && str_starts_with($oldUrl, '/assets/resources/uploads/avatars/')) {
+                $oldPath = __DIR__ . '/../../' . ltrim($oldUrl, '/');
+                if (is_file($oldPath)) {
+                    @unlink($oldPath);
+                }
+            }
+
+            $_user->AvatarUrl = null;
+            $_SESSION['user'] = $_user;
+            $avatarUrl        = null;
+
+            if (is_ajax()) {
+                ajax_response('success', 'Profile photo removed.', [
+                    'avatarUrl' => null,
+                    'initial'   => $initial,
+                ]);
+            }
+
+            temp('success', 'Profile photo removed.');
+            redirect('/pages/account/profile.php');
+        } catch (Throwable $e) {
+            if (is_ajax()) {
+                ajax_response('error', 'Failed to remove profile photo.');
+            }
+            $_err['avatar'] = 'Failed to remove profile photo.';
+        }
+    } elseif ($action === 'change_password') {
         $currentPwd = post('current_password');
         $newPwd     = post('new_password');
         $confirmPwd = post('confirm_password');
@@ -130,14 +240,17 @@ if (is_post()) {
                 $_err['current_password'] = 'Failed to update password. Please try again.';
             }
         }
-    }
+    } elseif ($action === 'deactivate') {
+        if (is_admin()) {
+            if (is_ajax()) {
+                ajax_response('error', 'System Admin account cannot be deactivated.');
+            }
+            temp('error', 'System Admin account cannot be deactivated.');
+            redirect('/pages/account/profile.php');
+        }
 
-    
-    
-    
-    elseif ($action === 'deactivate') {
-        $stmt = $_db->prepare("UPDATE `USER` SET AccountStatus = 'Deactivated' WHERE UserID = ?");
-        $stmt->execute([$_user->UserID]);
+        $_db->prepare("UPDATE `USER` SET AccountStatus = 'Deactivated' WHERE UserID = ?")
+            ->execute([$_user->UserID]);
 
         unset($_SESSION['user']);
         clear_remember_cookie();
@@ -168,11 +281,66 @@ require __DIR__ . '/../_header.php';
         </div>
     </div>
 
+    <section class="card-panel">
+        <h2 class="section-title" style="font-size: 1.35rem; margin-bottom: 16px;">Profile Photo &amp; Avatar</h2>
+        <div class="avatar-panel-grid">
+            <div class="avatar-preview-wrap">
+                <div class="avatar-circle" id="avatarCirclePreview">
+                    <?php if ($avatarUrl): ?>
+                        <img src="<?= encode($avatarUrl) ?>" alt="Profile avatar" id="avatarPreviewImg">
+                    <?php else: ?>
+                        <span id="avatarPreviewFallback"><?= encode($initial) ?></span>
+                    <?php endif; ?>
+                </div>
+                <span class="input-hint" style="margin-top: 8px;">Max 3 MB (JPG, PNG, WEBP)</span>
+            </div>
+
+            <form method="post" id="avatarUploadForm" enctype="multipart/form-data" style="flex: 1;" novalidate>
+                <input type="hidden" name="action" value="upload_avatar">
+                <input type="file" id="avatar_file" name="avatar" accept=".jpg,.jpeg,.png,.webp" hidden>
+
+                <div class="dropzone" data-dropzone="avatar" data-input="#avatar_file" data-max-mb="3" data-types="image" tabindex="0">
+                    <div class="dropzone-prompt">
+                        <i class="fa-solid fa-cloud-arrow-up"></i>
+                        <strong>Drag &amp; drop a photo here</strong> or <span class="text-cyan">click to browse</span>
+                        <small>Supports instant Canvas preview and 90&deg; rotation before upload</small>
+                    </div>
+                    <div class="dropzone-preview" hidden>
+                        <img class="dropzone-thumb" alt="Selected avatar preview">
+                        <div class="dropzone-meta">
+                            <span class="dropzone-filename"></span>
+                            <div class="rotate-toolbar">
+                                <button type="button" class="btn btn-glass btn-sm js-rotate-left" title="Rotate 90° left">
+                                    <i class="fa-solid fa-rotate-left"></i> -90&deg;
+                                </button>
+                                <button type="button" class="btn btn-glass btn-sm js-rotate-right" title="Rotate 90° right">
+                                    <i class="fa-solid fa-rotate-right"></i> +90&deg;
+                                </button>
+                                <button type="button" class="btn btn-glass btn-sm js-clear-dropzone" title="Clear selection">
+                                    Clear
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <?php err('avatar'); ?>
+
+                <div style="display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap;">
+                    <button type="submit" class="btn btn-primary btn-sm" id="uploadAvatarBtn">
+                        <i class="fa-solid fa-upload"></i> Upload Photo
+                    </button>
+                    <button type="button" class="btn btn-danger btn-sm" id="removeAvatarBtn" <?= $avatarUrl ? '' : 'hidden' ?>>
+                        <i class="fa-solid fa-trash"></i> Remove Photo
+                    </button>
+                </div>
+            </form>
+        </div>
+    </section>
+
     <div class="detail-grid">
-        
         <section class="card-panel">
             <h2 class="section-title" style="font-size: 1.35rem; margin-bottom: 16px;">Contact Details</h2>
-            <form method="post" id="updateProfileForm" data-account-check novalidate>
+            <form method="post" id="updateProfileForm" data-account-check="profile" novalidate>
                 <input type="hidden" name="action" value="update_profile">
 
                 <div class="form-row">
@@ -197,7 +365,6 @@ require __DIR__ . '/../_header.php';
             </form>
         </section>
 
-        
         <section class="card-panel">
             <h2 class="section-title" style="font-size: 1.35rem; margin-bottom: 16px;">Change Password</h2>
             <form method="post" id="changePasswordForm" novalidate>
@@ -242,17 +409,18 @@ require __DIR__ . '/../_header.php';
         </section>
     </div>
 
-    
-    <section class="card-panel" style="border-color: rgba(248, 113, 113, 0.35);">
-        <h2 class="section-title" style="font-size: 1.35rem; color: #f87171; margin-bottom: 8px;">Deactivate Account</h2>
-        <p class="section-subtitle" style="margin-bottom: 16px;">
-            Deactivating your account will sign you out and block future logins while preserving historical workshop audit logs.
-        </p>
-        <form method="post" onsubmit="return confirm('Are you sure you want to deactivate your account? You will not be able to log in again.');">
-            <input type="hidden" name="action" value="deactivate">
-            <button type="submit" class="btn btn-danger btn-sm">Deactivate My Account</button>
-        </form>
-    </section>
+    <?php if (!is_admin()): ?>
+        <section class="card-panel" style="border-color: rgba(248, 113, 113, 0.35);">
+            <h2 class="section-title" style="font-size: 1.35rem; color: #f87171; margin-bottom: 8px;">Deactivate Account</h2>
+            <p class="section-subtitle" style="margin-bottom: 16px;">
+                Deactivating your account will sign you out and block future logins while preserving historical workshop audit logs.
+            </p>
+            <form method="post" onsubmit="return confirm('Are you sure you want to deactivate your account? You will not be able to log in again.');">
+                <input type="hidden" name="action" value="deactivate">
+                <button type="submit" class="btn btn-danger btn-sm">Deactivate My Account</button>
+            </form>
+        </section>
+    <?php endif; ?>
 </div>
 
 <?php require __DIR__ . '/../_footer.php'; ?>

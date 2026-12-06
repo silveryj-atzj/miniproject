@@ -94,6 +94,8 @@ $(() => {
 
     $forms.find('input[name="username"], input[name="email"], input[name="phone"]').each(function () {
         const $input = $(this);
+        const $form  = $input.closest('form');
+        const scope  = $form.attr('data-account-check') || '';
         const field  = $input.attr('name');
         let timer    = null;
 
@@ -104,7 +106,7 @@ $(() => {
                 return;
             }
 
-            $.getJSON('/api/account/check_unique.php', { field, value: val }, (res) => {
+            $.getJSON('/api/account/check_unique.php', { field, value: val, scope }, (res) => {
                 if ($input.val().trim() !== val) return;
 
                 if (res.status === 'success') {
@@ -378,6 +380,93 @@ $(() => {
             });
         });
     }
+
+    function syncAvatarNodes(avatarUrl, initial) {
+        const $navAvatar    = $('#navUserAvatar');
+        const $circleAvatar = $('#avatarCirclePreview');
+        const safeInit      = escapeHtml(initial || 'U');
+
+        if (avatarUrl) {
+            const imgTag = `<img src="${escapeHtml(avatarUrl)}" alt="Avatar">`;
+            $navAvatar.html(imgTag);
+            $circleAvatar.html(`<img src="${escapeHtml(avatarUrl)}" alt="Profile avatar" id="avatarPreviewImg">`);
+            $('#removeAvatarBtn').prop('hidden', false);
+        } else {
+            $navAvatar.text(initial || 'U');
+            $circleAvatar.html(`<span id="avatarPreviewFallback">${safeInit}</span>`);
+            $('#removeAvatarBtn').prop('hidden', true);
+        }
+    }
+
+    const $avatarForm = $('#avatarUploadForm');
+    if ($avatarForm.length) {
+        $avatarForm.on('submit', async function (e) {
+            e.preventDefault();
+            const $btn = $('#uploadAvatarBtn');
+            clearFormHints($avatarForm);
+
+            const prepared = window.PistonDropzones
+                ? await window.PistonDropzones.getPreparedFile('avatar')
+                : null;
+
+            if (!prepared || !prepared.blob) {
+                showAjaxNotification('error', 'Please choose or drop an image file first.');
+                return;
+            }
+
+            const fd = new FormData();
+            fd.append('action', 'upload_avatar');
+            fd.append('avatar', prepared.blob, prepared.filename);
+
+            setButtonLoading($btn, true, 'Uploading...');
+            $.ajax({
+                url: '/pages/account/profile.php',
+                method: 'POST',
+                data: fd,
+                processData: false,
+                contentType: false,
+                dataType: 'json',
+            }).done((res) => {
+                if (res.status === 'success') {
+                    syncAvatarNodes(res.avatarUrl, res.initial);
+                    if (window.PistonDropzones) {
+                        window.PistonDropzones.reset('avatar');
+                    }
+                    showAjaxNotification('success', res.message || 'Profile photo updated.');
+                } else {
+                    handleAjaxResponseError(res, $avatarForm, 'Failed to upload profile photo.');
+                }
+            }).fail((xhr) => {
+                handleAjaxNetworkFail(xhr, 'Network error while uploading avatar.');
+            }).always(() => {
+                setButtonLoading($btn, false);
+            });
+        });
+
+        $('#removeAvatarBtn').on('click', function () {
+            if (!window.confirm('Remove your current profile photo?')) return;
+            const $btn = $(this);
+            setButtonLoading($btn, true, 'Removing...');
+
+            $.ajax({
+                url: '/pages/account/profile.php',
+                method: 'POST',
+                data: { action: 'remove_avatar' },
+                dataType: 'json',
+            }).done((res) => {
+                if (res.status === 'success') {
+                    syncAvatarNodes(null, res.initial);
+                    showAjaxNotification('success', res.message || 'Profile photo removed.');
+                } else {
+                    handleAjaxResponseError(res, null, 'Failed to remove profile photo.');
+                }
+            }).fail((xhr) => {
+                handleAjaxNetworkFail(xhr, 'Network error while removing profile photo.');
+            }).always(() => {
+                setButtonLoading($btn, false);
+            });
+        });
+    }
 });
 
 // Register Vehicle modal submission via AJAX
@@ -609,15 +698,22 @@ $(() => {
         });
     }
 
-    // 4. Add Completed Service Record (with FormData file upload)
+    // 4. Add Completed Service Record (with FormData file upload + dropzone rotation)
     const $serviceForm = $('#addServiceRecordForm');
     if ($serviceForm.length) {
-        $serviceForm.on('submit', function (e) {
+        $serviceForm.on('submit', async function (e) {
             e.preventDefault();
             const $btn     = $serviceForm.find('button[type="submit"]');
             const formData = new FormData(this);
             clearFormHints($serviceForm);
             setButtonLoading($btn, true, 'Logging...');
+
+            if (window.PistonDropzones) {
+                const prepared = await window.PistonDropzones.getPreparedFile('diagnostic');
+                if (prepared && prepared.blob) {
+                    formData.set('diagnostic_doc', prepared.blob, prepared.filename);
+                }
+            }
 
             $.ajax({
                 url: endpointUrl,
@@ -630,6 +726,9 @@ $(() => {
                 if (res.status === 'success') {
                     $('#service_summary').val('');
                     $('#diagnostic_doc').val('');
+                    if (window.PistonDropzones) {
+                        window.PistonDropzones.reset('diagnostic');
+                    }
                     syncMileageUI(res.currentMileage);
                     renderServiceDue(res.due);
 
