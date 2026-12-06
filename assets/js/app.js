@@ -576,42 +576,200 @@ $(() => {
         return { getPreparedFile, reset };
     })();
 
-    // Cascading Brand -> Model Vehicle Catalog
-    window.PISTON_VEHICLE_CATALOG = {
-        Lamborghini: ['Revuelto', 'Huracan', 'Aventador', 'Urus'],
-        Porsche: ['911 GT3 RS', '911 Carrera', '911 Turbo S', '718 Cayman GT4', 'Taycan', 'Cayenne'],
-        Ferrari: ['296 GTB', 'SF90 Stradale', 'F8 Tributo', '488 Pista', 'Roma', '812 Superfast'],
-        McLaren: ['750S', '720S', 'Artura', '570S', 'GT'],
-        'Aston Martin': ['Vantage', 'DB12', 'DBS Superleggera', 'DBX707'],
-        BMW: ['M4 Competition', 'M3 Competition', 'M8 Competition', '330i M Sport', 'X5'],
-        'Mercedes-Benz': ['AMG GT', 'C63 AMG', 'A45 S AMG', 'E300', 'G63 AMG'],
-        Audi: ['R8 V10', 'RS6 Avant', 'RS3', 'TT RS', 'Q8'],
-        Lexus: ['LC 500', 'RC F', 'IS 300', 'RX 350'],
-        Honda: ['Civic', 'Accord', 'CR-V', 'HR-V', 'City', 'NSX'],
-        Toyota: ['GR Supra', 'GR Yaris', 'GR86', 'Camry', 'Vios', 'Alphard'],
-        Nissan: ['GT-R R35', 'Z', 'Almera', 'X-Trail'],
-        Mazda: ['MX-5', 'Mazda 3', 'CX-5', 'CX-30'],
-        Subaru: ['WRX STI', 'BRZ', 'Forester'],
-        Volkswagen: ['Golf R', 'Golf GTI', 'Arteon', 'Tiguan'],
-        Ford: ['Mustang GT', 'Ranger Raptor', 'Focus ST'],
-        Tesla: ['Model 3', 'Model Y', 'Model S Plaid'],
-        BYD: ['Seal', 'Atto 3', 'Dolphin'],
-        Proton: ['X50', 'X70', 'S70', 'Saga', 'Persona'],
-        Perodua: ['Myvi', 'Ativa', 'Alza', 'Bezza', 'Axia'],
+    // Cascading Brand -> Model -> Year Vehicle Catalog
+    window.PISTON_VEHICLE_CATALOG = window.PISTON_VEHICLE_CATALOG || {
+        Lamborghini: {
+            Revuelto: [2023, null],
+            Huracan: [2014, 2024],
+            Aventador: [2011, 2022],
+            Urus: [2018, null],
+        },
+        Porsche: {
+            '911 GT3 RS': [2003, null],
+            '911 Carrera': [1990, null],
+            '911 Turbo S': [1992, null],
+            '718 Cayman GT4': [2019, 2024],
+            Taycan: [2019, null],
+            Cayenne: [2002, null],
+        },
+        Ferrari: {
+            '296 GTB': [2022, null],
+            'SF90 Stradale': [2019, 2024],
+            'F8 Tributo': [2019, 2023],
+            '488 Pista': [2018, 2020],
+            Roma: [2020, null],
+            '812 Superfast': [2017, 2024],
+        },
+        McLaren: {
+            '750S': [2023, null],
+            '720S': [2017, 2023],
+            Artura: [2022, null],
+            '570S': [2015, 2021],
+            GT: [2019, 2024],
+        },
+        'Aston Martin': {
+            Vantage: [2005, null],
+            DB12: [2023, null],
+            'DBS Superleggera': [2018, 2024],
+            DBX707: [2022, null],
+        },
+        BMW: {
+            'M4 Competition': [2016, null],
+            'M3 Competition': [2016, null],
+            'M8 Competition': [2019, null],
+            '330i M Sport': [2015, null],
+            X5: [1999, null],
+        },
+        'Mercedes-Benz': {
+            'AMG GT': [2015, null],
+            'C63 AMG': [2008, null],
+            'A45 S AMG': [2019, null],
+            E300: [2009, null],
+            'G63 AMG': [2012, null],
+        },
+        Audi: {
+            'R8 V10': [2009, 2024],
+            'RS6 Avant': [2002, null],
+            RS3: [2011, null],
+            'TT RS': [2009, 2023],
+            Q8: [2018, null],
+        },
+        Lexus: {
+            'LC 500': [2017, null],
+            'RC F': [2015, null],
+            'IS 300': [2001, null],
+            'RX 350': [2006, null],
+        },
+        Honda: {
+            Civic: [1990, null],
+            Accord: [1990, null],
+            'CR-V': [1995, null],
+            'HR-V': [1999, null],
+            City: [1996, null],
+            NSX: [1990, 2022],
+        },
+        Toyota: {
+            'GR Supra': [2019, null],
+            'GR Yaris': [2020, null],
+            GR86: [2021, null],
+            Camry: [1990, null],
+            Vios: [2002, null],
+            Alphard: [2002, null],
+        },
+        Nissan: {
+            'GT-R R35': [2007, 2025],
+            Z: [2022, null],
+            Almera: [1995, null],
+            'X-Trail': [2000, null],
+        },
+        Mazda: {
+            'MX-5': [1990, null],
+            'Mazda 3': [2003, null],
+            'CX-5': [2012, null],
+            'CX-30': [2019, null],
+        },
+        Subaru: {
+            'WRX STI': [1994, 2021],
+            BRZ: [2012, null],
+            Forester: [1997, null],
+        },
+        Volkswagen: {
+            'Golf R': [2009, null],
+            'Golf GTI': [1990, null],
+            Arteon: [2017, 2024],
+            Tiguan: [2007, null],
+        },
+        Ford: {
+            'Mustang GT': [1990, null],
+            'Ranger Raptor': [2018, null],
+            'Focus ST': [2005, null],
+        },
+        Tesla: {
+            'Model 3': [2017, null],
+            'Model Y': [2020, null],
+            'Model S Plaid': [2021, null],
+        },
+        BYD: {
+            Seal: [2022, null],
+            'Atto 3': [2022, null],
+            Dolphin: [2021, null],
+        },
+        Proton: {
+            X50: [2020, null],
+            X70: [2018, null],
+            S70: [2023, null],
+            Saga: [1990, null],
+            Persona: [2007, null],
+        },
+        Perodua: {
+            Myvi: [2005, null],
+            Ativa: [2021, null],
+            Alza: [2009, null],
+            Bezza: [2016, null],
+            Axia: [2014, null],
+        },
     };
 
-    function populateVehicleModels($form, make, selectedModel) {
+    function getModelYearBounds(make, model) {
+        const globalMax = Number(window.PISTON_MAX_YEAR || (new Date().getFullYear() + 1));
+        const catalog   = window.PISTON_VEHICLE_CATALOG || {};
+        const brandMap  = make && catalog[make] ? catalog[make] : null;
+        if (brandMap && !Array.isArray(brandMap) && model && brandMap[model]) {
+            const bounds = brandMap[model];
+            const minY   = Number(bounds[0] || 1990);
+            const rawMax = bounds[1] === null || bounds[1] === undefined ? globalMax : Number(bounds[1]);
+            return [minY, Math.min(globalMax, rawMax)];
+        }
+        return [1990, globalMax];
+    }
+
+    function populateVehicleYears($form, make, model, selectedYear) {
+        const $year = $form.find('select[data-vehicle-year]');
+        if (!$year.length) return;
+
+        $year.empty();
+        if (!make || !model) {
+            $year.append('<option value="">-- Select Model First --</option>');
+            $year.prop('disabled', true);
+            return;
+        }
+
+        const [minY, maxY] = getModelYearBounds(make, model);
+        $year.prop('disabled', false);
+        $year.append(`<option value="">-- Select Year (${minY}–${maxY}) --</option>`);
+
+        const selStr = selectedYear !== undefined && selectedYear !== null ? String(selectedYear) : '';
+        const selNum = selStr ? Number(selStr) : NaN;
+        if (selStr && !Number.isNaN(selNum) && (selNum < minY || selNum > maxY)) {
+            $year.append($('<option>').val(selStr).text(selStr).prop('selected', true));
+        }
+
+        for (let y = maxY; y >= minY; y--) {
+            const yStr = String(y);
+            const opt  = $('<option>').val(yStr).text(yStr);
+            if (selStr && selStr === yStr) {
+                opt.prop('selected', true);
+            }
+            $year.append(opt);
+        }
+    }
+
+    function populateVehicleModels($form, make, selectedModel, selectedYear) {
         const $model = $form.find('select[data-vehicle-model]');
         if (!$model.length) return;
 
         $model.empty();
-        const models = make && window.PISTON_VEHICLE_CATALOG[make]
-            ? window.PISTON_VEHICLE_CATALOG[make].slice()
+        const brandEntry = make && window.PISTON_VEHICLE_CATALOG[make]
+            ? window.PISTON_VEHICLE_CATALOG[make]
+            : null;
+        const models = brandEntry
+            ? (Array.isArray(brandEntry) ? brandEntry.slice() : Object.keys(brandEntry))
             : [];
 
         if (!make) {
             $model.append('<option value="">-- Select Brand First --</option>');
             $model.prop('disabled', true);
+            populateVehicleYears($form, '', '', '');
             return;
         }
 
@@ -629,20 +787,31 @@ $(() => {
             }
             $model.append(opt);
         });
+
+        populateVehicleYears($form, make, $model.val() || '', selectedYear || '');
     }
 
     $('select[data-vehicle-make]').each(function () {
-        const $make  = $(this);
-        const $form  = $make.closest('form');
-        const $model = $form.find('select[data-vehicle-model]');
+        const $make     = $(this);
+        const $form     = $make.closest('form');
+        const $model    = $form.find('select[data-vehicle-model]');
+        const $year     = $form.find('select[data-vehicle-year]');
         const initModel = $model.attr('data-selected-model') || '';
-        populateVehicleModels($form, $make.val(), initModel);
+        const initYear  = $year.attr('data-selected-year') || '';
+        populateVehicleModels($form, $make.val(), initModel, initYear);
     });
 
     $(document).on('change', 'select[data-vehicle-make]', function () {
         const $make = $(this);
         const $form = $make.closest('form');
-        populateVehicleModels($form, $make.val(), '');
+        populateVehicleModels($form, $make.val(), '', '');
+    });
+
+    $(document).on('change', 'select[data-vehicle-model]', function () {
+        const $model = $(this);
+        const $form  = $model.closest('form');
+        const make   = $form.find('select[data-vehicle-make]').val() || '';
+        populateVehicleYears($form, make, $model.val(), '');
     });
 
     // Offline ISO 3779 VIN Decoder (Brand, Model, Origin & Year)
@@ -804,7 +973,7 @@ $(() => {
             $form.find('.vin-decode-box').prop('hidden', true).empty();
             const $makeSelect = $form.find('select[data-vehicle-make]');
             if ($makeSelect.length) {
-                populateVehicleModels($form, $makeSelect.val(), '');
+                populateVehicleModels($form, $makeSelect.val(), '', '');
             }
         }, 0);
     });
@@ -816,9 +985,9 @@ $(() => {
     $(document).on('click', '.js-apply-vin-decode', function () {
         const $btn  = $(this);
         const $form = $btn.closest('form');
-        const make  = $btn.data('make');
-        const model = $btn.data('model');
-        const year  = $btn.data('year');
+        const make  = $btn.data('make') || '';
+        const model = $btn.data('model') || '';
+        const year  = $btn.data('year') || '';
 
         if (make) {
             const $makeEl = $form.find('[name="make"]');
@@ -826,23 +995,25 @@ $(() => {
                 $makeEl.append($('<option>').val(make).text(make));
             }
             $makeEl.val(make);
-            populateVehicleModels($form, make, model || '');
+            populateVehicleModels($form, make, model, String(year));
             $makeEl.trigger('input');
-        }
-        if (model) {
-            const $modelEl = $form.find('[name="model"]');
-            if ($modelEl.is('select') && !$modelEl.find(`option[value="${model}"]`).length) {
-                $modelEl.append($('<option>').val(model).text(model));
+        } else {
+            if (model) {
+                const $modelEl = $form.find('[name="model"]');
+                if ($modelEl.is('select') && !$modelEl.find(`option[value="${model}"]`).length) {
+                    $modelEl.append($('<option>').val(model).text(model));
+                }
+                $modelEl.val(model);
             }
-            $modelEl.val(model).trigger('change');
-        }
-        if (year) {
-            const $yearEl = $form.find('[name="year"]');
-            if ($yearEl.is('select') && !$yearEl.find(`option[value="${year}"]`).length) {
-                $yearEl.append($('<option>').val(year).text(year));
+            if (year) {
+                const $yearEl = $form.find('[name="year"]');
+                if ($yearEl.is('select') && !$yearEl.find(`option[value="${year}"]`).length) {
+                    $yearEl.append($('<option>').val(year).text(year));
+                }
+                $yearEl.val(String(year));
             }
-            $yearEl.val(String(year)).trigger('change');
         }
+
         if (typeof showAjaxNotification === 'function') {
             showAjaxNotification('success', 'Applied decoded Brand, Model & Year from VIN.');
         }

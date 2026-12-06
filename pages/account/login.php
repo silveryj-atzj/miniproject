@@ -68,6 +68,11 @@ if (is_post()) {
     }
 }
 
+$_pageToasts = $_pageToasts ?? [];
+if (!empty($_err['login'])) {
+    $_pageToasts[] = ['type' => 'error', 'message' => $_err['login']];
+}
+
 $_title = 'Sign In — PistonPro';
 require __DIR__ . '/../_header.php';
 ?>
@@ -77,12 +82,6 @@ require __DIR__ . '/../_header.php';
         <span class="auth-badge"><i class="fa-solid fa-shield-halved"></i> Secure Access</span>
         <h1>Sign In</h1>
         <p class="auth-subtitle">Access your PistonPro workshop account.</p>
-
-        <?php if (!empty($_err['login'])): ?>
-            <div class="alert alert-error" style="margin-bottom: 16px;">
-                <i class="fa-solid fa-triangle-exclamation"></i> <?= encode($_err['login']) ?>
-            </div>
-        <?php endif; ?>
 
         <form method="post" novalidate>
             <div class="form-row">

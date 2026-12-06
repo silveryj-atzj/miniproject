@@ -15,5 +15,17 @@
     </footer>
 
     <div class="toast-container" id="toastContainer" aria-live="polite"></div>
+    <?php if (!empty($_pageToasts)): ?>
+        <script>
+            $(() => {
+                const pageToasts = <?= json_encode($_pageToasts, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP) ?>;
+                if (typeof showAjaxNotification === 'function') {
+                    pageToasts.forEach((t, idx) => {
+                        setTimeout(() => showAjaxNotification(t.type || 'success', t.message || '', 4200), idx * 140);
+                    });
+                }
+            });
+        </script>
+    <?php endif; ?>
 </body>
 </html>

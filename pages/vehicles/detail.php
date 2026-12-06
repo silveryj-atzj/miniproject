@@ -233,9 +233,11 @@ if (is_post()) {
         if ($make === '' || strlen($make) > 50) $_err['make'] = 'Make is required (max 50 chars).';
         if ($model === '' || strlen($model) > 50) $_err['model'] = 'Model is required (max 50 chars).';
 
-        $maxYear = (int) date('Y') + 1;
-        if (!ctype_digit($year) || (int) $year < 1900 || (int) $year > $maxYear) {
-            $_err['year'] = "Year must be between 1900 and {$maxYear}.";
+        [$minYear, $maxYear, $isModelSpecific] = vehicle_year_bounds($make, $model);
+        if (!ctype_digit($year) || (int) $year < $minYear || (int) $year > $maxYear) {
+            $_err['year'] = $isModelSpecific
+                ? "Year for {$make} {$model} must be between {$minYear} and {$maxYear}."
+                : "Year must be between {$minYear} and {$maxYear}.";
         }
 
         $chk = $_db->prepare("SELECT COUNT(*) FROM `USER` WHERE UserID = ? AND Role = 'Customer' AND AccountStatus = 'Active'");
@@ -700,6 +702,14 @@ $auditLogs = $auditStmt->fetchAll();
 
 $mileageSeries = build_mileage_series($_db, $vehicleId, (int) $vehicle->CurrentMileage);
 
+$_pageToasts = $_pageToasts ?? [];
+if (!empty($_err['odometer_general'])) {
+    $_pageToasts[] = ['type' => 'error', 'message' => $_err['odometer_general']];
+}
+if (!empty($_err['history_general'])) {
+    $_pageToasts[] = ['type' => 'error', 'message' => $_err['history_general']];
+}
+
 $_title      = $vehicle->LicensePlate . ' — Vehicle Detail';
 $_activePage = 'vehicles';
 require __DIR__ . '/../_header.php';
@@ -813,10 +823,6 @@ require __DIR__ . '/../_header.php';
                 <?= number_format((int) $vehicle->CurrentMileage) ?> km
             </div>
 
-            <?php if (!empty($_err['odometer_general'])): ?>
-                <div class="alert alert-error" style="margin-bottom: 12px;"><?= encode($_err['odometer_general']) ?></div>
-            <?php endif; ?>
-
             <?php if ($isStaff && (int) $vehicle->IsActive === 1): ?>
                 <form method="post" id="correctOdometerForm" novalidate>
                     <input type="hidden" name="action" value="correct_odometer">
@@ -865,7 +871,6 @@ require __DIR__ . '/../_header.php';
                         if ($formMake !== '' && !in_array($formMake, $vehicleBrands, true)) {
                             $vehicleBrands[] = $formMake;
                         }
-                        $yearUpper = (int) date('Y') + 1;
                     ?>
                     <div class="form-grid-2">
                         <div class="form-row">
@@ -876,16 +881,8 @@ require __DIR__ . '/../_header.php';
                         </div>
                         <div class="form-row">
                             <label class="form-label" for="year">Year</label>
-                            <select id="year" name="year" class="form-input" required>
-                                <option value="">-- Select Year --</option>
-                                <?php if ($formYear !== '' && ((int) $formYear < 1990 || (int) $formYear > $yearUpper)): ?>
-                                    <option value="<?= encode($formYear) ?>" selected><?= encode($formYear) ?></option>
-                                <?php endif; ?>
-                                <?php for ($yOpt = $yearUpper; $yOpt >= 1990; $yOpt--): ?>
-                                    <option value="<?= $yOpt ?>" <?= (string) $formYear === (string) $yOpt ? 'selected' : '' ?>>
-                                        <?= $yOpt ?>
-                                    </option>
-                                <?php endfor; ?>
+                            <select id="year" name="year" class="form-input" data-vehicle-year data-selected-year="<?= encode($formYear) ?>" required>
+                                <option value="">-- Select Model First --</option>
                             </select>
                             <?php err('year'); ?>
                         </div>
@@ -924,9 +921,6 @@ require __DIR__ . '/../_header.php';
 
             <section class="card-panel">
                 <h2 class="section-title" style="font-size: 1.35rem; margin-bottom: 14px;">+ Add Completed Service Record</h2>
-                <?php if (!empty($_err['history_general'])): ?>
-                    <div class="alert alert-error" style="margin-bottom: 12px;"><?= encode($_err['history_general']) ?></div>
-                <?php endif; ?>
                 <form method="post" id="addServiceRecordForm" enctype="multipart/form-data" novalidate>
                     <input type="hidden" name="action" value="add_service_record">
                     <div class="form-grid-2">

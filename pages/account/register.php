@@ -309,17 +309,20 @@ require __DIR__ . '/../_header.php';
                 </button>
             </form>
         <?php else: ?>
-            <div class="alert alert-success" id="otpStatusBanner" style="margin-bottom: 16px;">
-                <i class="fa-solid fa-envelope-circle-check"></i>
-                <span>
-                    <?php if (!empty($pending['mail_sent'])): ?>
-                        We sent a 6-digit verification code to <strong><?= encode(mask_email_address($pending['email'])) ?></strong> (valid for 5 min).
-                    <?php else: ?>
+            <?php if (!empty($pending['mail_sent'])): ?>
+                <p class="input-hint" id="otpStatusBanner" style="margin-bottom: 14px;">
+                    <i class="fa-solid fa-envelope-circle-check text-cyan"></i>
+                    Enter the 6-digit code sent to <strong><?= encode(mask_email_address($pending['email'])) ?></strong> (valid 5 min).
+                </p>
+            <?php else: ?>
+                <div class="alert alert-success" id="otpStatusBanner" style="margin-bottom: 16px;">
+                    <i class="fa-solid fa-envelope-circle-check"></i>
+                    <span>
                         SMTP offline fallback for <strong><?= encode($pending['email']) ?></strong>:
                         OTP is <strong id="demoOtpCode" style="letter-spacing: 2px;"><?= encode($demoOtp ?? '') ?></strong>
-                    <?php endif; ?>
-                </span>
-            </div>
+                    </span>
+                </div>
+            <?php endif; ?>
 
             <form method="post" novalidate>
                 <input type="hidden" name="action" value="verify_otp">

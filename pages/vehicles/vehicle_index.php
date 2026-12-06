@@ -63,9 +63,11 @@ if (is_post()) {
         $_err['model'] = 'Model must not exceed 50 characters.';
     }
 
-    $maxYear = (int) date('Y') + 1;
-    if ($year === '' || !ctype_digit($year) || (int) $year < 1900 || (int) $year > $maxYear) {
-        $_err['year'] = "Year must be between 1900 and {$maxYear}.";
+    [$minYear, $maxYear, $isModelSpecific] = vehicle_year_bounds($make, $model);
+    if ($year === '' || !ctype_digit($year) || (int) $year < $minYear || (int) $year > $maxYear) {
+        $_err['year'] = $isModelSpecific
+            ? "Year for {$make} {$model} must be between {$minYear} and {$maxYear}."
+            : "Year must be between {$minYear} and {$maxYear}.";
     }
 
     if ($mileage === '' || !ctype_digit($mileage) || (int) $mileage < 0 || (int) $mileage > MAX_VEHICLE_MILEAGE) {
@@ -316,10 +318,7 @@ require __DIR__ . '/../_header.php';
                 <?php err('vin'); ?>
             </div>
 
-            <?php
-                $vehicleBrands = array_keys(vehicle_catalog());
-                $yearUpper     = (int) date('Y') + 1;
-            ?>
+            <?php $vehicleBrands = array_keys(vehicle_catalog()); ?>
             <div class="form-grid-2">
                 <div class="form-row">
                     <label class="form-label" for="make">Brand (Make)</label>
@@ -345,13 +344,8 @@ require __DIR__ . '/../_header.php';
             <div class="form-grid-2">
                 <div class="form-row">
                     <label class="form-label" for="year">Year</label>
-                    <select id="year" name="year" class="form-input" required>
-                        <option value="">-- Select Year --</option>
-                        <?php for ($yOpt = $yearUpper; $yOpt >= 1990; $yOpt--): ?>
-                            <option value="<?= $yOpt ?>" <?= (string) $year === (string) $yOpt ? 'selected' : '' ?>>
-                                <?= $yOpt ?>
-                            </option>
-                        <?php endfor; ?>
+                    <select id="year" name="year" class="form-input" data-vehicle-year data-selected-year="<?= encode($year) ?>" required>
+                        <option value="">-- Select Model First --</option>
                     </select>
                     <?php err('year'); ?>
                 </div>

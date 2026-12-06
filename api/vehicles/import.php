@@ -151,8 +151,9 @@ foreach ($dataRows as $entry) {
     if ($model === '' || strlen($model) > 50) {
         $rowErrs[] = 'Model must be 1-50 chars';
     }
-    if ($year === '' || !ctype_digit($year) || (int) $year < 1900 || (int) $year > $maxYear) {
-        $rowErrs[] = "Year must be 1900-{$maxYear}";
+    [$minYear, $rowMaxYear] = vehicle_year_bounds($make, $model);
+    if ($year === '' || !ctype_digit($year) || (int) $year < $minYear || (int) $year > $rowMaxYear) {
+        $rowErrs[] = "Year must be {$minYear}-{$rowMaxYear}";
     }
     if ($mileage === '' || !ctype_digit($mileage) || (int) $mileage < 0 || (int) $mileage > MAX_VEHICLE_MILEAGE) {
         $rowErrs[] = 'Mileage must be 0-' . number_format(MAX_VEHICLE_MILEAGE);
