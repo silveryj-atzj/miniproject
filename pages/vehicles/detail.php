@@ -670,12 +670,6 @@ if (is_post()) {
 
         temp('success', 'Vehicle profile archived.');
         redirect('/pages/vehicles/vehicle_index.php');
-    } elseif ($action === 'restore_vehicle' && is_admin()) {
-        $_db->prepare("UPDATE `VEHICLE` SET IsActive = 1 WHERE VehicleID = ?")
-            ->execute([$vehicleId]);
-
-        temp('success', 'Vehicle profile restored.');
-        redirect('/pages/vehicles/detail.php?id=' . urlencode($vehicleId));
     } else {
         if (is_ajax()) {
             ajax_response('error', 'Invalid or unauthorized action.');

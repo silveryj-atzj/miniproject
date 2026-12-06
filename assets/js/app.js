@@ -156,7 +156,9 @@ $(() => {
             const typeLow  = (file.type || '').toLowerCase();
 
             const isPdf = typeLow === 'application/pdf' || nameLow.endsWith('.pdf');
-            const isImg = /^image\/(jpeg|png|webp)$/.test(typeLow) || /\.(jpg|jpeg|png|webp)$/.test(nameLow);
+            const isImg = mode === 'diagnostic'
+                ? (/^image\/(jpeg|png)$/.test(typeLow) || /\.(jpg|jpeg|png)$/.test(nameLow))
+                : (/^image\/(jpeg|png|webp)$/.test(typeLow) || /\.(jpg|jpeg|png|webp)$/.test(nameLow));
 
             if (file.size > maxMb * 1024 * 1024) {
                 if (typeof showAjaxNotification === 'function') {
@@ -193,6 +195,12 @@ $(() => {
                     img.onload = () => {
                         state.img = img;
                         renderPreview($zone, state);
+                    };
+                    img.onerror = () => {
+                        reset(String($zone.data('dropzone')));
+                        if (typeof showAjaxNotification === 'function') {
+                            showAjaxNotification('error', 'Could not read image file. Please select a valid image.');
+                        }
                     };
                     img.src = ev.target.result;
                 };
@@ -419,6 +427,13 @@ $(() => {
 
     $(document).on('input blur', 'input[data-vin-decode]', function () {
         refreshVinDecodeBox($(this));
+    });
+
+    $(document).on('reset', 'form', function () {
+        const $form = $(this);
+        setTimeout(() => {
+            $form.find('.vin-decode-box').prop('hidden', true).empty();
+        }, 0);
     });
 
     $('input[data-vin-decode]').each(function () {

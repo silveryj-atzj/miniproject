@@ -1977,3 +1977,7 @@ textarea {
 .mileage-point:hover {
     r: 7;
 }
+
+[hidden] {
+    display: none !important;
+}

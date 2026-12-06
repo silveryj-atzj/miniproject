@@ -13,6 +13,7 @@ if (is_get() && get('restart') === '1') {
         $_SESSION['reset_email'],
         $_SESSION['reset_mail_sent'],
         $_SESSION['reset_otp_sent_at'],
+        $_SESSION['reset_otp_attempts'],
         $_SESSION['demo_otp_preview']
     );
     redirect('/pages/account/forgot_password.php');
@@ -65,12 +66,13 @@ if (is_post()) {
                 if (!$sent && !mail_demo_fallback_enabled()) {
                     $_err['identifier'] = 'Failed to send reset OTP email: ' . ($mailErr ?: 'SMTP error.');
                 } else {
-                    $_SESSION['reset_user_id']     = $u->UserID;
-                    $_SESSION['reset_username']    = $u->Username;
-                    $_SESSION['reset_email']       = $u->Email;
-                    $_SESSION['reset_mail_sent']   = $sent;
-                    $_SESSION['reset_otp_sent_at'] = time();
-                    $_SESSION['demo_otp_preview']  = $sent ? null : $otpCode;
+                    $_SESSION['reset_user_id']      = $u->UserID;
+                    $_SESSION['reset_username']     = $u->Username;
+                    $_SESSION['reset_email']        = $u->Email;
+                    $_SESSION['reset_mail_sent']    = $sent;
+                    $_SESSION['reset_otp_sent_at']  = time();
+                    $_SESSION['reset_otp_attempts'] = 0;
+                    $_SESSION['demo_otp_preview']   = $sent ? null : $otpCode;
 
                     if ($sent) {
                         temp('success', 'Password reset OTP sent to ' . mask_email_address($u->Email) . '.');
@@ -117,9 +119,10 @@ if (is_post()) {
                 }
                 $_err['otp_code'] = 'Failed to resend OTP email. Please try again.';
             } else {
-                $_SESSION['reset_mail_sent']   = $sent;
-                $_SESSION['reset_otp_sent_at'] = time();
-                $_SESSION['demo_otp_preview']  = $sent ? null : $otpCode;
+                $_SESSION['reset_mail_sent']    = $sent;
+                $_SESSION['reset_otp_sent_at']  = time();
+                $_SESSION['reset_otp_attempts'] = 0;
+                $_SESSION['demo_otp_preview']   = $sent ? null : $otpCode;
 
                 $msg = $sent
                     ? 'A fresh reset OTP has been sent to ' . mask_email_address($toEmail) . '.'
@@ -141,8 +144,11 @@ if (is_post()) {
         $otpInput   = post('otp_code');
         $newPwd     = post('new_password');
         $confirmPwd = post('confirm_password');
+        $attempts   = (int) ($_SESSION['reset_otp_attempts'] ?? 0);
 
-        if (!preg_match('/^\d{6}$/', $otpInput)) {
+        if ($attempts >= 5) {
+            $_err['otp_code'] = 'Too many failed attempts. Please click Resend OTP for a new code.';
+        } elseif (!preg_match('/^\d{6}$/', $otpInput)) {
             $_err['otp_code'] = 'OTP must be 6 numeric digits.';
         }
 
@@ -167,7 +173,12 @@ if (is_post()) {
             $token = $stmt->fetch();
 
             if (!$token) {
-                $_err['otp_code'] = 'Invalid or expired OTP code.';
+                $attempts++;
+                $_SESSION['reset_otp_attempts'] = $attempts;
+                $remaining = max(0, 5 - $attempts);
+                $_err['otp_code'] = $remaining > 0
+                    ? "Invalid or expired OTP code ({$remaining} attempt(s) left)."
+                    : 'Too many failed attempts. Please click Resend OTP for a new code.';
             } else {
                 $curStmt = $_db->prepare("SELECT PasswordHash FROM `USER` WHERE UserID = ?");
                 $curStmt->execute([$userId]);
@@ -189,6 +200,7 @@ if (is_post()) {
                         $_SESSION['reset_email'],
                         $_SESSION['reset_mail_sent'],
                         $_SESSION['reset_otp_sent_at'],
+                        $_SESSION['reset_otp_attempts'],
                         $_SESSION['demo_otp_preview']
                     );
                     temp('success', 'Password reset successful! You can now sign in.');

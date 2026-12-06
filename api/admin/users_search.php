@@ -5,9 +5,7 @@ if (!is_get()) {
     ajax_response('error', 'Method not allowed.');
 }
 
-if (!$_user || !is_admin()) {
-    ajax_response('error', 'Unauthorized.', ['redirect' => '/pages/account/login.php']);
-}
+auth('Admin');
 
 $roleFilter = get('role', 'all');
 $keyword    = get('q', '');

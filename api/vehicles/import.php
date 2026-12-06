@@ -74,7 +74,7 @@ foreach ($lines as $idx => $lineText) {
     if (trim($lineText) === '') {
         continue;
     }
-    $cols = str_getcsv($lineText, $delimiter);
+    $cols = str_getcsv($lineText, $delimiter, '"', '\\');
     $cols = array_map(static fn($v) => trim((string) $v), $cols);
 
     // Skip header line

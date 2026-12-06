@@ -477,6 +477,7 @@ $(() => {
         }).done((res) => {
             if (res.status === 'success') {
                 $form[0].reset();
+                $form.find('.vin-decode-box').prop('hidden', true).empty();
                 clearFormHints($form);
                 showAjaxNotification('success', res.message || 'Technician created.');
                 if (typeof window.refreshAdminUsersTable === 'function') {
@@ -513,6 +514,16 @@ $(() => {
                 if (res.status === 'success') {
                     if (res.username && res.role) {
                         $('#navUserLabel').text(`${res.username} (${res.role})`);
+                    }
+                    if (res.initial) {
+                        const $navAvatar = $('#navUserAvatar');
+                        if ($navAvatar.length && !$navAvatar.find('img').length) {
+                            $navAvatar.text(res.initial);
+                        }
+                        const $fallback = $('#avatarPreviewFallback');
+                        if ($fallback.length) {
+                            $fallback.text(res.initial);
+                        }
                     }
                     showAjaxNotification('success', res.message || 'Profile updated.');
                 } else {
@@ -661,6 +672,7 @@ $(() => {
         }).done((res) => {
             if (res.status === 'success') {
                 $form[0].reset();
+                $form.find('.vin-decode-box').prop('hidden', true).empty();
                 clearFormHints($form);
                 $('#registerVehicleModal').prop('hidden', true);
                 showAjaxNotification('success', res.message || 'Vehicle registered.');
