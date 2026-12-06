@@ -44,10 +44,7 @@ CREATE TABLE `odometer_audit_log` (
 -- Dumping data for table `odometer_audit_log`
 --
 
-INSERT INTO `odometer_audit_log` (`AuditID`, `OldMileage`, `NewMileage`, `Reason`, `UpdatedBy`, `UpdatedAt`, `VehicleID`) VALUES
-(1, 24000, 24000, '12', 'ADMIN', '2026-12-03 21:54:17', 'V0002'),
-(2, 24000, 2450000, '12', 'ADMIN', '2026-12-03 21:54:27', 'V0002'),
-(3, 2450000, 2147483647, '12', 'ADMIN', '2026-12-03 22:00:22', 'V0002');
+-- Clean initial seed (no extreme test entries)
 
 -- --------------------------------------------------------
 
@@ -93,8 +90,7 @@ CREATE TABLE `service_due_schedule` (
 
 INSERT INTO `service_due_schedule` (`ScheduleID`, `NextDueDate`, `NextDueMileage`, `Status`, `VehicleID`, `UpdatedByTechID`) VALUES
 ('SD0001', '2027-04-03', 17500, 'Upcoming', 'V0001', NULL),
-('SD0002', '2026-11-23', 23000, 'Overdue', 'V0002', NULL),
-('SD0003', '2000-12-31', 2147483647, 'Overdue', 'V0002', NULL);
+('SD0002', '2026-11-23', 23000, 'Overdue', 'V0002', NULL);
 
 -- --------------------------------------------------------
 
@@ -120,8 +116,7 @@ CREATE TABLE `service_history` (
 --
 
 INSERT INTO `service_history` (`HistoryID`, `ServiceDate`, `RecordedMileage`, `ServiceSummary`, `DiagnosticDocUrl`, `IsVoided`, `VehicleID`, `WorkOrderID`, `CreatedBy`) VALUES
-('SH0001', '2026-10-03', 12500, 'Engine oil replacement, brake pad check & OBD-II scan.', NULL, 0, 'V0001', NULL, 'U0002'),
-('SH0002', '2026-12-03', 2450000, '12', NULL, 1, 'V0002', NULL, 'ADMIN');
+('SH0001', '2026-10-03', 12500, 'Engine oil replacement, brake pad check & OBD-II scan.', NULL, 0, 'V0001', NULL, 'U0002');
 
 -- --------------------------------------------------------
 
@@ -239,7 +234,7 @@ ALTER TABLE `vehicle`
 -- AUTO_INCREMENT for table `odometer_audit_log`
 --
 ALTER TABLE `odometer_audit_log`
-  MODIFY `AuditID` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=4;
+  MODIFY `AuditID` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=1;
 
 --
 -- AUTO_INCREMENT for table `otp_token`

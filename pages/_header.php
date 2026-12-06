@@ -17,14 +17,11 @@ if ($_user) {
 
     if ($role === 'customer') {
         $navItems[] = ['id' => 'vehicles', 'label' => 'My Vehicles', 'href' => '/pages/vehicles/vehicle_index.php'];
-        $navItems[] = ['id' => 'profile',  'label' => 'My Profile',  'href' => '/pages/account/profile.php'];
     } elseif ($role === 'technician') {
         $navItems[] = ['id' => 'vehicles', 'label' => 'Vehicles & History', 'href' => '/pages/vehicles/vehicle_index.php'];
-        $navItems[] = ['id' => 'profile',  'label' => 'My Profile',         'href' => '/pages/account/profile.php'];
     } elseif ($role === 'admin') {
         $navItems[] = ['id' => 'admin-users', 'label' => 'User Accounts',      'href' => '/pages/admin/users.php'];
         $navItems[] = ['id' => 'vehicles',    'label' => 'Vehicles & History', 'href' => '/pages/vehicles/vehicle_index.php'];
-        $navItems[] = ['id' => 'profile',     'label' => 'My Profile',         'href' => '/pages/account/profile.php'];
     }
 }
 ?>
@@ -79,7 +76,7 @@ if ($_user) {
                         $navAvatarUrl = $_user->AvatarUrl ?? null;
                         $navInitial   = strtoupper(substr(trim((string) $_user->Username), 0, 1) ?: 'U');
                     ?>
-                    <a href="/pages/account/profile.php" class="role-pill role-pill-link" title="My Profile">
+                    <a href="/pages/account/profile.php" class="role-pill role-pill-link<?= $_activePage === 'profile' ? ' active' : '' ?>" title="My Profile">
                         <span class="nav-avatar" id="navUserAvatar">
                             <?php if ($navAvatarUrl): ?>
                                 <img src="<?= encode($navAvatarUrl) ?>" alt="Avatar">

@@ -160,7 +160,7 @@ require __DIR__ . '/../_header.php';
 <?php $openRegisterModal = is_post() && !empty($_err); ?>
 
 <div class="page-container">
-    <div style="max-width: 1140px; margin: 0 auto;">
+    <div style="width: 100%; margin: 0 auto;">
         <div class="section-header">
             <div class="section-heading">
                 <h1 class="section-title"><?= $isCustomer ? 'MY VEHICLES' : 'VEHICLE REGISTRY & HISTORY' ?></h1>

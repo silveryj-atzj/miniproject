@@ -694,11 +694,11 @@ textarea {
 .bays-table {
     width: 100%;
     border-collapse: collapse;
-    min-width: 960px;
+    min-width: 820px;
 }
 
 .bays-table thead th {
-    padding: 15px 18px;
+    padding: 13px 14px;
     text-align: left;
     font-size: 0.74rem;
     font-weight: 700;
@@ -741,7 +741,7 @@ textarea {
 }
 
 .bays-table tbody td {
-    padding: 16px 18px;
+    padding: 14px;
     font-size: 0.89rem;
     vertical-align: middle;
 }
@@ -1221,7 +1221,11 @@ textarea {
         display: flex;
     }
 
-    .role-pill {
+    .navbar .role-pill:not(.role-pill-link) {
+        display: none;
+    }
+
+    .navbar .role-pill-link #navUserLabel {
         display: none;
     }
 
@@ -1600,9 +1604,11 @@ textarea {
     transition: border-color var(--transition-fast), background-color var(--transition-fast);
 }
 
-.role-pill-link:hover {
+.role-pill-link:hover,
+.role-pill-link.active {
     border-color: var(--accent-cyan);
-    background-color: rgba(255, 188, 13, 0.12);
+    background-color: rgba(255, 188, 13, 0.16);
+    box-shadow: 0 0 12px rgba(255, 188, 13, 0.18);
 }
 
 .nav-avatar {
@@ -1980,4 +1986,38 @@ textarea {
 
 [hidden] {
     display: none !important;
+}
+
+/* Custom Dark & Gold Scrollbars */
+html,
+.table-responsive,
+.modal-dialog,
+.mileage-chart-wrap,
+.import-error-list {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 188, 13, 0.45) #111111;
+}
+
+::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+
+::-webkit-scrollbar-track {
+    background: #111111;
+    border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb {
+    background: rgba(255, 188, 13, 0.38);
+    border-radius: 999px;
+    border: 2px solid #111111;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: #ffbc0d;
+}
+
+::-webkit-scrollbar-corner {
+    background: #111111;
 }

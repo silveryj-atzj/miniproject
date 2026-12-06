@@ -92,11 +92,10 @@ if (is_post()) {
                 $mimeMap = [
                     'image/jpeg' => 'jpg',
                     'image/png'  => 'png',
-                    'image/webp' => 'webp',
                 ];
 
                 if (!isset($mimeMap[$mime])) {
-                    $_err['avatar'] = 'Only JPG, PNG, or WEBP images are allowed.';
+                    $_err['avatar'] = 'Only JPG, JPEG, or PNG images are allowed.';
                 } else {
                     $uploadDir = __DIR__ . '/../../assets/resources/uploads/avatars';
                     if (!is_dir($uploadDir)) {
@@ -292,12 +291,12 @@ require __DIR__ . '/../_header.php';
                         <span id="avatarPreviewFallback"><?= encode($initial) ?></span>
                     <?php endif; ?>
                 </div>
-                <span class="input-hint" style="margin-top: 8px;">Max 3 MB (JPG, PNG, WEBP)</span>
+                <span class="input-hint" style="margin-top: 8px;">Max 3 MB (JPG, JPEG, PNG)</span>
             </div>
 
             <form method="post" id="avatarUploadForm" enctype="multipart/form-data" style="flex: 1;" novalidate>
                 <input type="hidden" name="action" value="upload_avatar">
-                <input type="file" id="avatar_file" name="avatar" accept=".jpg,.jpeg,.png,.webp" hidden>
+                <input type="file" id="avatar_file" name="avatar" accept=".jpg,.jpeg,.png" hidden>
 
                 <div class="dropzone" data-dropzone="avatar" data-input="#avatar_file" data-max-mb="3" data-types="image" tabindex="0">
                     <div class="dropzone-prompt">

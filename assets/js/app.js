@@ -156,9 +156,7 @@ $(() => {
             const typeLow  = (file.type || '').toLowerCase();
 
             const isPdf = typeLow === 'application/pdf' || nameLow.endsWith('.pdf');
-            const isImg = mode === 'diagnostic'
-                ? (/^image\/(jpeg|png)$/.test(typeLow) || /\.(jpg|jpeg|png)$/.test(nameLow))
-                : (/^image\/(jpeg|png|webp)$/.test(typeLow) || /\.(jpg|jpeg|png|webp)$/.test(nameLow));
+            const isImg = /^image\/(jpeg|png)$/.test(typeLow) || /\.(jpg|jpeg|png)$/.test(nameLow);
 
             if (file.size > maxMb * 1024 * 1024) {
                 if (typeof showAjaxNotification === 'function') {
@@ -171,7 +169,7 @@ $(() => {
 
             if (mode === 'image' && !isImg) {
                 if (typeof showAjaxNotification === 'function') {
-                    showAjaxNotification('error', 'Please select a JPG, PNG, or WEBP image.');
+                    showAjaxNotification('error', 'Please select a JPG, JPEG, or PNG image.');
                 }
                 return;
             }
