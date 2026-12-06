@@ -5,6 +5,11 @@ if (!is_get()) {
     ajax_response('error', 'Method not allowed.');
 }
 
+if (!$_user) {
+    http_response_code(401);
+    ajax_response('error', 'Authentication required.');
+}
+
 if ($_user && !is_admin()) {
     $chk = $_db->prepare("SELECT AccountStatus FROM `USER` WHERE UserID = ?");
     $chk->execute([$_user->UserID]);

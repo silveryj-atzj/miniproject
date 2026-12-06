@@ -938,7 +938,7 @@ textarea {
 
 .modal-dialog {
     width: 100%;
-    max-width: 480px;
+    max-width: 680px;
     max-height: calc(100vh - 40px);
     overflow-y: auto;
     background-color: var(--bg-surface);
@@ -951,7 +951,7 @@ textarea {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 18px 22px;
+    padding: 20px 28px;
     border-bottom: 1px solid var(--border-subtle);
     background-color: #080808;
 }
@@ -980,7 +980,7 @@ textarea {
 }
 
 .modal-body {
-    padding: 22px;
+    padding: 26px 28px;
 }
 
 .form-row {
@@ -1306,11 +1306,11 @@ textarea {
 
 .auth-card {
     width: 100%;
-    max-width: 440px;
+    max-width: 520px;
     background-color: var(--bg-surface);
     border: 1.5px solid var(--border-strong);
     border-radius: var(--radius-lg);
-    padding: 32px 28px;
+    padding: 36px 34px;
     box-shadow: 0 24px 60px rgba(0, 0, 0, 0.72);
 }
 
@@ -1497,7 +1497,7 @@ textarea {
 }
 
 .auth-card-wide {
-    max-width: 520px;
+    max-width: 640px;
 }
 
 .auth-badge {
@@ -2048,7 +2048,7 @@ html,
     top: calc(var(--nav-height) + 16px);
     right: 24px;
     z-index: 450;
-    width: min(360px, calc(100vw - 32px));
+    width: min(410px, calc(100vw - 32px));
     background-color: var(--bg-surface);
     border: 1.5px solid var(--accent-cyan);
     border-radius: var(--radius-md);
