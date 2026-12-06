@@ -130,7 +130,7 @@ require __DIR__ . '/../_header.php';
         
         <section class="card-panel">
             <h2 class="section-title" style="font-size: 1.35rem; margin-bottom: 16px;">Contact Details</h2>
-            <form method="post" novalidate>
+            <form method="post" data-account-check novalidate>
                 <input type="hidden" name="action" value="update_profile">
 
                 <div class="form-row">
@@ -158,7 +158,7 @@ require __DIR__ . '/../_header.php';
         
         <section class="card-panel">
             <h2 class="section-title" style="font-size: 1.35rem; margin-bottom: 16px;">Change Password</h2>
-            <form method="post" novalidate>
+            <form method="post" data-account-check novalidate>
                 <input type="hidden" name="action" value="change_password">
 
                 <div class="form-row">

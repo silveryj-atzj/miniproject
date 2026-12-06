@@ -116,7 +116,7 @@ require __DIR__ . '/../_header.php';
         
         <section class="card-panel">
             <h2 class="section-title" style="font-size: 1.35rem; margin-bottom: 14px;">+ Create Technician</h2>
-            <form method="post" novalidate>
+            <form method="post" data-account-check novalidate>
                 <div class="form-row">
                     <label class="form-label" for="username">Username</label>
                     <input type="text" id="username" name="username" class="form-input"

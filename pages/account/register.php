@@ -76,7 +76,7 @@ require __DIR__ . '/../_header.php';
         <h1>Create Account</h1>
         <p class="auth-subtitle">Register as a vehicle owner to track service history.</p>
 
-        <form method="post" novalidate>
+        <form method="post" data-account-check novalidate>
             <div class="form-row">
                 <label class="form-label" for="username">Username</label>
                 <input type="text" id="username" name="username" class="form-input"
