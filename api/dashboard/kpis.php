@@ -45,18 +45,18 @@ try {
         $overdueCount = (int) $stmt->fetchColumn();
 
         $stmt = $_db->prepare("
-            SELECT COUNT(*) FROM `SERVICE_HISTORY` h
-            JOIN `VEHICLE` v ON h.VehicleID = v.VehicleID
-            WHERE v.CustomerID = ? AND h.IsVoided = 0
+            SELECT COUNT(*) FROM `WORK_ORDER`
+            WHERE CustomerID = ?
+              AND WorkOrderStatus IN ('Pending', 'Checked In', 'In Diagnostics', 'Awaiting Approval', 'In Repair', 'Quality Check', 'Ready for Pickup')
         ");
         $stmt->execute([$_user->UserID]);
-        $historyCount = (int) $stmt->fetchColumn();
+        $activeOrderCount = (int) $stmt->fetchColumn();
 
         $kpis = [
-            ['label' => 'My Registered Vehicles', 'value' => $vehicleCount,  'meta' => 'Active profiles under your account', 'accent' => 'cyan'],
-            ['label' => 'Upcoming Services',      'value' => $upcomingCount, 'meta' => 'Scheduled maintenance reminders',   'accent' => 'emerald'],
-            ['label' => 'Overdue Services',       'value' => $overdueCount,  'meta' => 'Needs workshop check-in soon',       'accent' => 'amber'],
-            ['label' => 'Service History Logs',   'value' => $historyCount,  'meta' => 'Verified maintenance records',      'accent' => 'cyan'],
+            ['label' => 'Active Service Orders',  'value' => $activeOrderCount, 'meta' => 'Live bookings & repairs in progress', 'accent' => 'amber'],
+            ['label' => 'My Registered Vehicles', 'value' => $vehicleCount,     'meta' => 'Active profiles under your account',  'accent' => 'cyan'],
+            ['label' => 'Upcoming Services',      'value' => $upcomingCount,    'meta' => 'Scheduled maintenance reminders',    'accent' => 'emerald'],
+            ['label' => 'Overdue Services',       'value' => $overdueCount,     'meta' => 'Needs workshop check-in soon',       'accent' => 'amber'],
         ];
     } else {
         $userCount     = (int) $_db->query("SELECT COUNT(*) FROM `USER` WHERE AccountStatus = 'Active'")->fetchColumn();

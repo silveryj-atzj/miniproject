@@ -9,8 +9,28 @@ auth('Admin', 'Technician', 'Customer');
 
 $isCustomer = strcasecmp($_user->Role, 'Customer') === 0;
 $woId       = get('id', '');
+$lookupPlate = strtoupper(get('lookup_plate', ''));
 
 try {
+    if (!$isCustomer && $lookupPlate !== '') {
+        $vStmt = $_db->prepare("
+            SELECT v.VehicleID, v.LicensePlate, v.Make, v.Model, v.Year, v.CurrentMileage,
+                   u.UserID AS CustomerID, u.Username AS CustomerName, u.PhoneNumber AS CustomerPhone, u.Email AS CustomerEmail
+            FROM `VEHICLE` v
+            JOIN `USER` u ON v.CustomerID = u.UserID
+            WHERE REPLACE(UPPER(v.LicensePlate), ' ', '') = REPLACE(?, ' ', '')
+              AND v.IsActive = 1
+            LIMIT 1
+        ");
+        $vStmt->execute([$lookupPlate]);
+        $match = $vStmt->fetch();
+
+        ajax_response('success', $match ? 'Matched registered vehicle.' : 'No registered vehicle found.', [
+            'found'   => (bool) $match,
+            'vehicle' => $match ?: null,
+        ]);
+    }
+
     if ($woId !== '') {
         // Single work order live tracking payload
         $stmt = $_db->prepare("
@@ -69,14 +89,27 @@ try {
             $totalHours += (float) $sl->LoggedHours;
         }
 
+        $selectableBays = [];
+        if (!$isCustomer) {
+            $sbStmt = $_db->prepare("
+                SELECT BayID, BayName, BayType, BayStatus
+                FROM `SERVICE_BAY`
+                WHERE IsArchived = 0 AND (BayStatus = 'Available' OR BayID = ?)
+                ORDER BY BayID ASC
+            ");
+            $sbStmt->execute([(string) ($wo->BayID ?? '')]);
+            $selectableBays = $sbStmt->fetchAll();
+        }
+
         ajax_response('success', 'OK', [
-            'workOrder'     => $wo,
-            'stageLogs'     => $stageLogs,
-            'qcItems'       => $qcItems,
-            'notifications' => $notifications,
-            'totalHours'    => round($totalHours, 2),
-            'stages'        => WO_ACTIVE_STAGES,
-            'updatedAt'     => date('H:i:s'),
+            'workOrder'      => $wo,
+            'stageLogs'      => $stageLogs,
+            'qcItems'        => $qcItems,
+            'notifications'  => $notifications,
+            'selectableBays' => $selectableBays,
+            'totalHours'     => round($totalHours, 2),
+            'stages'         => WO_ACTIVE_STAGES,
+            'updatedAt'      => date('H:i:s'),
         ]);
     }
 
@@ -122,12 +155,13 @@ try {
         ORDER BY BayID ASC
     ")->fetchAll();
 
-    // Attach dynamic bay suggestion for pending orders
     foreach ($orders as $o) {
         if ($o->WorkOrderStatus === 'Pending') {
-            $suggested        = suggest_best_bay($_db, (string) $o->ServiceScope);
-            $o->SuggestedBay  = $suggested ? $suggested->BayID . ' (' . $suggested->BayType . ')' : 'No Bay Available';
+            $suggested         = suggest_best_bay($_db, (string) $o->ServiceScope, (float) ($o->EstimatedHours ?? 1.0));
+            $bestTech          = suggest_best_technician($_db, $suggested);
+            $o->SuggestedBay   = $suggested ? $suggested->BayID . ' (' . $suggested->BayType . ')' : 'No Bay Available';
             $o->SuggestedBayId = $suggested ? $suggested->BayID : '';
+            $o->SuggestedTech  = $bestTech ? $bestTech->Username . ' (' . $bestTech->Reason . ')' : '';
         }
     }
 

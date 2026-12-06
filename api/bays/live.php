@@ -75,6 +75,15 @@ try {
         SELECT COUNT(*) FROM `WORK_ORDER` WHERE WorkOrderStatus = 'Pending'
     ")->fetchColumn();
 
+    $overduePendingRows = $_db->query("
+        SELECT WorkOrderID, LicensePlate, PreferredSlot
+        FROM `WORK_ORDER`
+        WHERE WorkOrderStatus = 'Pending'
+          AND PreferredSlot IS NOT NULL
+          AND PreferredSlot < DATE_SUB(NOW(), INTERVAL 15 MINUTE)
+        ORDER BY PreferredSlot ASC
+    ")->fetchAll();
+
     $nowTs   = time();
     $today   = new DateTime(date('Y-m-d'));
     $summary = [
@@ -87,6 +96,15 @@ try {
     ];
 
     $alerts     = [];
+    foreach ($overduePendingRows as $op) {
+        $lateMins = max(15, (int) floor((time() - strtotime((string) $op->PreferredSlot)) / 60));
+        $alerts[] = [
+            'type'    => 'overrun',
+            'bayId'   => '',
+            'bayName' => 'Queue',
+            'message' => "Pending booking {$op->WorkOrderID} ({$op->LicensePlate}) is {$lateMins} min past its preferred slot and still unclaimed.",
+        ];
+    }
     $bayPayload = [];
 
     foreach ($bays as $b) {

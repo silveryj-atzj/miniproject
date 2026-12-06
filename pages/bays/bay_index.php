@@ -673,7 +673,7 @@ require __DIR__ . '/../_header.php';
         const html = bays.map(b => {
             const wo = b.activeWorkOrder;
             const woHtml = wo ? `
-                <div class="bay-active-box">
+                <a href="/pages/work_orders/wo_detail.php?id=${encodeURIComponent(wo.workOrderId)}" class="bay-active-box" style="display:block; text-decoration:none; color:inherit;" title="Open Work Order ${esc(wo.workOrderId)}">
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
                         <strong><span class="plate-tag">${esc(wo.licensePlate)}</span> &bull; ${esc(wo.workOrderId)}</strong>
                         <span class="status-pill status-progress">${esc(wo.status)}</span>
@@ -684,7 +684,7 @@ require __DIR__ . '/../_header.php';
                         ${wo.eta ? ` &bull; ETA: <strong>${esc(wo.eta)}</strong>` : ''}
                     </div>
                     ${b.isOverrun ? `<div style="color:#f87171; font-weight:600; margin-top:4px;"><i class="fa-solid fa-clock"></i> Exceeded ETA by ${b.overrunMins} min!</div>` : ''}
-                </div>
+                </a>
             ` : `<div class="text-muted" style="font-size:0.82rem; padding:6px 0;">No active vehicle on hoist.</div>`;
 
             let adminBtns = '';
@@ -859,7 +859,8 @@ require __DIR__ . '/../_header.php';
     });
 
     fetchLiveBays();
-    setInterval(fetchLiveBays, 8000);
+    setInterval(() => { if (!document.hidden) fetchLiveBays(); }, 8000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) fetchLiveBays(); });
 })();
 </script>
 

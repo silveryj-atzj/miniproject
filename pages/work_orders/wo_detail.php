@@ -3,69 +3,86 @@ require_once __DIR__ . '/_wo_helpers.php';
 auth('Admin', 'Technician');
 
 $woId = get('id', '');
-$stmt = $_db->prepare("
-    SELECT w.*, t.Username AS TechName, b.BayName, b.BayType, b.BayStatus,
-           v.Make, v.Model, v.Year
-    FROM `WORK_ORDER` w
-    LEFT JOIN `USER` t ON w.TechnicianID = t.UserID
-    LEFT JOIN `SERVICE_BAY` b ON w.BayID = b.BayID
-    LEFT JOIN `VEHICLE` v ON w.VehicleID = v.VehicleID
-    WHERE w.WorkOrderID = ?
-");
-$stmt->execute([$woId]);
-$wo = $stmt->fetch();
 
+function load_work_order(PDO $db, string $woId): ?object
+{
+    $stmt = $db->prepare("
+        SELECT w.*, t.Username AS TechName, b.BayName, b.BayType, b.BayStatus,
+               v.Make, v.Model, v.Year, v.CurrentMileage AS VehicleMileage
+        FROM `WORK_ORDER` w
+        LEFT JOIN `USER` t ON w.TechnicianID = t.UserID
+        LEFT JOIN `SERVICE_BAY` b ON w.BayID = b.BayID
+        LEFT JOIN `VEHICLE` v ON w.VehicleID = v.VehicleID
+        WHERE w.WorkOrderID = ?
+    ");
+    $stmt->execute([$woId]);
+    return $stmt->fetch() ?: null;
+}
+
+$wo = load_work_order($_db, $woId);
 if (!$wo) {
     temp('error', 'Work order not found.');
     redirect('/pages/work_orders/wo_index.php');
 }
 
-function check_all_mandatory_qc_passed(PDO $db, string $woId): bool
-{
-    $rows = $db->prepare("
-        SELECT CheckItem, QcResult
-        FROM `QC_INSPECTION`
-        WHERE WorkOrderID = ? AND IsMandatory = 1
-        ORDER BY CheckedAt ASC, QcID ASC
-    ");
-    $rows->execute([$woId]);
-    $latestByItem = [];
-    foreach ($rows->fetchAll() as $r) {
-        $latestByItem[$r->CheckItem] = $r->QcResult;
-    }
-
-    foreach (WO_MANDATORY_QC_ITEMS as $item) {
-        if (($latestByItem[$item] ?? null) !== 'Pass') {
-            return false;
-        }
-    }
-    return true;
-}
+$isAdmin   = is_admin();
+$canManage = wo_can_manage($wo, $_user);
+$minMileage = $wo->VehicleMileage !== null ? (int) $wo->VehicleMileage : 0;
 
 if (is_post()) {
     $action = post('action');
 
+    if (!$canManage) {
+        ajax_response('error', $wo->TechnicianID
+            ? "Read-only: this work order is assigned to {$wo->TechName}. Only the assigned technician or an Admin can update it."
+            : 'This booking has not been claimed yet. Claim & lock a bay from the Work Orders queue first.');
+    }
+
+    if (in_array($wo->WorkOrderStatus, ['Cancelled', 'Completed'], true)) {
+        ajax_response('error', "This work order is already {$wo->WorkOrderStatus} and can no longer be modified.");
+    }
+
+    /* ---------------- Advance stage / log labor hours ---------------- */
     if ($action === 'update_stage') {
-        $newStage    = post('stage_name');
+        $current     = $wo->WorkOrderStatus;
+        $newStage    = post('stage_name', $current);
         $loggedHours = post('logged_hours', '0');
+        $loggedHours = $loggedHours === '' ? '0' : $loggedHours;
         $remarks     = post('remarks');
+        $consent     = post('customer_consent') === '1';
 
-        $allowedTargets = array_merge(WO_ACTIVE_STAGES, ['Completed']);
-        if (!in_array($newStage, $allowedTargets, true)) {
-            ajax_response('error', 'Invalid work order stage selected.');
+        if ($current === 'Pending') {
+            ajax_response('error', 'Claim this booking and lock a service bay before updating its progress.');
+        }
+        if (!is_numeric($loggedHours) || (float) $loggedHours < 0 || (float) $loggedHours > 24) {
+            ajax_response('error', 'Labor hours must be between 0.00 and 24.00 per entry.');
+        }
+        if (strlen($remarks) > 500) {
+            ajax_response('error', 'Remarks must not exceed 500 characters.');
         }
 
-        if ($wo->WorkOrderStatus === 'Cancelled' || $wo->WorkOrderStatus === 'Completed') {
-            ajax_response('error', "Cannot update a {$wo->WorkOrderStatus} work order.");
-        }
+        $isAdvance = $newStage !== $current;
 
-        if (!is_numeric($loggedHours) || (float) $loggedHours < 0 || (float) $loggedHours > 100) {
-            ajax_response('error', 'Logged labor hours must be between 0.00 and 100.00.');
-        }
+        if (!$isAdvance) {
+            if ((float) $loggedHours <= 0 && $remarks === '') {
+                ajax_response('error', 'Enter labor hours or a remark to log against the current stage.');
+            }
+        } else {
+            $allowed = wo_next_stages($current);
+            if (!in_array($newStage, $allowed, true)) {
+                $hint = $allowed ? 'The next allowed stage is "' . $allowed[0] . '".' : 'No further stage is available.';
+                ajax_response('error', "Cannot jump from \"{$current}\" to \"{$newStage}\". {$hint}");
+            }
 
-        if (in_array($newStage, ['Ready for Pickup', 'Completed'], true)) {
-            if ((int) $wo->QcReworkRequired === 1 || !check_all_mandatory_qc_passed($_db, $woId)) {
-                ajax_response('error', 'Release blocked: All 4 mandatory Quality Control (QC) inspection items must record "Pass" before marking Ready for Pickup or Completed.');
+            if ($current === 'Awaiting Approval' && $newStage === 'In Repair') {
+                if (!$consent || $remarks === '') {
+                    ajax_response('error', 'Waiting for customer approval on the Tracking Portal. If the customer approved by phone or at the counter, record how and when they approved.');
+                }
+                $remarks = 'Customer approval recorded by technician: ' . $remarks;
+            }
+
+            if ($newStage === 'Ready for Pickup' && ((int) $wo->QcReworkRequired === 1 || !wo_qc_all_passed($_db, $woId))) {
+                ajax_response('error', 'Release blocked: all 4 mandatory QC items must record "Pass" before Ready for Pickup.');
             }
         }
 
@@ -84,146 +101,177 @@ if (is_post()) {
                 $_user->UserID,
             ]);
 
-            $completedAtSql = $newStage === 'Completed' ? ', CompletedAt = NOW()' : '';
-            $techAssignSql  = empty($wo->TechnicianID) ? ', TechnicianID = ?' : '';
-            $params         = [$newStage];
-            if (empty($wo->TechnicianID)) {
-                $params[] = $_user->UserID;
-            }
-            $params[] = $woId;
+            if ($isAdvance) {
+                $completedSql = $newStage === 'Completed' ? ', CompletedAt = NOW()' : '';
+                $_db->prepare("UPDATE `WORK_ORDER` SET WorkOrderStatus = ? {$completedSql} WHERE WorkOrderID = ?")
+                    ->execute([$newStage, $woId]);
 
-            $_db->prepare("UPDATE `WORK_ORDER` SET WorkOrderStatus = ? {$techAssignSql} {$completedAtSql} WHERE WorkOrderID = ?")
-                ->execute($params);
+                if ($newStage === 'Ready for Pickup' && !empty($wo->BayID)) {
+                    $_db->prepare("UPDATE `SERVICE_BAY` SET BayStatus = 'Available' WHERE BayID = ? AND BayStatus = 'Occupied'")
+                        ->execute([$wo->BayID]);
+                }
 
-            // Auto-release bay when Ready for Pickup or Completed
-            if (in_array($newStage, ['Ready for Pickup', 'Completed'], true) && !empty($wo->BayID)) {
-                $_db->prepare("UPDATE `SERVICE_BAY` SET BayStatus = 'Available' WHERE BayID = ?")
-                    ->execute([$wo->BayID]);
-            }
-
-            if ($newStage === 'Completed') {
-                sync_vehicle_service_completion($_db, $wo, $_user->UserID);
+                if ($newStage === 'Completed') {
+                    sync_vehicle_service_completion($_db, $wo, $_user->UserID);
+                }
             }
 
             $_db->commit();
-
-            // Broadcast notifications for critical milestones
-            if (in_array($newStage, ['Awaiting Approval', 'Quality Check', 'Ready for Pickup', 'Completed'], true)) {
-                $milestoneMsg = match ($newStage) {
-                    'Awaiting Approval' => "Diagnostic findings for {$woId} ({$wo->LicensePlate}) are ready for your review and approval.",
-                    'Quality Check'     => "Repairs on {$wo->LicensePlate} ({$woId}) are complete and undergoing final Quality Control inspection.",
-                    'Ready for Pickup'  => "Great news! Your vehicle {$wo->LicensePlate} ({$woId}) passed Quality Control and is Ready for Pickup.",
-                    'Completed'         => "Work Order {$woId} ({$wo->LicensePlate}) is completed and your digital service history has been updated.",
-                    default             => "Work Order {$woId} moved to {$newStage}.",
-                };
-                dispatch_wo_notification($_db, $woId, $wo->CustomerEmail, $wo->CustomerPhone, $wo->CustomerName, $newStage, $milestoneMsg);
-            }
-
-            ajax_response('success', "Stage updated to {$newStage} (" . number_format((float) $loggedHours, 2) . " hrs logged).");
         } catch (Throwable $e) {
             if ($_db->inTransaction()) {
                 $_db->rollBack();
             }
-            ajax_response('error', 'Failed to update stage and log labor hours.');
+            ajax_response('error', 'Failed to save the update. Please try again.');
         }
-    } elseif ($action === 'update_attributes') {
+
+        if ($isAdvance && in_array($newStage, ['Awaiting Approval', 'Quality Check', 'Ready for Pickup', 'Completed'], true)) {
+            $msg = match ($newStage) {
+                'Awaiting Approval' => "Diagnostic findings for {$woId} ({$wo->LicensePlate}) are ready. Please review and approve the repair on your Tracking Portal.",
+                'Quality Check'     => "Repairs on {$wo->LicensePlate} ({$woId}) are complete and undergoing final Quality Control inspection.",
+                'Ready for Pickup'  => "Great news! Your vehicle {$wo->LicensePlate} ({$woId}) passed Quality Control and is Ready for Pickup.",
+                'Completed'         => "Work Order {$woId} ({$wo->LicensePlate}) is completed and your digital service history has been updated.",
+            };
+            dispatch_wo_notification($_db, $woId, $wo->CustomerEmail, $wo->CustomerPhone, $wo->CustomerName, $newStage, $msg);
+        }
+
+        ajax_response('success', $isAdvance
+            ? "Moved to \"{$newStage}\"" . ((float) $loggedHours > 0 ? ' with ' . number_format((float) $loggedHours, 2) . ' hrs logged.' : '.')
+            : number_format((float) $loggedHours, 2) . " hrs logged against \"{$current}\".");
+    }
+
+    /* ---------------- Attributes / ETA / bay / technician ---------------- */
+    elseif ($action === 'update_attributes') {
         $serviceScope = post('service_scope');
         $mileage      = post('intake_mileage');
         $etaRaw       = post('estimated_completion_time');
         $newBayId     = post('bay_id');
+        $newTechId    = post('technician_id');
 
-        if ($serviceScope === '') {
-            ajax_response('error', 'Service scope cannot be empty.');
+        if ($serviceScope === '' || strlen($serviceScope) > 255) {
+            ajax_response('error', 'Service scope is required (max 255 characters).');
         }
-        if ($mileage === '' || !ctype_digit((string) $mileage) || (int) $mileage < 0) {
-            ajax_response('error', 'Intake mileage must be a valid non-negative integer.');
+        if ($mileage === '' || !ctype_digit((string) $mileage) || (int) $mileage > 999999) {
+            ajax_response('error', 'Intake mileage must be digits only between 0 and 999,999 km.');
+        }
+        if ((int) $mileage < $minMileage) {
+            ajax_response('error', 'Intake mileage cannot be lower than the vehicle\'s last recorded odometer (' . number_format($minMileage) . ' km).');
         }
 
-        $etaFormatted = str_replace('T', ' ', $etaRaw);
-        if (strlen($etaFormatted) === 16) {
-            $etaFormatted .= ':00';
+        $etaTs = wo_parse_datetime_local($etaRaw);
+        if ($etaRaw !== '' && $etaTs === null) {
+            ajax_response('error', 'Invalid estimated completion time.');
         }
-        $etaVal = ($etaRaw !== '' && strtotime($etaFormatted) !== false) ? date('Y-m-d H:i:s', strtotime($etaFormatted)) : null;
+        if ($etaTs !== null && $etaTs < time() - 300) {
+            ajax_response('error', 'Estimated completion time cannot be in the past.');
+        }
+        $etaVal = $etaTs !== null ? date('Y-m-d H:i:s', $etaTs) : $wo->EstimatedCompletionTime;
+
+        $bayChanged = $newBayId !== '' && $newBayId !== (string) $wo->BayID;
+        if ($bayChanged && !in_array($wo->WorkOrderStatus, WO_ACTIVE_STATUSES, true)) {
+            ajax_response('error', 'Bays can only be reallocated while the vehicle is actively being serviced.');
+        }
+
+        $techChanged = false;
+        if ($isAdmin && $newTechId !== '' && $newTechId !== (string) $wo->TechnicianID) {
+            $chk = $_db->prepare("SELECT COUNT(*) FROM `USER` WHERE UserID = ? AND Role = 'Technician' AND AccountStatus = 'Active'");
+            $chk->execute([$newTechId]);
+            if ((int) $chk->fetchColumn() === 0) {
+                ajax_response('error', 'Selected technician is invalid or inactive.');
+            }
+            $techChanged = true;
+        }
 
         $_db->beginTransaction();
         try {
-            $oldBayId = $wo->BayID;
-            $bayChanged = ($newBayId !== '' && $newBayId !== $oldBayId);
-
             if ($bayChanged) {
                 $bayStmt = $_db->prepare("SELECT BayStatus, IsArchived FROM `SERVICE_BAY` WHERE BayID = ? FOR UPDATE");
                 $bayStmt->execute([$newBayId]);
                 $nb = $bayStmt->fetch();
                 if (!$nb || (int) $nb->IsArchived === 1 || $nb->BayStatus !== 'Available') {
                     $_db->rollBack();
-                    ajax_response('error', "Cannot reallocate: Bay {$newBayId} is not Available.");
+                    ajax_response('error', "Cannot reallocate: Bay {$newBayId} is no longer Available.");
                 }
-                if (!empty($oldBayId)) {
-                    $_db->prepare("UPDATE `SERVICE_BAY` SET BayStatus = 'Available' WHERE BayID = ?")->execute([$oldBayId]);
+                if (!empty($wo->BayID)) {
+                    $_db->prepare("UPDATE `SERVICE_BAY` SET BayStatus = 'Available' WHERE BayID = ?")->execute([$wo->BayID]);
                 }
                 $_db->prepare("UPDATE `SERVICE_BAY` SET BayStatus = 'Occupied' WHERE BayID = ?")->execute([$newBayId]);
             }
 
-            $finalBayId = $newBayId !== '' ? $newBayId : $oldBayId;
+            $finalBay  = $bayChanged ? $newBayId : $wo->BayID;
+            $finalTech = $techChanged ? $newTechId : $wo->TechnicianID;
+
             $_db->prepare("
                 UPDATE `WORK_ORDER`
-                SET ServiceScope = ?, IntakeMileage = ?, EstimatedCompletionTime = ?, BayID = ?
+                SET ServiceScope = ?, IntakeMileage = ?, EstimatedCompletionTime = ?, BayID = ?, TechnicianID = ?
                 WHERE WorkOrderID = ?
-            ")->execute([$serviceScope, (int) $mileage, $etaVal, $finalBayId, $woId]);
+            ")->execute([$serviceScope, (int) $mileage, $etaVal, $finalBay, $finalTech, $woId]);
 
-            $_db->commit();
-
-            // Notify customer if ETA was delayed or bay reallocated
-            $isDelayed = ($etaVal && $wo->EstimatedCompletionTime && strtotime($etaVal) > strtotime($wo->EstimatedCompletionTime));
-            if ($isDelayed || $bayChanged) {
-                $msg = "Update for {$woId} ({$wo->LicensePlate}): "
-                    . ($bayChanged ? "Reallocated to Bay {$finalBayId}. " : '')
-                    . ($etaVal ? "Revised estimated completion: {$etaVal}." : '');
-                dispatch_wo_notification($_db, $woId, $wo->CustomerEmail, $wo->CustomerPhone, $wo->CustomerName, 'Schedule / Delay Update', $msg);
+            if ($bayChanged || $techChanged) {
+                $logId = generate_id('WORK_ORDER_STAGE_LOG');
+                $note  = trim(($bayChanged ? "Bay reallocated {$wo->BayID} → {$newBayId}. " : '') . ($techChanged ? "Technician reassigned to {$newTechId} by Admin." : ''));
+                $_db->prepare("
+                    INSERT INTO `WORK_ORDER_STAGE_LOG` (StageLogID, StageName, LoggedHours, Remarks, WorkOrderID, TechnicianID)
+                    VALUES (?, ?, 0.00, ?, ?, ?)
+                ")->execute([$logId, $wo->WorkOrderStatus, $note, $woId, $_user->UserID]);
             }
 
-            ajax_response('success', 'Work order attributes and bay allocation updated.');
+            $_db->commit();
         } catch (Throwable $e) {
             if ($_db->inTransaction()) {
                 $_db->rollBack();
             }
-            ajax_response('error', 'Failed to update work order attributes.');
+            ajax_response('error', 'Failed to update work order details.');
         }
-    } elseif ($action === 'submit_qc') {
+
+        $isDelayed = $etaTs !== null && $wo->EstimatedCompletionTime && $etaTs > strtotime($wo->EstimatedCompletionTime);
+        if ($isDelayed || $bayChanged) {
+            $msg = "Update for {$woId} ({$wo->LicensePlate}): "
+                . ($bayChanged ? "Moved to Bay {$newBayId}. " : '')
+                . ($isDelayed ? "Unexpected delay — revised estimated completion: {$etaVal}." : '');
+            dispatch_wo_notification($_db, $woId, $wo->CustomerEmail, $wo->CustomerPhone, $wo->CustomerName, 'Schedule / Delay Update', $msg);
+        }
+
+        ajax_response('success', 'Work order details updated' . ($isDelayed ? ' and the customer has been notified of the delay.' : '.'));
+    }
+
+    /* ---------------- Mandatory QC Gate ---------------- */
+    elseif ($action === 'submit_qc') {
+        if ($wo->WorkOrderStatus !== 'Quality Check') {
+            ajax_response('error', 'QC inspection is only available once the work order reaches the "Quality Check" stage.');
+        }
+
         $results = $_POST['qc_result'] ?? [];
         $notes   = $_POST['qc_notes'] ?? [];
-
-        if (!is_array($results) || empty($results)) {
-            ajax_response('error', 'Please complete all Quality Control inspection items.');
+        if (!is_array($results) || !is_array($notes)) {
+            ajax_response('error', 'Invalid QC submission.');
         }
 
         $anyFail = false;
+        foreach (WO_MANDATORY_QC_ITEMS as $idx => $item) {
+            $val = $results[$idx] ?? '';
+            if (!in_array($val, ['Pass', 'Fail'], true)) {
+                ajax_response('error', "Please choose Pass or Fail for \"{$item}\".");
+            }
+            if ($val === 'Fail') {
+                $anyFail = true;
+                if (trim((string) ($notes[$idx] ?? '')) === '') {
+                    ajax_response('error', "Please describe the defect found for failed item \"{$item}\".");
+                }
+            }
+        }
+
         $_db->beginTransaction();
         try {
             $ins = $_db->prepare("
                 INSERT INTO `QC_INSPECTION` (QcID, WorkOrderID, TechnicianID, CheckItem, IsMandatory, QcResult, Notes)
                 VALUES (?, ?, ?, ?, 1, ?, ?)
             ");
-
-            foreach (WO_MANDATORY_QC_ITEMS as $idx => $itemName) {
-                $resVal = ($results[$idx] ?? 'Fail') === 'Pass' ? 'Pass' : 'Fail';
-                if ($resVal === 'Fail') {
-                    $anyFail = true;
-                }
-                $qcId = generate_id('QC_INSPECTION');
-                $noteVal = trim((string) ($notes[$idx] ?? ''));
-                $ins->execute([
-                    $qcId,
-                    $woId,
-                    $_user->UserID,
-                    $itemName,
-                    $resVal,
-                    $noteVal !== '' ? $noteVal : null,
-                ]);
+            foreach (WO_MANDATORY_QC_ITEMS as $idx => $item) {
+                $note = trim((string) ($notes[$idx] ?? ''));
+                $ins->execute([generate_id('QC_INSPECTION'), $woId, $_user->UserID, $item, $results[$idx], $note !== '' ? substr($note, 0, 255) : null]);
             }
 
             if ($anyFail) {
-                // Automatic QC Fail Rework Loop: revert to In Repair & reassign to original tech
                 $origTech = $wo->TechnicianID ?: $_user->UserID;
                 $_db->prepare("
                     UPDATE `WORK_ORDER`
@@ -231,172 +279,307 @@ if (is_post()) {
                     WHERE WorkOrderID = ?
                 ")->execute([$origTech, $woId]);
 
-                $logId = generate_id('WORK_ORDER_STAGE_LOG');
                 $_db->prepare("
                     INSERT INTO `WORK_ORDER_STAGE_LOG` (StageLogID, StageName, LoggedHours, Remarks, WorkOrderID, TechnicianID)
-                    VALUES (?, 'In Repair', 0.00, 'QC Gate Failed: Auto-reverted to In Repair (Rectification Required).', ?, ?)
-                ")->execute([$logId, $woId, $_user->UserID]);
-
-                $_db->commit();
-                ajax_response('error', 'QC Gate Failed! Work Order has been automatically reverted to "In Repair" (Rectification Required) and customer release is blocked.');
+                    VALUES (?, 'In Repair', 0.00, 'QC Gate Failed: auto-reverted to In Repair (Rectification Required).', ?, ?)
+                ")->execute([generate_id('WORK_ORDER_STAGE_LOG'), $woId, $_user->UserID]);
             } else {
-                $_db->prepare("UPDATE `WORK_ORDER` SET QcReworkRequired = 0 WHERE WorkOrderID = ?")
-                    ->execute([$woId]);
-                $_db->commit();
-                ajax_response('success', 'All mandatory QC items PASSED! You may now mark the work order as Ready for Pickup.');
+                $_db->prepare("UPDATE `WORK_ORDER` SET QcReworkRequired = 0 WHERE WorkOrderID = ?")->execute([$woId]);
             }
+            $_db->commit();
         } catch (Throwable $e) {
             if ($_db->inTransaction()) {
                 $_db->rollBack();
             }
             ajax_response('error', 'Failed to save QC inspection.');
         }
+
+        if ($anyFail) {
+            ajax_response('warning', 'QC failed — the work order was sent back to "In Repair" for rectification and customer release is blocked.');
+        }
+        ajax_response('success', 'All mandatory QC items passed. You can now mark the vehicle Ready for Pickup.');
     }
+
+    ajax_response('error', 'Unknown action.');
 }
 
-$availableBays = $_db->query("
-    SELECT BayID, BayName, BayType
-    FROM `SERVICE_BAY`
-    WHERE IsArchived = 0 AND (BayStatus = 'Available' OR BayID = " . $_db->quote((string) $wo->BayID) . ")
+/* ---------------- Page data ---------------- */
+$status    = $wo->WorkOrderStatus;
+$nextStage = wo_next_stages($status)[0] ?? null;
+$qcPassed  = wo_qc_all_passed($_db, $woId) && (int) $wo->QcReworkRequired === 0;
+$flowSteps = array_merge(WO_ACTIVE_STAGES, ['Completed']);
+$curIdx    = array_search($status, $flowSteps, true);
+$isClosed  = in_array($status, ['Cancelled', 'Completed'], true);
+
+$logsStmt = $_db->prepare("
+    SELECT l.*, u.Username AS TechName
+    FROM `WORK_ORDER_STAGE_LOG` l
+    LEFT JOIN `USER` u ON l.TechnicianID = u.UserID
+    WHERE l.WorkOrderID = ?
+    ORDER BY l.UpdatedAt ASC, l.StageLogID ASC
+");
+$logsStmt->execute([$woId]);
+$stageLogs  = $logsStmt->fetchAll();
+$totalHours = array_sum(array_map(fn($l) => (float) $l->LoggedHours, $stageLogs));
+
+$qcStmt = $_db->prepare("
+    SELECT q.*, u.Username AS TechName FROM `QC_INSPECTION` q
+    LEFT JOIN `USER` u ON q.TechnicianID = u.UserID
+    WHERE q.WorkOrderID = ? ORDER BY q.CheckedAt DESC, q.QcID DESC LIMIT 8
+");
+$qcStmt->execute([$woId]);
+$qcHistory = $qcStmt->fetchAll();
+
+$selectableBays = $_db->prepare("
+    SELECT BayID, BayName, BayType FROM `SERVICE_BAY`
+    WHERE IsArchived = 0 AND (BayStatus = 'Available' OR BayID = ?)
     ORDER BY BayID ASC
-")->fetchAll();
+");
+$selectableBays->execute([(string) $wo->BayID]);
+$selectableBays = $selectableBays->fetchAll();
+
+$technicians = $isAdmin ? $_db->query("
+    SELECT UserID, Username FROM `USER`
+    WHERE Role = 'Technician' AND AccountStatus = 'Active'
+    ORDER BY Username ASC
+")->fetchAll() : [];
 
 $_title      = "Work Order {$wo->WorkOrderID} — PistonPro";
 $_activePage = 'work-orders';
 require __DIR__ . '/../_header.php';
 ?>
 
+<style>
+    .wo-stepper { display:grid; grid-template-columns:repeat(7, 1fr); gap:8px; margin:14px 0 6px; }
+    @media (max-width: 900px) { .wo-stepper { grid-template-columns:repeat(2, 1fr); } }
+    .wo-step { padding:10px 8px; text-align:center; border-radius:10px; font-size:0.78rem; font-weight:600;
+               border:1px solid rgba(255,255,255,0.08); background:rgba(255,255,255,0.03); color:var(--text-muted); }
+    .wo-step.done { border-color:rgba(74,222,128,0.45); background:rgba(40,167,69,0.1); color:#4ade80; }
+    .wo-step.current { border-color:#ffbc0d; background:rgba(255,188,13,0.14); color:#ffbc0d; box-shadow:0 0 14px rgba(255,188,13,0.2); }
+    .wo-panel-locked { opacity:0.55; pointer-events:none; }
+    .qc-item { background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.08); border-radius:10px; padding:12px; }
+    .qc-item.is-fail { border-color:rgba(239,68,68,0.55); background:rgba(239,68,68,0.06); }
+</style>
+
 <div class="dashboard-container">
-    <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; margin-bottom:20px;">
+    <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; margin-bottom:14px;">
         <div>
             <a href="/pages/work_orders/wo_index.php" class="text-muted" style="font-size:0.85rem;">&larr; Back to Work Orders</a>
             <h1 style="font-family:var(--font-display); font-size:2rem; margin:6px 0 0;">
                 Work Order <span class="bay-chip"><?= encode($wo->WorkOrderID) ?></span>
                 <span class="plate-tag"><?= encode($wo->LicensePlate) ?></span>
             </h1>
+            <div class="text-muted" style="font-size:0.85rem; margin-top:6px;">
+                <?= encode($wo->Make ? "{$wo->Make} {$wo->Model} ({$wo->Year})" : 'Walk-in / unlinked vehicle') ?>
+                &bull; <?= encode($wo->CustomerName) ?> (<?= encode($wo->CustomerPhone) ?>)
+                &bull; Tech: <strong><?= encode($wo->TechName ?: 'Unassigned') ?></strong>
+                &bull; Bay: <strong><?= encode($wo->BayID ?: '—') ?></strong>
+                &bull; Logged: <strong><?= number_format($totalHours, 2) ?> hrs</strong>
+            </div>
         </div>
         <div style="display:flex; gap:10px; align-items:center;">
-            <span class="status-pill status-progress" id="woHeaderStatus"><?= encode($wo->WorkOrderStatus) ?></span>
+            <span class="status-pill <?= $status === 'Cancelled' ? 'status-open-job' : ($isClosed || $status === 'Ready for Pickup' ? 'status-available' : 'status-progress') ?>"><?= encode($status) ?></span>
             <a href="/pages/work_orders/track.php?id=<?= urlencode($wo->WorkOrderID) ?>" class="btn btn-glass btn-sm">
-                <i class="fa-solid fa-eye"></i> Preview Customer Tracking
+                <i class="fa-solid fa-eye"></i> Customer View
             </a>
         </div>
     </div>
 
     <div id="woDetailFlash"></div>
 
+    <?php if (!$canManage && !$isClosed): ?>
+        <div class="alert alert-error" style="margin-bottom:16px;">
+            <i class="fa-solid fa-lock"></i>
+            <?= $wo->TechnicianID
+                ? 'Read-only view — this job is assigned to <strong>' . encode($wo->TechName) . '</strong>. Only the assigned technician or an Admin can update it.'
+                : 'This booking has not been claimed yet. Go back to the queue and use <strong>Claim &amp; Lock Bay</strong> first.' ?>
+        </div>
+    <?php endif; ?>
+
+    <?php if ((int) $wo->QcReworkRequired === 1 && $status === 'In Repair'): ?>
+        <div class="alert alert-error" style="margin-bottom:16px;">
+            <i class="fa-solid fa-rotate-left"></i> Rectification required — the last QC inspection failed. Fix the defects, then move to Quality Check again.
+        </div>
+    <?php endif; ?>
+
+    <!-- Progress & next action -->
+    <div class="table-card" style="padding:18px 20px; margin-bottom:20px;">
+        <strong style="font-size:0.92rem;"><i class="fa-solid fa-route" style="color:#ffbc0d;"></i> Service Progress</strong>
+        <div class="wo-stepper">
+            <?php foreach ($flowSteps as $i => $st): ?>
+                <?php $cls = $curIdx === false ? '' : ($i < $curIdx ? 'done' : ($i === $curIdx ? 'current' : '')); ?>
+                <div class="wo-step <?= $cls ?>"><?= encode($st) ?></div>
+            <?php endforeach; ?>
+        </div>
+
+        <div style="display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin-top:14px;">
+            <?php if ($status === 'Pending'): ?>
+                <span class="text-muted">Waiting to be claimed from the job queue.</span>
+            <?php elseif ($status === 'Cancelled'): ?>
+                <span class="text-muted">This work order was cancelled.</span>
+            <?php elseif ($status === 'Completed'): ?>
+                <span style="color:#4ade80;"><i class="fa-solid fa-circle-check"></i> Completed — service history and next service reminder have been recorded.</span>
+            <?php elseif ($status === 'Awaiting Approval'): ?>
+                <span class="text-muted"><i class="fa-solid fa-hourglass-half"></i> Waiting for the customer to approve on the Tracking Portal.</span>
+                <?php if ($canManage): ?>
+                    <button type="button" class="btn btn-glass btn-sm" id="recordConsentBtn">
+                        <i class="fa-solid fa-phone"></i> Customer approved by phone / counter
+                    </button>
+                <?php endif; ?>
+            <?php elseif ($status === 'Quality Check' && !$qcPassed): ?>
+                <span class="text-muted"><i class="fa-solid fa-clipboard-check"></i> Complete the QC inspection below to unlock <strong>Ready for Pickup</strong>.</span>
+            <?php elseif ($nextStage && $canManage): ?>
+                <button type="button" class="btn btn-primary btn-sm js-advance" data-stage="<?= encode($nextStage) ?>">
+                    Move to <?= encode($nextStage) ?> &rarr;
+                </button>
+                <span class="text-muted" style="font-size:0.8rem;">Add labor hours below first if work was done in this stage.</span>
+            <?php endif; ?>
+        </div>
+    </div>
+
     <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap:20px; margin-bottom:24px;">
-        <!-- 1. Update Stage & Log Labor Hours -->
-        <div class="table-card" style="padding:20px;">
+        <!-- Log labor hours -->
+        <div class="table-card <?= (!$canManage || $isClosed || $status === 'Pending') ? 'wo-panel-locked' : '' ?>" style="padding:20px;">
             <h2 style="font-family:var(--font-display); font-size:1.3rem; margin-top:0;">
-                <i class="fa-solid fa-clock"></i> Update Stage &amp; Log Labor Hours
+                <i class="fa-solid fa-clock"></i> Log Labor Hours — <?= encode($status) ?>
             </h2>
-            <form id="stageLogForm">
+            <form id="hoursForm">
                 <input type="hidden" name="action" value="update_stage">
+                <input type="hidden" name="stage_name" value="<?= encode($status) ?>">
                 <div class="form-row">
-                    <label class="form-label" for="stageSelect">Target Stage *</label>
-                    <select class="form-input" id="stageSelect" name="stage_name" required>
-                        <?php foreach (array_merge(WO_ACTIVE_STAGES, ['Completed']) as $st): ?>
-                            <option value="<?= encode($st) ?>" <?= $wo->WorkOrderStatus === $st ? 'selected' : '' ?>><?= encode($st) ?></option>
-                        <?php endforeach; ?>
-                    </select>
+                    <label class="form-label" for="loggedHoursInput">Labor Hours</label>
+                    <input type="number" step="0.25" min="0" max="24" class="form-input" id="loggedHoursInput" name="logged_hours" placeholder="e.g. 1.50">
+                    <div class="input-hint">Counts toward this bay's Utilization Rate on the Live Bay Board.</div>
                 </div>
                 <div class="form-row">
-                    <label class="form-label" for="loggedHoursInput">Completed Labor Hours for This Stage *</label>
-                    <input type="number" step="0.25" min="0" max="100" class="form-input" id="loggedHoursInput" name="logged_hours" value="1.00" required>
-                    <div class="input-hint">Feeds directly into Bay Utilization Rate (%) on Live Bay Board.</div>
+                    <label class="form-label" for="hoursRemarks">Remarks</label>
+                    <textarea class="form-input" id="hoursRemarks" name="remarks" rows="2" maxlength="500" placeholder="What was done in this stage..."></textarea>
                 </div>
-                <div class="form-row">
-                    <label class="form-label" for="stageRemarks">Technician Remarks</label>
-                    <textarea class="form-input" id="stageRemarks" name="remarks" rows="2" placeholder="Describe work completed or findings..."></textarea>
-                </div>
-                <button type="submit" class="btn btn-primary btn-sm" style="width:100%;">Save Stage &amp; Log Hours</button>
+                <button type="submit" class="btn btn-primary btn-sm" style="width:100%;">Save Hours / Remark</button>
             </form>
         </div>
 
-        <!-- 2. Adjust Attributes, ETA & Bay Reallocation -->
-        <div class="table-card" style="padding:20px;">
+        <!-- Attributes -->
+        <div class="table-card <?= (!$canManage || $isClosed) ? 'wo-panel-locked' : '' ?>" style="padding:20px;">
             <h2 style="font-family:var(--font-display); font-size:1.3rem; margin-top:0;">
-                <i class="fa-solid fa-sliders"></i> Adjust ETA &amp; Reallocate Bay
+                <i class="fa-solid fa-sliders"></i> ETA, Bay &amp; Job Details
             </h2>
             <form id="attrForm">
                 <input type="hidden" name="action" value="update_attributes">
                 <div class="form-row">
                     <label class="form-label" for="attrScope">Service Scope *</label>
-                    <input type="text" class="form-input" id="attrScope" name="service_scope" value="<?= encode($wo->ServiceScope) ?>" required>
+                    <input type="text" class="form-input" id="attrScope" name="service_scope" maxlength="255" value="<?= encode($wo->ServiceScope) ?>" required>
                 </div>
                 <div class="form-grid-2">
                     <div class="form-row">
                         <label class="form-label" for="attrMileage">Intake Mileage (km) *</label>
-                        <input type="number" min="0" class="form-input" id="attrMileage" name="intake_mileage" value="<?= (int) $wo->IntakeMileage ?>" required>
+                        <input type="text" class="form-input" id="attrMileage" name="intake_mileage" data-input-guard="mileage" inputmode="numeric" maxlength="6" value="<?= (int) $wo->IntakeMileage ?>" required>
+                        <?php if ($minMileage > 0): ?><div class="input-hint">Min: <?= number_format($minMileage) ?> km (last odometer)</div><?php endif; ?>
                     </div>
                     <div class="form-row">
-                        <label class="form-label" for="attrBay">Assigned Bay</label>
-                        <select class="form-input" id="attrBay" name="bay_id">
-                            <option value="">-- Unassigned --</option>
-                            <?php foreach ($availableBays as $ab): ?>
+                        <label class="form-label" for="attrBay">Service Bay</label>
+                        <select class="form-input" id="attrBay" name="bay_id" <?= in_array($status, WO_ACTIVE_STATUSES, true) ? '' : 'disabled' ?>>
+                            <?php if (!$wo->BayID): ?><option value="">-- Unassigned --</option><?php endif; ?>
+                            <?php foreach ($selectableBays as $ab): ?>
                                 <option value="<?= encode($ab->BayID) ?>" <?= $wo->BayID === $ab->BayID ? 'selected' : '' ?>>
-                                    <?= encode($ab->BayID . ' — ' . $ab->BayName) ?>
+                                    <?= encode($ab->BayID . ' — ' . $ab->BayName) ?><?= $wo->BayID === $ab->BayID ? ' (current)' : '' ?>
                                 </option>
                             <?php endforeach; ?>
                         </select>
                     </div>
                 </div>
                 <div class="form-row">
-                    <label class="form-label" for="attrEta">Estimated Completion Time (ETA)</label>
+                    <label class="form-label" for="attrEta">Estimated Completion (ETA)</label>
                     <input type="datetime-local" class="form-input" id="attrEta" name="estimated_completion_time"
+                           min="<?= date('Y-m-d\TH:i') ?>"
                            value="<?= $wo->EstimatedCompletionTime ? date('Y-m-d\TH:i', strtotime($wo->EstimatedCompletionTime)) : '' ?>">
+                    <div class="input-hint">Pushing the ETA later automatically notifies the customer of the delay.</div>
                 </div>
-                <button type="submit" class="btn btn-glass btn-sm" style="width:100%;">Update Attributes / Reallocate Bay</button>
+                <?php if ($isAdmin): ?>
+                    <div class="form-row">
+                        <label class="form-label" for="attrTech">Assigned Technician (Admin)</label>
+                        <select class="form-input" id="attrTech" name="technician_id">
+                            <option value="">-- Keep current --</option>
+                            <?php foreach ($technicians as $t): ?>
+                                <option value="<?= encode($t->UserID) ?>" <?= $wo->TechnicianID === $t->UserID ? 'selected' : '' ?>><?= encode($t->Username . ' (' . $t->UserID . ')') ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                <?php endif; ?>
+                <button type="submit" class="btn btn-glass btn-sm" style="width:100%;">Save Details</button>
             </form>
         </div>
     </div>
 
-    <!-- 3. Mandatory Quality Control (QC) Inspection Gate -->
-    <div class="table-card" style="padding:20px; margin-bottom:24px;">
+    <!-- QC Gate -->
+    <div class="table-card <?= ($status !== 'Quality Check' || !$canManage) ? 'wo-panel-locked' : '' ?>" style="padding:20px; margin-bottom:24px;">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
             <h2 style="font-family:var(--font-display); font-size:1.3rem; margin:0;">
-                <i class="fa-solid fa-clipboard-check"></i> Mandatory Quality Control (QC) Inspection Gate
+                <i class="fa-solid fa-clipboard-check"></i> Mandatory Quality Control Gate
             </h2>
-            <span class="text-muted" style="font-size:0.82rem;">Any "Fail" automatically reverts Work Order to <strong>In Repair</strong>.</span>
+            <span class="text-muted" style="font-size:0.82rem;">
+                <?= $status === 'Quality Check'
+                    ? ($qcPassed ? '<span style="color:#4ade80;">All items passed ✓</span>' : 'Any "Fail" sends the job back to In Repair.')
+                    : 'Unlocks when the job reaches Quality Check.' ?>
+            </span>
         </div>
         <form id="qcForm">
             <input type="hidden" name="action" value="submit_qc">
-            <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap:12px; margin-bottom:14px;">
+            <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap:12px; margin-bottom:14px;">
                 <?php foreach (WO_MANDATORY_QC_ITEMS as $idx => $item): ?>
-                    <div style="background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.08); border-radius:10px; padding:12px;">
+                    <div class="qc-item" data-qc-idx="<?= $idx ?>">
                         <div style="font-weight:600; font-size:0.88rem; margin-bottom:8px;"><?= encode($item) ?> *</div>
-                        <div style="display:flex; gap:14px; margin-bottom:8px; font-size:0.85rem;">
-                            <label style="cursor:pointer;"><input type="radio" name="qc_result[<?= $idx ?>]" value="Pass" checked> Pass</label>
+                        <div style="display:flex; gap:16px; margin-bottom:8px; font-size:0.85rem;">
+                            <label style="cursor:pointer;"><input type="radio" name="qc_result[<?= $idx ?>]" value="Pass"> Pass</label>
                             <label style="cursor:pointer; color:#f87171;"><input type="radio" name="qc_result[<?= $idx ?>]" value="Fail"> Fail</label>
                         </div>
-                        <input type="text" class="form-input" name="qc_notes[<?= $idx ?>]" placeholder="Optional QC notes...">
+                        <input type="text" class="form-input" name="qc_notes[<?= $idx ?>]" maxlength="255" placeholder="Notes (required if Fail)">
                     </div>
                 <?php endforeach; ?>
             </div>
-            <button type="submit" class="btn btn-primary btn-sm">Submit QC Inspection</button>
+            <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                <button type="button" class="btn btn-glass btn-sm" id="qcAllPassBtn">Mark all Pass</button>
+                <button type="submit" class="btn btn-primary btn-sm">Submit QC Inspection</button>
+            </div>
         </form>
+
+        <?php if ($qcHistory): ?>
+            <div class="text-muted" style="font-size:0.8rem; margin-top:14px;">
+                <strong>Recent QC results:</strong>
+                <?php foreach ($qcHistory as $q): ?>
+                    <span style="margin-right:10px; color:<?= $q->QcResult === 'Pass' ? '#4ade80' : '#f87171' ?>;">
+                        <?= encode($q->CheckItem) ?>: <?= encode($q->QcResult) ?>
+                    </span>
+                <?php endforeach; ?>
+            </div>
+        <?php endif; ?>
     </div>
 
-    <!-- 4. Stage & Labor Hours History -->
+    <!-- Stage log -->
     <h2 style="font-family:var(--font-display); font-size:1.3rem; margin-bottom:10px;">
-        Stage &amp; Labor Hours Log (Total: <span id="woTotalHours">0.00</span> hrs)
+        Stage &amp; Labor Log (Total: <?= number_format($totalHours, 2) ?> hrs)
     </h2>
     <div class="table-card">
         <div class="table-responsive">
             <table class="bays-table">
                 <thead>
-                    <tr>
-                        <th>Step</th>
-                        <th>Stage</th>
-                        <th>Logged Hours</th>
-                        <th>Technician</th>
-                        <th>Remarks</th>
-                        <th>Timestamp</th>
-                    </tr>
+                    <tr><th>Step</th><th>Stage</th><th>Hours</th><th>By</th><th>Remarks</th><th>Time</th></tr>
                 </thead>
-                <tbody id="woStageLogBody">
-                    <tr><td colspan="6" class="table-empty">Loading logs...</td></tr>
+                <tbody>
+                    <?php if (!$stageLogs): ?>
+                        <tr><td colspan="6" class="table-empty">No activity recorded yet.</td></tr>
+                    <?php else: ?>
+                        <?php foreach ($stageLogs as $i => $l): ?>
+                            <tr>
+                                <td><span class="bay-chip">#<?= $i + 1 ?></span><div class="text-muted" style="font-size:0.72rem; margin-top:2px;"><?= encode($l->StageLogID) ?></div></td>
+                                <td><strong><?= encode($l->StageName) ?></strong></td>
+                                <td><?= number_format((float) $l->LoggedHours, 2) ?></td>
+                                <td><?= encode($l->TechName ?: $l->TechnicianID) ?></td>
+                                <td><?= encode($l->Remarks ?: '—') ?></td>
+                                <td><?= encode(date('d M Y, H:i', strtotime($l->UpdatedAt))) ?></td>
+                            </tr>
+                        <?php endforeach; ?>
+                    <?php endif; ?>
                 </tbody>
             </table>
         </div>
@@ -406,65 +589,80 @@ require __DIR__ . '/../_header.php';
 <script>
 (function () {
     const woId = <?= json_encode($woId) ?>;
+    const endpoint = '/pages/work_orders/wo_detail.php?id=' + encodeURIComponent(woId);
+    const FLASH_KEY = 'woDetailFlash';
 
     function esc(str) {
-        return String(str ?? '').replace(/[&<>"']/g, s => ({
-            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-        }[s]));
+        return String(str ?? '').replace(/[&<>"']/g, s => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[s]));
     }
 
     function showFlash(type, msg) {
         const cls = type === 'success' ? 'alert-success' : 'alert-error';
         $('#woDetailFlash').html(`<div class="alert ${cls}" style="margin-bottom:16px;">${esc(msg)}</div>`);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
-    function refreshDetail() {
-        $.getJSON('/api/work_orders/live.php?id=' + encodeURIComponent(woId), function (res) {
-            if (res.status !== 'success') return;
-            const wo = res.workOrder;
-            $('#woHeaderStatus').text(wo.WorkOrderStatus);
-            $('#woTotalHours').text(Number(res.totalHours || 0).toFixed(2));
-
-            const logs = res.stageLogs || [];
-            if (!logs.length) {
-                $('#woStageLogBody').html('<tr><td colspan="6" class="table-empty">No stage logs recorded yet.</td></tr>');
-                return;
-            }
-            const rows = logs.map((l, idx) => `
-                <tr>
-                    <td>
-                        <span class="bay-chip">#${idx + 1}</span>
-                        <div class="text-muted" style="font-size:0.72rem; margin-top:2px;">${esc(l.StageLogID)}</div>
-                    </td>
-                    <td><strong>${esc(l.StageName)}</strong></td>
-                    <td>${Number(l.LoggedHours).toFixed(2)} hrs</td>
-                    <td>${esc(l.TechName || l.TechnicianID)}</td>
-                    <td>${esc(l.Remarks || '—')}</td>
-                    <td>${esc(l.UpdatedAt)}</td>
-                </tr>
-            `).join('');
-            $('#woStageLogBody').html(rows);
-        });
+    // Show message carried over from the previous action after reload
+    const carried = sessionStorage.getItem(FLASH_KEY);
+    if (carried) {
+        sessionStorage.removeItem(FLASH_KEY);
+        try { const c = JSON.parse(carried); showFlash(c.type, c.msg); } catch (e) {}
     }
 
-    function submitWoForm($form) {
-        $.ajax({
-            url: '/pages/work_orders/wo_detail.php?id=' + encodeURIComponent(woId),
-            method: 'POST',
-            data: $form.serialize(),
-            headers: { 'X-Requested-With': 'XMLHttpRequest' },
-            dataType: 'json'
-        }).done(res => {
-            showFlash(res.status === 'success' ? 'success' : 'error', res.message);
-            refreshDetail();
-        }).fail(() => showFlash('error', 'Network error while saving changes.'));
+    function send(data, $btn) {
+        const original = $btn ? $btn.html() : null;
+        if ($btn) $btn.prop('disabled', true).html('<i class="fa-solid fa-spinner fa-spin"></i> Saving...');
+        return $.ajax({ url: endpoint, method: 'POST', data, headers: { 'X-Requested-With': 'XMLHttpRequest' }, dataType: 'json' })
+            .done(res => {
+                if (res.status === 'success' || res.status === 'warning') {
+                    sessionStorage.setItem(FLASH_KEY, JSON.stringify({ type: res.status === 'success' ? 'success' : 'error', msg: res.message }));
+                    location.reload();
+                } else {
+                    showFlash('error', res.message || 'Action failed.');
+                }
+            })
+            .fail(() => showFlash('error', 'Network error. Please try again.'))
+            .always(() => { if ($btn) $btn.prop('disabled', false).html(original); });
     }
 
-    $('#stageLogForm').on('submit', function (e) { e.preventDefault(); submitWoForm($(this)); });
-    $('#attrForm').on('submit', function (e) { e.preventDefault(); submitWoForm($(this)); });
-    $('#qcForm').on('submit', function (e) { e.preventDefault(); submitWoForm($(this)); });
+    $('.js-advance').on('click', function () {
+        const stage = $(this).data('stage');
+        if (!confirm('Move this work order to "' + stage + '"?')) return;
+        send({ action: 'update_stage', stage_name: stage, logged_hours: '0' }, $(this));
+    });
 
-    refreshDetail();
+    $('#recordConsentBtn').on('click', function () {
+        const note = prompt('How and when did the customer approve? (e.g. "Phone call with Mr. Lee, 3:15pm")');
+        if (note === null) return;
+        if (note.trim() === '') { showFlash('error', 'Please describe how the customer approved.'); return; }
+        send({ action: 'update_stage', stage_name: 'In Repair', logged_hours: '0', customer_consent: '1', remarks: note.trim() }, $(this));
+    });
+
+    $('#hoursForm').on('submit', function (e) {
+        e.preventDefault();
+        send($(this).serialize(), $(this).find('button[type=submit]'));
+    });
+
+    $('#attrForm').on('submit', function (e) {
+        e.preventDefault();
+        send($(this).serialize(), $(this).find('button[type=submit]'));
+    });
+
+    $('#qcAllPassBtn').on('click', function () {
+        $('#qcForm input[type=radio][value=Pass]').prop('checked', true).trigger('change');
+    });
+
+    $('#qcForm').on('change', 'input[type=radio]', function () {
+        const $item = $(this).closest('.qc-item');
+        $item.toggleClass('is-fail', $item.find('input[value=Fail]').is(':checked'));
+    });
+
+    $('#qcForm').on('submit', function (e) {
+        e.preventDefault();
+        const hasFail = $(this).find('input[value=Fail]:checked').length > 0;
+        if (hasFail && !confirm('One or more items failed. The job will be sent back to "In Repair". Continue?')) return;
+        send($(this).serialize(), $(this).find('button[type=submit]'));
+    });
 })();
 </script>
 

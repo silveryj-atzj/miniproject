@@ -30,40 +30,212 @@ function dispatch_wo_notification(
     string $milestone,
     string $message
 ): void {
-    $ins = $db->prepare("
-        INSERT INTO `NOTIFICATION_LOG` (WorkOrderID, Channel, Recipient, Milestone, Message, DeliveryStatus)
-        VALUES (?, ?, ?, ?, ?, ?)
-    ");
+    try {
+        $ins = $db->prepare("
+            INSERT INTO `NOTIFICATION_LOG` (WorkOrderID, Channel, Recipient, Milestone, Message, DeliveryStatus)
+            VALUES (?, ?, ?, ?, ?, ?)
+        ");
 
-    // 1. Real-time Web Portal alert
-    $ins->execute([$workOrderId, 'Portal', $email, $milestone, $message, 'Sent']);
+        // 1. Real-time Web Portal alert
+        $ins->execute([$workOrderId, 'Portal', $email, $milestone, $message, 'Sent']);
 
-    // 2. Automated Email alert via existing PistonPro SMTP mailer
-    $emailStatus = 'Logged';
-    if ($email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL)) {
-        $mailErr  = null;
-        $safeMsg  = htmlspecialchars($message, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-        $safeMile = htmlspecialchars($milestone, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-        $html     = render_pistonpro_email(
-            "Work Order Update: {$milestone}",
-            $customerName ?: 'Valued Customer',
-            "<p><strong>Milestone:</strong> <span style=\"color:#ffbc0d;\">{$safeMile}</span></p><p>{$safeMsg}</p>"
-        );
-        $sent        = send_smtp_mail($email, "PistonPro [{$workOrderId}] {$milestone}", $html, $mailErr);
-        $emailStatus = $sent ? 'Sent' : 'Queued (SMTP Demo)';
-    }
-    $ins->execute([$workOrderId, 'Email', $email, $milestone, $message, $emailStatus]);
+        // 2. Automated Email alert via existing PistonPro SMTP mailer
+        $emailStatus = 'Logged';
+        if ($email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            $mailErr  = null;
+            $safeMsg  = htmlspecialchars($message, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $safeMile = htmlspecialchars($milestone, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $html     = render_pistonpro_email(
+                "Work Order Update: {$milestone}",
+                $customerName ?: 'Valued Customer',
+                "<p><strong>Milestone:</strong> <span style=\"color:#ffbc0d;\">{$safeMile}</span></p><p>{$safeMsg}</p>"
+            );
+            $sent        = @send_smtp_mail($email, "PistonPro [{$workOrderId}] {$milestone}", $html, $mailErr);
+            $emailStatus = $sent ? 'Sent' : 'Queued (SMTP Demo)';
+        }
+        $ins->execute([$workOrderId, 'Email', $email, $milestone, $message, $emailStatus]);
 
-    // 3. WhatsApp/SMS notification log
-    if ($phone !== '') {
-        $ins->execute([$workOrderId, 'WhatsApp/SMS', $phone, $milestone, $message, 'Dispatched']);
+        // 3. WhatsApp/SMS notification log
+        if ($phone !== '') {
+            $ins->execute([$workOrderId, 'WhatsApp/SMS', $phone, $milestone, $message, 'Dispatched']);
+        }
+    } catch (Throwable $e) {
+        // Non-fatal: notification logging should never break primary workflow
     }
 }
 
+/* ------------------------------------------------------------------
+ * Workflow rules
+ * ------------------------------------------------------------------ */
+
+// Strict forward-only stage flow (QC failure is the only automatic backward move)
+const WO_FLOW_NEXT = [
+    'Pending'           => [],
+    'Checked In'        => ['In Diagnostics'],
+    'In Diagnostics'    => ['Awaiting Approval'],
+    'Awaiting Approval' => ['In Repair'],
+    'In Repair'         => ['Quality Check'],
+    'Quality Check'     => ['Ready for Pickup'],
+    'Ready for Pickup'  => ['Completed'],
+    'Completed'         => [],
+    'Cancelled'         => [],
+];
+
+const WO_ACTIVE_STATUSES = ['Checked In', 'In Diagnostics', 'Awaiting Approval', 'In Repair', 'Quality Check'];
+const WO_OPEN_STATUSES   = ['Pending', 'Checked In', 'In Diagnostics', 'Awaiting Approval', 'In Repair', 'Quality Check', 'Ready for Pickup'];
+
+const WO_BOOKING_OPEN_HOUR  = 8;
+const WO_BOOKING_CLOSE_HOUR = 18;
+
+function wo_next_stages(string $current): array
+{
+    return WO_FLOW_NEXT[$current] ?? [];
+}
+
 /**
- * Dynamic Bay Scheduling: recommend the best available service bay based on service scope.
+ * Only the assigned technician (or an Admin override) may modify a work order.
  */
-function suggest_best_bay(PDO $db, string $serviceScope): ?object
+function wo_can_manage(object $wo, object $user): bool
+{
+    if (strcasecmp((string) $user->Role, 'Admin') === 0) {
+        return true;
+    }
+    return strcasecmp((string) $user->Role, 'Technician') === 0
+        && !empty($wo->TechnicianID)
+        && $wo->TechnicianID === $user->UserID;
+}
+
+function wo_qc_all_passed(PDO $db, string $woId): bool
+{
+    $rows = $db->prepare("
+        SELECT CheckItem, QcResult
+        FROM `QC_INSPECTION`
+        WHERE WorkOrderID = ? AND IsMandatory = 1
+        ORDER BY CheckedAt ASC, QcID ASC
+    ");
+    $rows->execute([$woId]);
+    $latestByItem = [];
+    foreach ($rows->fetchAll() as $r) {
+        $latestByItem[$r->CheckItem] = $r->QcResult;
+    }
+    foreach (WO_MANDATORY_QC_ITEMS as $item) {
+        if (($latestByItem[$item] ?? null) !== 'Pass') {
+            return false;
+        }
+    }
+    return true;
+}
+
+/**
+ * Parse datetime-local input (Y-m-d\TH:i) into a timestamp, or null.
+ */
+function wo_parse_datetime_local(string $raw): ?int
+{
+    if ($raw === '') {
+        return null;
+    }
+    $dt = DateTime::createFromFormat('Y-m-d\TH:i', $raw) ?: DateTime::createFromFormat('Y-m-d H:i:s', $raw) ?: DateTime::createFromFormat('Y-m-d H:i', $raw);
+    return $dt ? $dt->getTimestamp() : null;
+}
+
+/**
+ * Validate that a booking fits inside workshop hours (08:00 – 18:00).
+ */
+function wo_slot_within_hours(int $startTs, float $hours): bool
+{
+    $startMin = ((int) date('G', $startTs)) * 60 + (int) date('i', $startTs);
+    $endMin   = $startMin + (int) round($hours * 60);
+    return $startMin >= WO_BOOKING_OPEN_HOUR * 60 && $endMin <= WO_BOOKING_CLOSE_HOUR * 60;
+}
+
+/**
+ * Booking-slot double-booking guard: overlapping open bookings must not exceed usable bay capacity.
+ */
+function wo_slot_has_capacity(PDO $db, int $startTs, float $hours, ?string $excludeWoId = null): bool
+{
+    $capacity = (int) $db->query("
+        SELECT COUNT(*) FROM `SERVICE_BAY`
+        WHERE IsArchived = 0 AND BayStatus != 'Maintenance Downtime'
+    ")->fetchColumn();
+    if ($capacity <= 0) {
+        return false;
+    }
+
+    $start = date('Y-m-d H:i:s', $startTs);
+    $end   = date('Y-m-d H:i:s', $startTs + (int) round($hours * 3600));
+
+    $sql = "
+        SELECT COUNT(*) FROM `WORK_ORDER`
+        WHERE PreferredSlot IS NOT NULL
+          AND WorkOrderStatus IN ('Pending', 'Checked In', 'In Diagnostics', 'Awaiting Approval', 'In Repair', 'Quality Check')
+          AND PreferredSlot < ?
+          AND DATE_ADD(PreferredSlot, INTERVAL ROUND(EstimatedHours * 60) MINUTE) > ?
+    ";
+    $params = [$end, $start];
+    if ($excludeWoId !== null) {
+        $sql .= " AND WorkOrderID != ?";
+        $params[] = $excludeWoId;
+    }
+    $stmt = $db->prepare($sql);
+    $stmt->execute($params);
+
+    return (int) $stmt->fetchColumn() < $capacity;
+}
+
+/**
+ * Find the next free bookable slot (30-minute steps, up to 7 days ahead).
+ */
+function wo_find_next_free_slot(PDO $db, int $fromTs, float $hours): ?int
+{
+    $ts    = (int) (ceil($fromTs / 1800) * 1800);
+    $limit = $fromTs + 7 * 86400;
+    while ($ts <= $limit) {
+        if ($ts > time() && wo_slot_within_hours($ts, $hours) && wo_slot_has_capacity($db, $ts, $hours)) {
+            return $ts;
+        }
+        $ts += 1800;
+    }
+    return null;
+}
+
+/* ------------------------------------------------------------------
+ * Dynamic Bay Scheduling & technician matching
+ * ------------------------------------------------------------------ */
+
+function wo_preferred_bay_type(string $serviceScope): string
+{
+    $scope = strtolower($serviceScope);
+    if (str_contains($scope, 'align') || str_contains($scope, 'tyre') || str_contains($scope, 'tire') || str_contains($scope, 'suspension')) {
+        return '4-Post Alignment Rack';
+    }
+    if (str_contains($scope, 'diag') || str_contains($scope, 'obd') || str_contains($scope, 'scan') || str_contains($scope, 'electr') || str_contains($scope, 'battery')) {
+        return 'Diagnostic Station';
+    }
+    if (str_contains($scope, 'oil') || str_contains($scope, 'express') || str_contains($scope, 'quick') || str_contains($scope, 'filter')) {
+        return 'Scissor Lift';
+    }
+    return '2-Post Hoist';
+}
+
+/**
+ * Remaining operating hours today for a bay ("08:00 - 18:00").
+ */
+function wo_bay_remaining_hours_today(string $operatingHours): float
+{
+    if (!preg_match('/(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})/', $operatingHours, $m)) {
+        return 10.0;
+    }
+    $start = ((int) $m[1]) * 60 + (int) $m[2];
+    $end   = ((int) $m[3]) * 60 + (int) $m[4];
+    $now   = ((int) date('G')) * 60 + (int) date('i');
+    $from  = max($start, $now);
+    return max(0.0, round(($end - $from) / 60, 2));
+}
+
+/**
+ * Recommend the best available bay by equipment type AND job duration fit.
+ */
+function suggest_best_bay(PDO $db, string $serviceScope, float $estimatedHours = 1.0): ?object
 {
     $bays = $db->query("
         SELECT b.*, u.Username AS DefaultTechName
@@ -77,23 +249,64 @@ function suggest_best_bay(PDO $db, string $serviceScope): ?object
         return null;
     }
 
-    $scope = strtolower($serviceScope);
-    $preferredType = '2-Post Hoist';
-    if (str_contains($scope, 'align') || str_contains($scope, 'tyre') || str_contains($scope, 'tire') || str_contains($scope, 'suspension')) {
-        $preferredType = '4-Post Alignment Rack';
-    } elseif (str_contains($scope, 'diag') || str_contains($scope, 'obd') || str_contains($scope, 'scan') || str_contains($scope, 'electr') || str_contains($scope, 'battery')) {
-        $preferredType = 'Diagnostic Station';
-    } elseif (str_contains($scope, 'oil') || str_contains($scope, 'express') || str_contains($scope, 'quick') || str_contains($scope, 'filter')) {
-        $preferredType = 'Scissor Lift';
-    }
+    $preferredType = wo_preferred_bay_type($serviceScope);
+    $typeFit = $typeOnly = $durationFit = [];
 
     foreach ($bays as $b) {
-        if (strcasecmp($b->BayType, $preferredType) === 0) {
-            return $b;
+        $fits    = wo_bay_remaining_hours_today((string) $b->OperatingHours) >= $estimatedHours;
+        $isType  = strcasecmp($b->BayType, $preferredType) === 0;
+        if ($isType && $fits) {
+            $typeFit[] = $b;
+        } elseif ($isType) {
+            $typeOnly[] = $b;
+        } elseif ($fits) {
+            $durationFit[] = $b;
         }
     }
 
-    return $bays[0];
+    return $typeFit[0] ?? $durationFit[0] ?? $typeOnly[0] ?? $bays[0];
+}
+
+/**
+ * Recommend a technician by specialty (experience on this bay type + bay default assignment)
+ * balanced against current workload.
+ */
+function suggest_best_technician(PDO $db, ?object $bay): ?object
+{
+    $bayType = $bay ? (string) $bay->BayType : '';
+    $stmt = $db->prepare("
+        SELECT u.UserID, u.Username,
+               (SELECT COUNT(*) FROM `WORK_ORDER` w
+                 WHERE w.TechnicianID = u.UserID
+                   AND w.WorkOrderStatus IN ('Checked In', 'In Diagnostics', 'Awaiting Approval', 'In Repair', 'Quality Check')) AS ActiveJobs,
+               (SELECT COUNT(*) FROM `WORK_ORDER` w
+                  JOIN `SERVICE_BAY` sb ON w.BayID = sb.BayID
+                 WHERE w.TechnicianID = u.UserID
+                   AND sb.BayType = ?
+                   AND w.WorkOrderStatus IN ('Ready for Pickup', 'Completed')) AS TypeExperience
+        FROM `USER` u
+        WHERE u.Role = 'Technician' AND u.AccountStatus = 'Active'
+    ");
+    $stmt->execute([$bayType]);
+    $techs = $stmt->fetchAll();
+    if (!$techs) {
+        return null;
+    }
+
+    $best = null;
+    $bestScore = PHP_INT_MIN;
+    foreach ($techs as $t) {
+        $isDefault = $bay && !empty($bay->DefaultTechID) && $bay->DefaultTechID === $t->UserID;
+        $score = (int) $t->TypeExperience + ($isDefault ? 3 : 0) - ((int) $t->ActiveJobs * 2);
+        if ($score > $bestScore) {
+            $bestScore = $score;
+            $best = $t;
+            $best->Reason = $isDefault
+                ? "Default technician for {$bayType}"
+                : ((int) $t->TypeExperience > 0 ? "{$t->TypeExperience} past {$bayType} job(s)" : 'Lowest current workload');
+        }
+    }
+    return $best;
 }
 
 /**
