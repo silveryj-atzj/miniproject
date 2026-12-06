@@ -198,7 +198,7 @@ require __DIR__ . '/../_header.php';
 
             <div class="table-card">
                 <div class="table-responsive">
-                    <table class="bays-table" id="vehicleRegistryTable" style="min-width: 820px;">
+                    <table class="bays-table" id="vehicleRegistryTable">
                         <thead>
                             <tr>
                                 <th class="sortable-th sort-active" data-sort="VehicleID" data-dir="desc">ID <span class="sort-icon"><i class="fa-solid fa-sort-down"></i></span></th>

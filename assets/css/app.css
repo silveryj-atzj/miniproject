@@ -694,15 +694,15 @@ textarea {
 .bays-table {
     width: 100%;
     border-collapse: collapse;
-    min-width: 820px;
+    min-width: 680px;
 }
 
 .bays-table thead th {
-    padding: 13px 14px;
+    padding: 12px 10px;
     text-align: left;
-    font-size: 0.74rem;
+    font-size: 0.72rem;
     font-weight: 700;
-    letter-spacing: 0.1em;
+    letter-spacing: 0.08em;
     text-transform: uppercase;
     color: var(--accent-gold);
     background-color: #080808;
@@ -741,8 +741,8 @@ textarea {
 }
 
 .bays-table tbody td {
-    padding: 14px;
-    font-size: 0.89rem;
+    padding: 12px 10px;
+    font-size: 0.86rem;
     vertical-align: middle;
 }
 
