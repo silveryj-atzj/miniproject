@@ -479,6 +479,7 @@ $(() => {
         }).done((res) => {
             if (res.status === 'success') {
                 $form[0].reset();
+                $form.find('select[data-vehicle-make]').trigger('change');
                 $form.find('.vin-decode-box').prop('hidden', true).empty();
                 clearFormHints($form);
                 showAjaxNotification('success', res.message || 'Technician created.');
@@ -729,6 +730,7 @@ $(() => {
         }).done((res) => {
             if (res.status === 'success') {
                 $form[0].reset();
+                $form.find('select[data-vehicle-make]').trigger('change');
                 $form.find('.vin-decode-box').prop('hidden', true).empty();
                 clearFormHints($form);
                 $('#registerVehicleModal').prop('hidden', true);
@@ -893,9 +895,10 @@ $(() => {
 
         const $dueKm = $('#next_due_mileage');
         if ($dueKm.length) {
-            $dueKm.attr('min', km + 1);
+            $dueKm.attr('min', Math.min(999999, km + 1));
+            $dueKm.attr('max', 999999);
             if (Number($dueKm.val()) <= km) {
-                $dueKm.val(km + 5000);
+                $dueKm.val(Math.min(999999, km + 5000));
             }
         }
     }

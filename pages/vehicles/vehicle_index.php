@@ -38,16 +38,16 @@ if (is_post()) {
 
     if ($plate === '') {
         $_err['license_plate'] = 'License plate is required.';
-    } elseif (!preg_match('/^[A-Z0-9 \-]{2,15}$/', $plate)) {
-        $_err['license_plate'] = 'Use 2-15 alphanumeric characters (e.g. WXY 8812).';
+    } elseif (!preg_match('/^[A-Z0-9 ]{2,15}$/', $plate)) {
+        $_err['license_plate'] = 'Use 2-15 letters, numbers, and spaces (e.g. WXY 8812).';
     } elseif (!is_unique($plate, 'VEHICLE', 'LicensePlate')) {
         $_err['license_plate'] = 'This license plate is already registered.';
     }
 
     if ($vin === '') {
         $_err['vin'] = 'VIN is required.';
-    } elseif (!preg_match('/^[A-Z0-9]{17}$/', $vin)) {
-        $_err['vin'] = 'VIN must be exactly 17 alphanumeric characters.';
+    } elseif (!preg_match('/^[A-HJ-NPR-Z0-9]{17}$/', $vin)) {
+        $_err['vin'] = 'VIN must be 17 valid characters (A-Z excluding I, O, Q, and 0-9).';
     } elseif (!is_unique($vin, 'VEHICLE', 'VIN')) {
         $_err['vin'] = 'This VIN is already registered.';
     }
@@ -68,8 +68,8 @@ if (is_post()) {
         $_err['year'] = "Year must be between 1900 and {$maxYear}.";
     }
 
-    if ($mileage === '' || !ctype_digit($mileage) || (int) $mileage < 0 || (int) $mileage > 2000000) {
-        $_err['current_mileage'] = 'Mileage must be between 0 and 2,000,000 km.';
+    if ($mileage === '' || !ctype_digit($mileage) || (int) $mileage < 0 || (int) $mileage > MAX_VEHICLE_MILEAGE) {
+        $_err['current_mileage'] = 'Mileage must be between 0 and ' . number_format(MAX_VEHICLE_MILEAGE) . ' km.';
     }
 
     if ($isStaff) {
@@ -303,30 +303,41 @@ require __DIR__ . '/../_header.php';
 
             <div class="form-row">
                 <label class="form-label" for="license_plate">License Plate</label>
-                <input type="text" id="license_plate" name="license_plate" class="form-input" data-upper data-trim
+                <input type="text" id="license_plate" name="license_plate" class="form-input" data-upper data-trim data-input-guard="plate" maxlength="15"
                        value="<?= encode($plate) ?>" placeholder="e.g. BPD 3105" required>
                 <?php err('license_plate'); ?>
             </div>
 
             <div class="form-row">
                 <label class="form-label" for="vin">VIN (17 Characters)</label>
-                <input type="text" id="vin" name="vin" class="form-input" maxlength="17" data-upper data-trim data-vin-decode
+                <input type="text" id="vin" name="vin" class="form-input" maxlength="17" data-upper data-trim data-input-guard="vin" data-vin-decode
                        value="<?= encode($vin) ?>" placeholder="e.g. 1HGCM82633A004352" required>
                 <div class="vin-decode-box" hidden></div>
                 <?php err('vin'); ?>
             </div>
 
+            <?php
+                $vehicleBrands = array_keys(vehicle_catalog());
+                $yearUpper     = (int) date('Y') + 1;
+            ?>
             <div class="form-grid-2">
                 <div class="form-row">
-                    <label class="form-label" for="make">Make</label>
-                    <input type="text" id="make" name="make" class="form-input" data-trim
-                           value="<?= encode($make) ?>" placeholder="e.g. Honda" required>
+                    <label class="form-label" for="make">Brand (Make)</label>
+                    <select id="make" name="make" class="form-input" data-vehicle-make required>
+                        <option value="">-- Select Brand --</option>
+                        <?php foreach ($vehicleBrands as $brandName): ?>
+                            <option value="<?= encode($brandName) ?>" <?= $make === $brandName ? 'selected' : '' ?>>
+                                <?= encode($brandName) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
                     <?php err('make'); ?>
                 </div>
                 <div class="form-row">
                     <label class="form-label" for="model">Model</label>
-                    <input type="text" id="model" name="model" class="form-input" data-trim
-                           value="<?= encode($model) ?>" placeholder="e.g. Civic" required>
+                    <select id="model" name="model" class="form-input" data-vehicle-model data-selected-model="<?= encode($model) ?>" required>
+                        <option value="">-- Select Brand First --</option>
+                    </select>
                     <?php err('model'); ?>
                 </div>
             </div>
@@ -334,14 +345,21 @@ require __DIR__ . '/../_header.php';
             <div class="form-grid-2">
                 <div class="form-row">
                     <label class="form-label" for="year">Year</label>
-                    <input type="number" id="year" name="year" class="form-input"
-                           value="<?= encode($year) ?>" placeholder="2023" required>
+                    <select id="year" name="year" class="form-input" required>
+                        <option value="">-- Select Year --</option>
+                        <?php for ($yOpt = $yearUpper; $yOpt >= 1990; $yOpt--): ?>
+                            <option value="<?= $yOpt ?>" <?= (string) $year === (string) $yOpt ? 'selected' : '' ?>>
+                                <?= $yOpt ?>
+                            </option>
+                        <?php endfor; ?>
+                    </select>
                     <?php err('year'); ?>
                 </div>
                 <div class="form-row">
-                    <label class="form-label" for="current_mileage">Mileage (km)</label>
-                    <input type="number" id="current_mileage" name="current_mileage" class="form-input"
-                           value="<?= encode($mileage) ?>" placeholder="15000" min="0" max="2000000" required>
+                    <label class="form-label" for="current_mileage">Mileage (km, max <?= number_format(MAX_VEHICLE_MILEAGE) ?>)</label>
+                    <input type="text" inputmode="numeric" id="current_mileage" name="current_mileage" class="form-input"
+                           maxlength="6" data-trim data-input-guard="mileage"
+                           value="<?= encode($mileage) ?>" placeholder="e.g. 15000" required>
                     <?php err('current_mileage'); ?>
                 </div>
             </div>

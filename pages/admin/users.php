@@ -19,8 +19,8 @@ if (is_post()) {
 
     if ($username === '') {
         $_err['username'] = 'Username is required.';
-    } elseif (strlen($username) < 3 || strlen($username) > 50) {
-        $_err['username'] = 'Username must be between 3 and 50 characters.';
+    } elseif (!preg_match('/^[A-Za-z0-9_]{3,50}$/', $username)) {
+        $_err['username'] = 'Username must be 3-50 characters using letters, numbers, or underscore only.';
     } elseif (!is_unique($username, 'USER', 'Username')) {
         $_err['username'] = 'This username is already taken.';
     }
@@ -154,21 +154,21 @@ require __DIR__ . '/../_header.php';
             <form method="post" id="createTechForm" data-account-check novalidate>
                 <div class="form-row">
                     <label class="form-label" for="username">Username</label>
-                    <input type="text" id="username" name="username" class="form-input" data-trim
+                    <input type="text" id="username" name="username" class="form-input" data-trim data-input-guard="username" maxlength="50"
                            value="<?= encode($username) ?>" placeholder="e.g. tech_daniel" required>
                     <?php err('username'); ?>
                 </div>
 
                 <div class="form-row">
                     <label class="form-label" for="email">Email Address</label>
-                    <input type="email" id="email" name="email" class="form-input" data-trim
+                    <input type="email" id="email" name="email" class="form-input" data-trim data-input-guard="email" maxlength="100"
                            value="<?= encode($email) ?>" placeholder="e.g. daniel@pistonpro.com" required>
                     <?php err('email'); ?>
                 </div>
 
                 <div class="form-row">
                     <label class="form-label" for="phone">Phone Number</label>
-                    <input type="text" id="phone" name="phone" class="form-input" data-trim
+                    <input type="text" id="phone" name="phone" class="form-input" data-trim data-input-guard="phone" inputmode="numeric" maxlength="12"
                            value="<?= encode($phone) ?>" placeholder="e.g. 016-2233445" required>
                     <?php err('phone'); ?>
                 </div>

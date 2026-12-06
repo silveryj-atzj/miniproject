@@ -66,8 +66,6 @@ function is_valid_date_ymd(string $date): bool
     return $dt && $dt->format('Y-m-d') === $date;
 }
 
-const MAX_VEHICLE_MILEAGE = 2000000;
-
 function build_due_payload(PDO $db, string $vehicleId, int $currentMileage): array
 {
     $dueStmt = $db->prepare("
@@ -220,14 +218,14 @@ if (is_post()) {
         $formYear    = $year;
         $formOwnerId = $ownerId;
 
-        if ($plate === '' || !preg_match('/^[A-Z0-9 \-]{2,15}$/', $plate)) {
-            $_err['license_plate'] = 'Valid license plate is required (2-15 chars).';
+        if ($plate === '' || !preg_match('/^[A-Z0-9 ]{2,15}$/', $plate)) {
+            $_err['license_plate'] = 'Use 2-15 letters, numbers, and spaces (e.g. WXY 8812).';
         } elseif (!is_unique($plate, 'VEHICLE', 'LicensePlate', $vehicleId)) {
             $_err['license_plate'] = 'This license plate is already used by another vehicle.';
         }
 
-        if ($vin === '' || !preg_match('/^[A-Z0-9]{17}$/', $vin)) {
-            $_err['vin'] = 'VIN must be exactly 17 alphanumeric characters.';
+        if ($vin === '' || !preg_match('/^[A-HJ-NPR-Z0-9]{17}$/', $vin)) {
+            $_err['vin'] = 'VIN must be 17 valid characters (A-Z excluding I, O, Q, and 0-9).';
         } elseif (!is_unique($vin, 'VEHICLE', 'VIN', $vehicleId)) {
             $_err['vin'] = 'This VIN is already used by another vehicle.';
         }
@@ -441,7 +439,7 @@ if (is_post()) {
 
             
             $nextDueDate    = date('Y-m-d', strtotime($serviceDate . ' +6 months'));
-            $nextDueMileage = $km + 5000;
+            $nextDueMileage = min(MAX_VEHICLE_MILEAGE, $km + 5000);
             $latestMileage  = max((int) $vehicle->CurrentMileage, $km);
             $newStatus      = (date('Y-m-d') > $nextDueDate || $latestMileage >= $nextDueMileage) ? 'Overdue' : 'Upcoming';
 
@@ -517,7 +515,7 @@ if (is_post()) {
         $formDueMileage = $dueMileage;
 
         $todayStr = date('Y-m-d');
-        $maxDueKm = MAX_VEHICLE_MILEAGE + 5000;
+        $maxDueKm = MAX_VEHICLE_MILEAGE;
 
         if (!is_valid_date_ymd($dueDate)) {
             $_err['next_due_date'] = 'Valid date (YYYY-MM-DD) is required.';
@@ -796,10 +794,11 @@ require __DIR__ . '/../_header.php';
                             <?php err('next_due_date'); ?>
                         </div>
                         <div class="form-row">
-                            <label class="form-label" for="next_due_mileage">Override Mileage (km)</label>
-                            <input type="number" id="next_due_mileage" name="next_due_mileage" class="form-input"
-                                   min="<?= (int) $vehicle->CurrentMileage + 1 ?>" max="<?= MAX_VEHICLE_MILEAGE + 5000 ?>"
-                                   value="<?= encode($formDueMileage ?? ($dueData['hasDue'] && (int) $dueData['nextDueMileage'] > (int) $vehicle->CurrentMileage ? $dueData['nextDueMileage'] : ((int) $vehicle->CurrentMileage + 5000))) ?>" required>
+                            <label class="form-label" for="next_due_mileage">Override Mileage (km, max <?= number_format(MAX_VEHICLE_MILEAGE) ?>)</label>
+                            <input type="text" inputmode="numeric" id="next_due_mileage" name="next_due_mileage" class="form-input"
+                                   maxlength="6" data-trim data-input-guard="mileage"
+                                   min="<?= (int) $vehicle->CurrentMileage + 1 ?>" max="<?= MAX_VEHICLE_MILEAGE ?>"
+                                   value="<?= encode($formDueMileage ?? ($dueData['hasDue'] && (int) $dueData['nextDueMileage'] > (int) $vehicle->CurrentMileage ? min(MAX_VEHICLE_MILEAGE, (int) $dueData['nextDueMileage']) : min(MAX_VEHICLE_MILEAGE, (int) $vehicle->CurrentMileage + 5000))) ?>" required>
                             <?php err('next_due_mileage'); ?>
                         </div>
                     </div>
@@ -822,9 +821,9 @@ require __DIR__ . '/../_header.php';
                 <form method="post" id="correctOdometerForm" novalidate>
                     <input type="hidden" name="action" value="correct_odometer">
                     <div class="form-row">
-                        <label class="form-label" for="new_mileage">Correct / Update Mileage (km)</label>
-                        <input type="number" id="new_mileage" name="new_mileage" class="form-input"
-                               min="0" max="<?= MAX_VEHICLE_MILEAGE ?>"
+                        <label class="form-label" for="new_mileage">Correct / Update Mileage (km, max <?= number_format(MAX_VEHICLE_MILEAGE) ?>)</label>
+                        <input type="text" inputmode="numeric" id="new_mileage" name="new_mileage" class="form-input"
+                               maxlength="6" data-trim data-input-guard="mileage"
                                value="<?= encode($formNewMileage) ?>" required>
                         <?php err('new_mileage'); ?>
                     </div>
@@ -861,36 +860,61 @@ require __DIR__ . '/../_header.php';
                         </select>
                         <?php err('customer_id'); ?>
                     </div>
+                    <?php
+                        $vehicleBrands = array_keys(vehicle_catalog());
+                        if ($formMake !== '' && !in_array($formMake, $vehicleBrands, true)) {
+                            $vehicleBrands[] = $formMake;
+                        }
+                        $yearUpper = (int) date('Y') + 1;
+                    ?>
                     <div class="form-grid-2">
                         <div class="form-row">
                             <label class="form-label" for="license_plate">License Plate</label>
-                            <input type="text" id="license_plate" name="license_plate" class="form-input" data-upper data-trim
+                            <input type="text" id="license_plate" name="license_plate" class="form-input" data-upper data-trim data-input-guard="plate" maxlength="15"
                                    value="<?= encode($formPlate) ?>" required>
                             <?php err('license_plate'); ?>
                         </div>
                         <div class="form-row">
                             <label class="form-label" for="year">Year</label>
-                            <input type="number" id="year" name="year" class="form-input"
-                                   value="<?= encode($formYear) ?>" required>
+                            <select id="year" name="year" class="form-input" required>
+                                <option value="">-- Select Year --</option>
+                                <?php if ($formYear !== '' && ((int) $formYear < 1990 || (int) $formYear > $yearUpper)): ?>
+                                    <option value="<?= encode($formYear) ?>" selected><?= encode($formYear) ?></option>
+                                <?php endif; ?>
+                                <?php for ($yOpt = $yearUpper; $yOpt >= 1990; $yOpt--): ?>
+                                    <option value="<?= $yOpt ?>" <?= (string) $formYear === (string) $yOpt ? 'selected' : '' ?>>
+                                        <?= $yOpt ?>
+                                    </option>
+                                <?php endfor; ?>
+                            </select>
                             <?php err('year'); ?>
                         </div>
                     </div>
                     <div class="form-row">
                         <label class="form-label" for="vin">VIN</label>
-                        <input type="text" id="vin" name="vin" class="form-input" maxlength="17" data-upper data-trim data-vin-decode
+                        <input type="text" id="vin" name="vin" class="form-input" maxlength="17" data-upper data-trim data-input-guard="vin" data-vin-decode
                                value="<?= encode($formVin) ?>" required>
                         <div class="vin-decode-box" hidden></div>
                         <?php err('vin'); ?>
                     </div>
                     <div class="form-grid-2">
                         <div class="form-row">
-                            <label class="form-label" for="make">Make</label>
-                            <input type="text" id="make" name="make" class="form-input" data-trim value="<?= encode($formMake) ?>" required>
+                            <label class="form-label" for="make">Brand (Make)</label>
+                            <select id="make" name="make" class="form-input" data-vehicle-make required>
+                                <option value="">-- Select Brand --</option>
+                                <?php foreach ($vehicleBrands as $brandName): ?>
+                                    <option value="<?= encode($brandName) ?>" <?= $formMake === $brandName ? 'selected' : '' ?>>
+                                        <?= encode($brandName) ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
                             <?php err('make'); ?>
                         </div>
                         <div class="form-row">
                             <label class="form-label" for="model">Model</label>
-                            <input type="text" id="model" name="model" class="form-input" data-trim value="<?= encode($formModel) ?>" required>
+                            <select id="model" name="model" class="form-input" data-vehicle-model data-selected-model="<?= encode($formModel) ?>" required>
+                                <option value="">-- Select Brand First --</option>
+                            </select>
                             <?php err('model'); ?>
                         </div>
                     </div>
@@ -914,9 +938,9 @@ require __DIR__ . '/../_header.php';
                             <?php err('service_date'); ?>
                         </div>
                         <div class="form-row">
-                            <label class="form-label" for="recorded_mileage">Recorded Mileage (km)</label>
-                            <input type="number" id="recorded_mileage" name="recorded_mileage" class="form-input"
-                                   min="0" max="<?= MAX_VEHICLE_MILEAGE ?>"
+                            <label class="form-label" for="recorded_mileage">Recorded Mileage (km, max <?= number_format(MAX_VEHICLE_MILEAGE) ?>)</label>
+                            <input type="text" inputmode="numeric" id="recorded_mileage" name="recorded_mileage" class="form-input"
+                                   maxlength="6" data-trim data-input-guard="mileage"
                                    value="<?= encode($formRecMileage) ?>" required>
                             <?php err('recorded_mileage'); ?>
                         </div>

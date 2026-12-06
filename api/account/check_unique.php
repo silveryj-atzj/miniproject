@@ -24,8 +24,8 @@ if ($value === '') {
 }
 
 // 1. 先检查格式（与 register.php / profile.php / users.php 保持一致）
-if ($field === 'username' && (strlen($value) < 3 || strlen($value) > 50)) {
-    ajax_response('error', 'Username must be between 3 and 50 characters.', ['available' => false]);
+if ($field === 'username' && !preg_match('/^[A-Za-z0-9_]{3,50}$/', $value)) {
+    ajax_response('error', 'Username must be 3-50 characters using letters, numbers, or underscore only.', ['available' => false]);
 }
 
 if ($field === 'email') {

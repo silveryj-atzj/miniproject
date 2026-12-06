@@ -143,8 +143,8 @@ if (is_post()) {
 
         if ($username === '') {
             $_err['username'] = 'Username is required.';
-        } elseif (strlen($username) < 3 || strlen($username) > 50) {
-            $_err['username'] = 'Username must be between 3 and 50 characters.';
+        } elseif (!preg_match('/^[A-Za-z0-9_]{3,50}$/', $username)) {
+            $_err['username'] = 'Username must be 3-50 characters using letters, numbers, or underscore only.';
         } elseif (!is_unique($username, 'USER', 'Username')) {
             $_err['username'] = 'This username is already taken.';
         }
@@ -238,14 +238,14 @@ require __DIR__ . '/../_header.php';
                 <div class="form-grid-2">
                     <div class="form-row">
                         <label class="form-label" for="username">Username</label>
-                        <input type="text" id="username" name="username" class="form-input" data-trim
+                        <input type="text" id="username" name="username" class="form-input" data-trim data-input-guard="username" maxlength="50"
                                value="<?= encode($username) ?>" placeholder="e.g. adrian_tan" required>
                         <?php err('username'); ?>
                     </div>
 
                     <div class="form-row">
                         <label class="form-label" for="phone">Phone Number</label>
-                        <input type="text" id="phone" name="phone" class="form-input" data-trim
+                        <input type="text" id="phone" name="phone" class="form-input" data-trim data-input-guard="phone" inputmode="numeric" maxlength="12"
                                value="<?= encode($phone) ?>" placeholder="e.g. 012-3456789" required>
                         <?php err('phone'); ?>
                     </div>
@@ -253,7 +253,7 @@ require __DIR__ . '/../_header.php';
 
                 <div class="form-row">
                     <label class="form-label" for="email">Email Address</label>
-                    <input type="email" id="email" name="email" class="form-input" data-trim
+                    <input type="email" id="email" name="email" class="form-input" data-trim data-input-guard="email" maxlength="100"
                            value="<?= encode($email) ?>" placeholder="e.g. name@example.com" required>
                     <?php err('email'); ?>
                 </div>
@@ -299,7 +299,7 @@ require __DIR__ . '/../_header.php';
                             <i class="fa-solid fa-rotate"></i>
                         </button>
                         <input type="text" id="register_captcha" name="captcha" class="form-input captcha-input"
-                               maxlength="5" data-upper data-trim placeholder="5-char code" autocomplete="off" required>
+                               maxlength="5" data-upper data-trim data-input-guard="captcha" placeholder="5-char code" autocomplete="off" required>
                     </div>
                     <?php err('captcha'); ?>
                 </div>
@@ -327,7 +327,7 @@ require __DIR__ . '/../_header.php';
                 <div class="form-row">
                     <label class="form-label" for="otp_code">6-Digit Verification OTP</label>
                     <input type="text" id="otp_code" name="otp_code" class="form-input captcha-input"
-                           data-trim maxlength="6" placeholder="123456" autocomplete="one-time-code" required>
+                           data-trim data-input-guard="otp" inputmode="numeric" maxlength="6" placeholder="123456" autocomplete="one-time-code" required>
                     <?php err('otp_code'); ?>
                 </div>
 

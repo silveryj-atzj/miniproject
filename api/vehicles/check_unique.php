@@ -36,12 +36,12 @@ if ($value === '') {
     ajax_response('error', '', ['available' => false]);
 }
 
-if ($field === 'license_plate' && !preg_match('/^[A-Z0-9 \-]{2,15}$/', $value)) {
-    ajax_response('error', 'Use 2-15 alphanumeric characters (e.g. WXY 8812).', ['available' => false]);
+if ($field === 'license_plate' && !preg_match('/^[A-Z0-9 ]{2,15}$/', $value)) {
+    ajax_response('error', 'Use 2-15 letters, numbers, and spaces (e.g. WXY 8812).', ['available' => false]);
 }
 
-if ($field === 'vin' && !preg_match('/^[A-Z0-9]{17}$/', $value)) {
-    ajax_response('error', 'VIN must be exactly 17 alphanumeric characters.', ['available' => false]);
+if ($field === 'vin' && !preg_match('/^[A-HJ-NPR-Z0-9]{17}$/', $value)) {
+    ajax_response('error', 'VIN must be 17 valid characters (A-Z excluding I, O, Q, and 0-9).', ['available' => false]);
 }
 
 try {
