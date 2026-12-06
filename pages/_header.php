@@ -76,7 +76,7 @@ if ($_user) {
                 <?php if ($_user): ?>
                     <div class="role-pill">
                         <span class="role-dot"></span>
-                        <span><?= encode($_user->Username) ?> (<?= encode($_user->Role) ?>)</span>
+                        <span id="navUserLabel"><?= encode($_user->Username) ?> (<?= encode($_user->Role) ?>)</span>
                     </div>
                     <a href="/pages/account/logout.php" class="btn btn-glass btn-sm">Logout</a>
                 <?php else: ?>

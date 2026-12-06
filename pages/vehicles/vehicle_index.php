@@ -80,16 +80,31 @@ if (is_post()) {
         }
     }
 
-    if (!$_err) {
+    if ($_err) {
+        if (is_ajax()) {
+            ajax_response('error', 'Please fix the highlighted errors.', ['errors' => $_err]);
+        }
+    } else {
         $newId = generate_id('VEHICLE');
-        $stmt  = $_db->prepare("
-            INSERT INTO `VEHICLE` (VehicleID, LicensePlate, VIN, Make, Model, Year, CurrentMileage, IsActive, CustomerID)
-            VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)
-        ");
-        $stmt->execute([$newId, $plate, $vin, $make, $model, (int) $year, (int) $mileage, $ownerId]);
+        try {
+            $stmt = $_db->prepare("
+                INSERT INTO `VEHICLE` (VehicleID, LicensePlate, VIN, Make, Model, Year, CurrentMileage, IsActive, CustomerID)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)
+            ");
+            $stmt->execute([$newId, $plate, $vin, $make, $model, (int) $year, (int) $mileage, $ownerId]);
 
-        temp('success', "Vehicle {$newId} ({$plate}) registered successfully.");
-        redirect('/pages/vehicles/vehicle_index.php');
+            if (is_ajax()) {
+                ajax_response('success', "Vehicle {$newId} ({$plate}) registered successfully.", ['vehicle_id' => $newId]);
+            }
+
+            temp('success', "Vehicle {$newId} ({$plate}) registered successfully.");
+            redirect('/pages/vehicles/vehicle_index.php');
+        } catch (Throwable $e) {
+            if (is_ajax()) {
+                ajax_response('error', 'Failed to register vehicle. Plate or VIN may already exist.');
+            }
+            $_err['license_plate'] = 'Failed to register vehicle. Please try again.';
+        }
     }
 }
 

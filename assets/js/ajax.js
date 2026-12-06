@@ -317,3 +317,101 @@ $(() => {
         });
     });
 });
+
+
+// Profile update & password change via AJAX
+$(() => {
+    const $profileForm = $('#updateProfileForm');
+    if ($profileForm.length) {
+        $profileForm.on('submit', function (e) {
+            e.preventDefault();
+            const $btn = $profileForm.find('button[type="submit"]');
+            clearFormHints($profileForm);
+            setButtonLoading($btn, true, 'Saving...');
+
+            $.ajax({
+                url: '/pages/account/profile.php',
+                method: 'POST',
+                data: $profileForm.serialize(),
+                dataType: 'json',
+            }).done((res) => {
+                if (res.status === 'success') {
+                    if (res.username && res.role) {
+                        $('#navUserLabel').text(`${res.username} (${res.role})`);
+                    }
+                    showAjaxNotification('success', res.message || 'Profile updated.');
+                } else {
+                    handleAjaxResponseError(res, $profileForm, 'Failed to update profile.');
+                }
+            }).fail((xhr) => {
+                handleAjaxNetworkFail(xhr, 'Network error while updating profile.');
+            }).always(() => {
+                setButtonLoading($btn, false);
+            });
+        });
+    }
+
+    const $pwdForm = $('#changePasswordForm');
+    if ($pwdForm.length) {
+        $pwdForm.on('submit', function (e) {
+            e.preventDefault();
+            const $btn = $pwdForm.find('button[type="submit"]');
+            clearFormHints($pwdForm);
+            setButtonLoading($btn, true, 'Updating...');
+
+            $.ajax({
+                url: '/pages/account/profile.php',
+                method: 'POST',
+                data: $pwdForm.serialize(),
+                dataType: 'json',
+            }).done((res) => {
+                if (res.status === 'success') {
+                    $pwdForm[0].reset();
+                    showAjaxNotification('success', res.message || 'Password updated.');
+                } else {
+                    handleAjaxResponseError(res, $pwdForm, 'Failed to update password.');
+                }
+            }).fail((xhr) => {
+                handleAjaxNetworkFail(xhr, 'Network error while updating password.');
+            }).always(() => {
+                setButtonLoading($btn, false);
+            });
+        });
+    }
+});
+
+// Register Vehicle modal submission via AJAX
+$(() => {
+    const $form = $('#registerVehicleForm');
+    if (!$form.length) return;
+
+    $form.on('submit', function (e) {
+        e.preventDefault();
+        const $btn = $form.find('button[type="submit"]');
+        clearFormHints($form);
+        setButtonLoading($btn, true, 'Registering...');
+
+        $.ajax({
+            url: '/pages/vehicles/vehicle_index.php',
+            method: 'POST',
+            data: $form.serialize(),
+            dataType: 'json',
+        }).done((res) => {
+            if (res.status === 'success') {
+                $form[0].reset();
+                clearFormHints($form);
+                $('#registerVehicleModal').prop('hidden', true);
+                showAjaxNotification('success', res.message || 'Vehicle registered.');
+                if (typeof window.refreshVehiclesTable === 'function') {
+                    window.refreshVehiclesTable();
+                }
+            } else {
+                handleAjaxResponseError(res, $form, 'Could not register vehicle.');
+            }
+        }).fail((xhr) => {
+            handleAjaxNetworkFail(xhr, 'Network error while registering vehicle.');
+        }).always(() => {
+            setButtonLoading($btn, false);
+        });
+    });
+});

@@ -41,17 +41,37 @@ if (is_post()) {
             $_err['phone'] = 'This phone number is already registered.';
         }
 
-        if (!$_err) {
-            $stmt = $_db->prepare("UPDATE `USER` SET Username = ?, Email = ?, PhoneNumber = ? WHERE UserID = ?");
-            $stmt->execute([$username, $email, $phone, $_user->UserID]);
+        if ($_err) {
+            if (is_ajax()) {
+                ajax_response('error', 'Please fix the highlighted errors.', ['errors' => $_err]);
+            }
+        } else {
+            try {
+                $stmt = $_db->prepare("UPDATE `USER` SET Username = ?, Email = ?, PhoneNumber = ? WHERE UserID = ?");
+                $stmt->execute([$username, $email, $phone, $_user->UserID]);
 
-            $_user->Username    = $username;
-            $_user->Email       = $email;
-            $_user->PhoneNumber = $phone;
-            $_SESSION['user']   = $_user;
+                $_user->Username    = $username;
+                $_user->Email       = $email;
+                $_user->PhoneNumber = $phone;
+                $_SESSION['user']   = $_user;
 
-            temp('success', 'Profile details updated successfully.');
-            redirect('/pages/account/profile.php');
+                if (is_ajax()) {
+                    ajax_response('success', 'Profile details updated successfully.', [
+                        'username' => $username,
+                        'role'     => $_user->Role,
+                        'email'    => $email,
+                        'phone'    => $phone,
+                    ]);
+                }
+
+                temp('success', 'Profile details updated successfully.');
+                redirect('/pages/account/profile.php');
+            } catch (Throwable $e) {
+                if (is_ajax()) {
+                    ajax_response('error', 'Failed to update profile. A field may already be in use.');
+                }
+                $_err['username'] = 'Failed to update profile. Please try again.';
+            }
         }
     }
 
@@ -77,6 +97,8 @@ if (is_post()) {
             $_err['new_password'] = 'New password is required.';
         } elseif (!preg_match('/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/', $newPwd)) {
             $_err['new_password'] = 'Min 8 chars with uppercase, lowercase, and a number.';
+        } elseif ($currentPwd !== '' && $newPwd === $currentPwd) {
+            $_err['new_password'] = 'New password must be different from your current password.';
         }
 
         if ($confirmPwd === '') {
@@ -85,13 +107,28 @@ if (is_post()) {
             $_err['confirm_password'] = 'New passwords do not match.';
         }
 
-        if (!$_err) {
-            $newHash = password_hash($newPwd, PASSWORD_BCRYPT);
-            $upd = $_db->prepare("UPDATE `USER` SET PasswordHash = ? WHERE UserID = ?");
-            $upd->execute([$newHash, $_user->UserID]);
+        if ($_err) {
+            if (is_ajax()) {
+                ajax_response('error', 'Please fix the highlighted errors.', ['errors' => $_err]);
+            }
+        } else {
+            try {
+                $newHash = password_hash($newPwd, PASSWORD_BCRYPT);
+                $upd = $_db->prepare("UPDATE `USER` SET PasswordHash = ? WHERE UserID = ?");
+                $upd->execute([$newHash, $_user->UserID]);
 
-            temp('success', 'Password changed successfully.');
-            redirect('/pages/account/profile.php');
+                if (is_ajax()) {
+                    ajax_response('success', 'Password changed successfully.');
+                }
+
+                temp('success', 'Password changed successfully.');
+                redirect('/pages/account/profile.php');
+            } catch (Throwable $e) {
+                if (is_ajax()) {
+                    ajax_response('error', 'Failed to update password. Please try again.');
+                }
+                $_err['current_password'] = 'Failed to update password. Please try again.';
+            }
         }
     }
 
@@ -106,6 +143,10 @@ if (is_post()) {
         session_regenerate_id(true);
         temp('success', 'Your account has been deactivated.');
         redirect('/pages/account/login.php');
+    } else {
+        if (is_ajax()) {
+            ajax_response('error', 'Invalid action.');
+        }
     }
 }
 
@@ -130,8 +171,7 @@ require __DIR__ . '/../_header.php';
         
         <section class="card-panel">
             <h2 class="section-title" style="font-size: 1.35rem; margin-bottom: 16px;">Contact Details</h2>
-            <form method="post" data-account-check novalidate>
-                <input type="hidden" name="action" value="update_profile">
+            <form method="post" id="updateProfileForm" data-account-check novalidate>
 
                 <div class="form-row">
                     <label class="form-label" for="username">Username</label>
@@ -158,7 +198,7 @@ require __DIR__ . '/../_header.php';
         
         <section class="card-panel">
             <h2 class="section-title" style="font-size: 1.35rem; margin-bottom: 16px;">Change Password</h2>
-            <form method="post" data-account-check novalidate>
+            <form method="post" id="changePasswordForm" novalidate>
                 <input type="hidden" name="action" value="change_password">
 
                 <div class="form-row">
