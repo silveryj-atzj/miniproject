@@ -739,8 +739,8 @@ require __DIR__ . '/../_header.php';
                     <div class="form-grid-2">
                         <div class="form-row">
                             <label class="form-label" for="license_plate">License Plate</label>
-                            <input type="text" id="license_plate" name="license_plate" class="form-input"
-                                   value="<?= encode($formPlate) ?>" style="text-transform: uppercase;" required>
+                            <input type="text" id="license_plate" name="license_plate" class="form-input" data-upper data-trim
+                                   value="<?= encode($formPlate) ?>" required>
                             <?php err('license_plate'); ?>
                         </div>
                         <div class="form-row">
@@ -752,19 +752,19 @@ require __DIR__ . '/../_header.php';
                     </div>
                     <div class="form-row">
                         <label class="form-label" for="vin">VIN</label>
-                        <input type="text" id="vin" name="vin" class="form-input" maxlength="17"
-                               value="<?= encode($formVin) ?>" style="text-transform: uppercase;" required>
+                        <input type="text" id="vin" name="vin" class="form-input" maxlength="17" data-upper data-trim
+                               value="<?= encode($formVin) ?>" required>
                         <?php err('vin'); ?>
                     </div>
                     <div class="form-grid-2">
                         <div class="form-row">
                             <label class="form-label" for="make">Make</label>
-                            <input type="text" id="make" name="make" class="form-input" value="<?= encode($formMake) ?>" required>
+                            <input type="text" id="make" name="make" class="form-input" data-trim value="<?= encode($formMake) ?>" required>
                             <?php err('make'); ?>
                         </div>
                         <div class="form-row">
                             <label class="form-label" for="model">Model</label>
-                            <input type="text" id="model" name="model" class="form-input" value="<?= encode($formModel) ?>" required>
+                            <input type="text" id="model" name="model" class="form-input" data-trim value="<?= encode($formModel) ?>" required>
                             <?php err('model'); ?>
                         </div>
                     </div>

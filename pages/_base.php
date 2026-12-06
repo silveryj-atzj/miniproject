@@ -20,6 +20,8 @@ $_db = new PDO(
 define('ADMIN_EMAIL', 'admin@pistonpro.com');
 define('ADMIN_USERNAME', 'System Admin');
 define('ADMIN_PASSWORD_HASH', '$2y$12$E95jioI02v5WvK8p32A2v.K9VnkQepl2qx/GTAv9gFTqrVdxvfSUS');
+define('REMEMBER_COOKIE_NAME', 'pistonpro_remember');
+define('REMEMBER_SECRET', 'PistonPro_AMCS2194_RememberSecret_2026_!#9f');
 
 
 function is_get(): bool
@@ -137,6 +139,101 @@ function generate_id(string $table): string
     return $prefix . str_pad((string) $nextNum, 4, '0', STR_PAD_LEFT);
 }
 
+function issue_remember_cookie(object $user, string $passwordHash): void
+{
+    $expires = time() + (30 * 86400);
+    $payload = $user->UserID . '|' . $expires;
+    $sig     = hash_hmac('sha256', $payload . '|' . $passwordHash, REMEMBER_SECRET);
+    $token   = rtrim(strtr(base64_encode($payload . '|' . $sig), '+/', '-_'), '=');
+
+    setcookie(REMEMBER_COOKIE_NAME, $token, [
+        'expires'  => $expires,
+        'path'     => '/',
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+}
+
+function clear_remember_cookie(): void
+{
+    setcookie(REMEMBER_COOKIE_NAME, '', [
+        'expires'  => time() - 3600,
+        'path'     => '/',
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+    unset($_COOKIE[REMEMBER_COOKIE_NAME]);
+}
+
+function restore_remembered_user(PDO $db): ?object
+{
+    $raw = $_COOKIE[REMEMBER_COOKIE_NAME] ?? '';
+    if (!is_string($raw) || $raw === '') {
+        return null;
+    }
+
+    $padded  = strtr($raw, '-_', '+/');
+    $mod     = strlen($padded) % 4;
+    if ($mod > 0) {
+        $padded .= str_repeat('=', 4 - $mod);
+    }
+
+    $decoded = base64_decode($padded, true);
+    if ($decoded === false) {
+        clear_remember_cookie();
+        return null;
+    }
+
+    $parts = explode('|', $decoded, 3);
+    if (count($parts) !== 3) {
+        clear_remember_cookie();
+        return null;
+    }
+
+    [$userId, $expiresStr, $sig] = $parts;
+    if ($userId === '' || !ctype_digit($expiresStr) || (int) $expiresStr < time()) {
+        clear_remember_cookie();
+        return null;
+    }
+
+    $user = null;
+    try {
+        $stmt = $db->prepare("SELECT * FROM `USER` WHERE UserID = ? LIMIT 1");
+        $stmt->execute([$userId]);
+        $user = $stmt->fetch() ?: null;
+    } catch (Throwable $e) {
+        return null;
+    }
+
+    if (!$user && $userId === 'ADMIN') {
+        $user = (object) [
+            'UserID'        => 'ADMIN',
+            'Username'      => ADMIN_USERNAME,
+            'Email'         => ADMIN_EMAIL,
+            'PasswordHash'  => ADMIN_PASSWORD_HASH,
+            'PhoneNumber'   => '—',
+            'Role'          => 'Admin',
+            'AccountStatus' => 'Active',
+        ];
+    }
+
+    if (!$user || strcasecmp($user->AccountStatus ?? '', 'Active') !== 0) {
+        clear_remember_cookie();
+        return null;
+    }
+
+    $expectedSig = hash_hmac('sha256', $userId . '|' . $expiresStr . '|' . ($user->PasswordHash ?? ''), REMEMBER_SECRET);
+    if (!hash_equals($expectedSig, $sig)) {
+        clear_remember_cookie();
+        return null;
+    }
+
+    unset($user->PasswordHash);
+    session_regenerate_id(true);
+    $_SESSION['user'] = $user;
+    return $user;
+}
+
 function is_admin(): bool
 {
     global $_user;
@@ -163,6 +260,7 @@ function auth(string ...$roles): void
 
         if (!$fresh || strcasecmp($fresh->AccountStatus, 'Active') !== 0) {
             unset($_SESSION['user']);
+            clear_remember_cookie();
             $_user = null;
             if (is_ajax()) {
                 ajax_response('error', 'Your account has been deactivated.', ['redirect' => '/pages/account/login.php']);
@@ -188,3 +286,6 @@ function auth(string ...$roles): void
 }
 
 $_user = $_SESSION['user'] ?? null;
+if (!$_user) {
+    $_user = restore_remembered_user($_db);
+}

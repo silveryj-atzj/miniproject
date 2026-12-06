@@ -5,56 +5,59 @@ if ($_user) {
     redirect('/index.php');
 }
 
-$email = '';
+$identifier = '';
+$rememberMe = false;
 
 if (is_post()) {
-    $email    = post('email');
-    $password = post('password');
+    $identifier = post('identifier') !== '' ? post('identifier') : post('email');
+    $password   = post('password');
+    $rememberMe = post('remember_me') === '1';
 
-    if ($email === '') {
-        $_err['email'] = 'Email is required.';
+    if ($identifier === '') {
+        $_err['identifier'] = 'Email or username is required.';
     }
     if ($password === '') {
         $_err['password'] = 'Password is required.';
     }
 
     if (!$_err) {
-        
-        if (strcasecmp($email, ADMIN_EMAIL) === 0) {
-            if (password_verify($password, ADMIN_PASSWORD_HASH)) {
-                session_regenerate_id(true);
-                $_SESSION['user'] = (object) [
-                    'UserID'        => 'ADMIN',
-                    'Username'      => ADMIN_USERNAME,
-                    'Email'         => ADMIN_EMAIL,
-                    'PhoneNumber'   => '—',
-                    'Role'          => 'Admin',
-                    'AccountStatus' => 'Active',
-                ];
-                temp('success', 'Welcome back, System Admin.');
-                redirect('/index.php');
+        $stmt = $_db->prepare("SELECT * FROM `USER` WHERE Email = ? OR Username = ? LIMIT 1");
+        $stmt->execute([$identifier, $identifier]);
+        $u = $stmt->fetch();
+
+        if (!$u && (strcasecmp($identifier, ADMIN_EMAIL) === 0 || strcasecmp($identifier, ADMIN_USERNAME) === 0)) {
+            $u = (object) [
+                'UserID'        => 'ADMIN',
+                'Username'      => ADMIN_USERNAME,
+                'Email'         => ADMIN_EMAIL,
+                'PasswordHash'  => ADMIN_PASSWORD_HASH,
+                'PhoneNumber'   => '—',
+                'Role'          => 'Admin',
+                'AccountStatus' => 'Active',
+            ];
+        }
+
+        if ($u && password_verify($password, $u->PasswordHash)) {
+            if (strcasecmp($u->AccountStatus, 'Active') !== 0) {
+                $_err['login'] = 'This account has been deactivated.';
             } else {
-                $_err['login'] = 'Invalid email or password.';
+                $pwdHash = $u->PasswordHash;
+                session_regenerate_id(true);
+                unset($u->PasswordHash);
+                $_SESSION['user'] = $u;
+
+                if ($rememberMe) {
+                    issue_remember_cookie($u, $pwdHash);
+                } else {
+                    clear_remember_cookie();
+                }
+
+                $welcomeName = $u->Role === 'Admin' ? 'System Admin' : $u->Username;
+                temp('success', 'Welcome back, ' . $welcomeName . '!');
+                redirect('/index.php');
             }
         } else {
-            
-            $stmt = $_db->prepare("SELECT * FROM `USER` WHERE Email = ?");
-            $stmt->execute([$email]);
-            $u = $stmt->fetch();
-
-            if ($u && password_verify($password, $u->PasswordHash)) {
-                if (strcasecmp($u->AccountStatus, 'Active') !== 0) {
-                    $_err['login'] = 'This account has been deactivated.';
-                } else {
-                    session_regenerate_id(true);
-                    unset($u->PasswordHash); 
-                    $_SESSION['user'] = $u;
-                    temp('success', 'Welcome back, ' . $u->Username . '!');
-                    redirect('/index.php');
-                }
-            } else {
-                $_err['login'] = 'Invalid email or password.';
-            }
+            $_err['login'] = 'Invalid credentials or password.';
         }
     }
 }
@@ -76,17 +79,29 @@ require __DIR__ . '/../_header.php';
 
         <form method="post" novalidate>
             <div class="form-row">
-                <label class="form-label" for="email">Email Address</label>
-                <input type="email" id="email" name="email" class="form-input"
-                       value="<?= encode($email) ?>" placeholder="e.g. customer@test.com" required>
-                <?php err('email'); ?>
+                <label class="form-label" for="identifier">Email or Username</label>
+                <input type="text" id="identifier" name="identifier" class="form-input" data-trim
+                       value="<?= encode($identifier) ?>" placeholder="e.g. customer@test.com or john_doe" required>
+                <?php err('identifier'); ?>
             </div>
 
             <div class="form-row">
                 <label class="form-label" for="password">Password</label>
-                <input type="password" id="password" name="password" class="form-input"
-                       placeholder="Enter your password" required>
+                <div class="password-field">
+                    <input type="password" id="password" name="password" class="form-input"
+                           placeholder="Enter your password" required>
+                    <button type="button" class="password-toggle-btn" aria-label="Show password">
+                        <i class="fa-regular fa-eye"></i>
+                    </button>
+                </div>
                 <?php err('password'); ?>
+            </div>
+
+            <div class="remember-row">
+                <label class="checkbox-label">
+                    <input type="checkbox" name="remember_me" value="1" <?= $rememberMe ? 'checked' : '' ?>>
+                    <span>Remember me for 30 days</span>
+                </label>
             </div>
 
             <button type="submit" class="btn btn-primary btn-lg" style="width: 100%; margin-top: 8px;">

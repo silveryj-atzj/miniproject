@@ -261,28 +261,28 @@ require __DIR__ . '/../_header.php';
 
             <div class="form-row">
                 <label class="form-label" for="license_plate">License Plate</label>
-                <input type="text" id="license_plate" name="license_plate" class="form-input"
-                       value="<?= encode($plate) ?>" placeholder="e.g. BPD 3105" style="text-transform: uppercase;" required>
+                <input type="text" id="license_plate" name="license_plate" class="form-input" data-upper data-trim
+                       value="<?= encode($plate) ?>" placeholder="e.g. BPD 3105" required>
                 <?php err('license_plate'); ?>
             </div>
 
             <div class="form-row">
                 <label class="form-label" for="vin">VIN (17 Characters)</label>
-                <input type="text" id="vin" name="vin" class="form-input" maxlength="17"
-                       value="<?= encode($vin) ?>" placeholder="e.g. 1HGCM82633A004352" style="text-transform: uppercase;" required>
+                <input type="text" id="vin" name="vin" class="form-input" maxlength="17" data-upper data-trim
+                       value="<?= encode($vin) ?>" placeholder="e.g. 1HGCM82633A004352" required>
                 <?php err('vin'); ?>
             </div>
 
             <div class="form-grid-2">
                 <div class="form-row">
                     <label class="form-label" for="make">Make</label>
-                    <input type="text" id="make" name="make" class="form-input"
+                    <input type="text" id="make" name="make" class="form-input" data-trim
                            value="<?= encode($make) ?>" placeholder="e.g. Honda" required>
                     <?php err('make'); ?>
                 </div>
                 <div class="form-row">
                     <label class="form-label" for="model">Model</label>
-                    <input type="text" id="model" name="model" class="form-input"
+                    <input type="text" id="model" name="model" class="form-input" data-trim
                            value="<?= encode($model) ?>" placeholder="e.g. Civic" required>
                     <?php err('model'); ?>
                 </div>

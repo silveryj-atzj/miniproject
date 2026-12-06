@@ -140,6 +140,7 @@ if (is_post()) {
         $stmt->execute([$_user->UserID]);
 
         unset($_SESSION['user']);
+        clear_remember_cookie();
         session_regenerate_id(true);
         temp('success', 'Your account has been deactivated.');
         redirect('/pages/account/login.php');
@@ -172,22 +173,23 @@ require __DIR__ . '/../_header.php';
         <section class="card-panel">
             <h2 class="section-title" style="font-size: 1.35rem; margin-bottom: 16px;">Contact Details</h2>
             <form method="post" id="updateProfileForm" data-account-check novalidate>
+                <input type="hidden" name="action" value="update_profile">
 
                 <div class="form-row">
                     <label class="form-label" for="username">Username</label>
-                    <input type="text" id="username" name="username" class="form-input" value="<?= encode($username) ?>" required>
+                    <input type="text" id="username" name="username" class="form-input" data-trim value="<?= encode($username) ?>" required>
                     <?php err('username'); ?>
                 </div>
 
                 <div class="form-row">
                     <label class="form-label" for="email">Email Address</label>
-                    <input type="email" id="email" name="email" class="form-input" value="<?= encode($email) ?>" required>
+                    <input type="email" id="email" name="email" class="form-input" data-trim value="<?= encode($email) ?>" required>
                     <?php err('email'); ?>
                 </div>
 
                 <div class="form-row">
                     <label class="form-label" for="phone">Phone Number</label>
-                    <input type="text" id="phone" name="phone" class="form-input" value="<?= encode($phone) ?>" required>
+                    <input type="text" id="phone" name="phone" class="form-input" data-trim value="<?= encode($phone) ?>" required>
                     <?php err('phone'); ?>
                 </div>
 
@@ -203,20 +205,35 @@ require __DIR__ . '/../_header.php';
 
                 <div class="form-row">
                     <label class="form-label" for="current_password">Current Password</label>
-                    <input type="password" id="current_password" name="current_password" class="form-input" required>
+                    <div class="password-field">
+                        <input type="password" id="current_password" name="current_password" class="form-input" required>
+                        <button type="button" class="password-toggle-btn" aria-label="Show password">
+                            <i class="fa-regular fa-eye"></i>
+                        </button>
+                    </div>
                     <?php err('current_password'); ?>
                 </div>
 
                 <div class="form-row">
                     <label class="form-label" for="new_password">New Password</label>
-                    <input type="password" id="new_password" name="new_password" class="form-input"
-                           placeholder="Min 8 chars, upper + lower + digit" required>
+                    <div class="password-field">
+                        <input type="password" id="new_password" name="new_password" class="form-input"
+                               placeholder="Min 8 chars, upper + lower + digit" required>
+                        <button type="button" class="password-toggle-btn" aria-label="Show password">
+                            <i class="fa-regular fa-eye"></i>
+                        </button>
+                    </div>
                     <?php err('new_password'); ?>
                 </div>
 
                 <div class="form-row">
                     <label class="form-label" for="confirm_password">Confirm New Password</label>
-                    <input type="password" id="confirm_password" name="confirm_password" class="form-input" required>
+                    <div class="password-field">
+                        <input type="password" id="confirm_password" name="confirm_password" class="form-input" required>
+                        <button type="button" class="password-toggle-btn" aria-label="Show password">
+                            <i class="fa-regular fa-eye"></i>
+                        </button>
+                    </div>
                     <?php err('confirm_password'); ?>
                 </div>
 

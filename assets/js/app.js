@@ -31,4 +31,40 @@ $(() => {
             $('.modal-backdrop:not([hidden])').prop('hidden', true);
         }
     });
+
+    // Password show/hide toggle
+    $(document).on('click', '.password-toggle-btn', function () {
+        const $btn   = $(this);
+        const $input = $btn.closest('.password-field').find('input');
+        if (!$input.length) return;
+
+        const show = $input.attr('type') === 'password';
+        $input.attr('type', show ? 'text' : 'password');
+        $btn.attr('aria-label', show ? 'Hide password' : 'Show password');
+        $btn.find('i')
+            .toggleClass('fa-eye', !show)
+            .toggleClass('fa-eye-slash', show);
+    });
+
+    // Uppercase input formatter preserving caret position
+    $(document).on('input', '[data-upper]', function () {
+        const el    = this;
+        const start = el.selectionStart;
+        const end   = el.selectionEnd;
+        const upper = el.value.toUpperCase();
+        if (el.value !== upper) {
+            el.value = upper;
+            if (typeof start === 'number' && typeof end === 'number') {
+                el.setSelectionRange(start, end);
+            }
+        }
+    });
+
+    // Trim whitespace on blur
+    $(document).on('blur', '[data-trim]', function () {
+        const trimmed = this.value.trim();
+        if (this.value !== trimmed) {
+            this.value = trimmed;
+        }
+    });
 });

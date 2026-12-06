@@ -126,7 +126,7 @@ require __DIR__ . '/../_header.php';
 
                 <div class="form-row">
                     <label class="form-label" for="email">Registered Email</label>
-                    <input type="email" id="email" name="email" class="form-input"
+                    <input type="email" id="email" name="email" class="form-input" data-trim
                            value="<?= encode($email) ?>" placeholder="e.g. customer@test.com" required>
                     <?php err('email'); ?>
                 </div>
@@ -148,21 +148,31 @@ require __DIR__ . '/../_header.php';
 
                 <div class="form-row">
                     <label class="form-label" for="otp_code">6-Digit OTP Code</label>
-                    <input type="text" id="otp_code" name="otp_code" class="form-input"
+                    <input type="text" id="otp_code" name="otp_code" class="form-input" data-trim
                            maxlength="6" placeholder="123456" required>
                     <?php err('otp_code'); ?>
                 </div>
 
                 <div class="form-row">
                     <label class="form-label" for="new_password">New Password</label>
-                    <input type="password" id="new_password" name="new_password" class="form-input"
-                           placeholder="Min 8 chars, upper + lower + digit" required>
+                    <div class="password-field">
+                        <input type="password" id="new_password" name="new_password" class="form-input"
+                               placeholder="Min 8 chars, upper + lower + digit" required>
+                        <button type="button" class="password-toggle-btn" aria-label="Show password">
+                            <i class="fa-regular fa-eye"></i>
+                        </button>
+                    </div>
                     <?php err('new_password'); ?>
                 </div>
 
                 <div class="form-row">
                     <label class="form-label" for="confirm_password">Confirm New Password</label>
-                    <input type="password" id="confirm_password" name="confirm_password" class="form-input" required>
+                    <div class="password-field">
+                        <input type="password" id="confirm_password" name="confirm_password" class="form-input" required>
+                        <button type="button" class="password-toggle-btn" aria-label="Show password">
+                            <i class="fa-regular fa-eye"></i>
+                        </button>
+                    </div>
                     <?php err('confirm_password'); ?>
                 </div>
 

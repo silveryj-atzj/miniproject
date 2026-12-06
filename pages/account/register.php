@@ -79,36 +79,46 @@ require __DIR__ . '/../_header.php';
         <form method="post" data-account-check novalidate>
             <div class="form-row">
                 <label class="form-label" for="username">Username</label>
-                <input type="text" id="username" name="username" class="form-input"
+                <input type="text" id="username" name="username" class="form-input" data-trim
                        value="<?= encode($username) ?>" placeholder="e.g. adrian_tan" required>
                 <?php err('username'); ?>
             </div>
 
             <div class="form-row">
                 <label class="form-label" for="email">Email Address</label>
-                <input type="email" id="email" name="email" class="form-input"
+                <input type="email" id="email" name="email" class="form-input" data-trim
                        value="<?= encode($email) ?>" placeholder="e.g. name@example.com" required>
                 <?php err('email'); ?>
             </div>
 
             <div class="form-row">
                 <label class="form-label" for="phone">Phone Number</label>
-                <input type="text" id="phone" name="phone" class="form-input"
+                <input type="text" id="phone" name="phone" class="form-input" data-trim
                        value="<?= encode($phone) ?>" placeholder="e.g. 012-3456789" required>
                 <?php err('phone'); ?>
             </div>
 
             <div class="form-row">
                 <label class="form-label" for="password">Password</label>
-                <input type="password" id="password" name="password" class="form-input"
-                       placeholder="Min 8 chars, upper + lower + digit" required>
+                <div class="password-field">
+                    <input type="password" id="password" name="password" class="form-input"
+                           placeholder="Min 8 chars, upper + lower + digit" required>
+                    <button type="button" class="password-toggle-btn" aria-label="Show password">
+                        <i class="fa-regular fa-eye"></i>
+                    </button>
+                </div>
                 <?php err('password'); ?>
             </div>
 
             <div class="form-row">
                 <label class="form-label" for="confirm">Confirm Password</label>
-                <input type="password" id="confirm" name="confirm" class="form-input"
-                       placeholder="Re-enter password" required>
+                <div class="password-field">
+                    <input type="password" id="confirm" name="confirm" class="form-input"
+                           placeholder="Re-enter password" required>
+                    <button type="button" class="password-toggle-btn" aria-label="Show password">
+                        <i class="fa-regular fa-eye"></i>
+                    </button>
+                </div>
                 <?php err('confirm'); ?>
             </div>
 
