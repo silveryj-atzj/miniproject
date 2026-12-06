@@ -17,12 +17,18 @@ $stmt->execute([$vehicleId]);
 $vehicle = $stmt->fetch();
 
 if (!$vehicle) {
+    if (is_ajax()) {
+        ajax_response('error', 'Vehicle not found.', ['redirect' => '/pages/vehicles/vehicle_index.php']);
+    }
     temp('error', 'Vehicle not found.');
     redirect('/pages/vehicles/vehicle_index.php');
 }
 
 
 if ($isCustomer && ($vehicle->CustomerID !== $_user->UserID || (int) $vehicle->IsActive === 0)) {
+    if (is_ajax()) {
+        ajax_response('error', 'Access denied to this vehicle.', ['redirect' => '/pages/vehicles/vehicle_index.php']);
+    }
     temp('error', 'Access denied to this vehicle.');
     redirect('/pages/vehicles/vehicle_index.php');
 }
@@ -61,11 +67,60 @@ function is_valid_date_ymd(string $date): bool
 
 const MAX_VEHICLE_MILEAGE = 2000000;
 
+function build_due_payload(PDO $db, string $vehicleId, int $currentMileage): array
+{
+    $dueStmt = $db->prepare("
+        SELECT s.*, u.Username AS UpdatedByName
+        FROM `SERVICE_DUE_SCHEDULE` s
+        LEFT JOIN `USER` u ON s.UpdatedByTechID = u.UserID
+        WHERE s.VehicleID = ? AND s.Status IN ('Upcoming', 'Overdue')
+        ORDER BY s.NextDueDate ASC LIMIT 1
+    ");
+    $dueStmt->execute([$vehicleId]);
+    $activeDue = $dueStmt->fetch();
+
+    if (!$activeDue) {
+        return [
+            'hasDue'         => false,
+            'scheduleId'     => '',
+            'status'         => null,
+            'nextDueDate'    => null,
+            'nextDueMileage' => null,
+            'daysText'       => '',
+            'kmText'         => '',
+            'updatedByName'  => null,
+        ];
+    }
+
+    $todayObj = new DateTime(date('Y-m-d'));
+    $dueObj   = new DateTime($activeDue->NextDueDate);
+    $diffDays = (int) $todayObj->diff($dueObj)->format('%r%a');
+    $diffKm   = (int) $activeDue->NextDueMileage - $currentMileage;
+
+    $dueComputedStatus = ($diffDays < 0 || $diffKm <= 0) ? 'Overdue' : 'Upcoming';
+    $daysText = $diffDays >= 0 ? "{$diffDays} days remaining" : abs($diffDays) . " days overdue";
+    $kmText   = $diffKm > 0 ? number_format($diffKm) . " km remaining" : number_format(abs($diffKm)) . " km past target";
+
+    return [
+        'hasDue'         => true,
+        'scheduleId'     => $activeDue->ScheduleID,
+        'status'         => $dueComputedStatus,
+        'nextDueDate'    => $activeDue->NextDueDate,
+        'nextDueMileage' => (int) $activeDue->NextDueMileage,
+        'daysText'       => $daysText,
+        'kmText'         => $kmText,
+        'updatedByName'  => $activeDue->UpdatedByName ?? null,
+    ];
+}
+
 
 
 
 if (is_post()) {
     if ($isCustomer) {
+        if (is_ajax()) {
+            ajax_response('error', 'Only workshop staff or administrators can modify vehicle records.');
+        }
         temp('error', 'Only workshop staff or administrators can modify vehicle records.');
         redirect('/pages/vehicles/detail.php?id=' . urlencode($vehicleId));
     }
@@ -80,6 +135,9 @@ if (is_post()) {
     }
 
     if ((int) $vehicle->IsActive === 0) {
+        if (is_ajax()) {
+            ajax_response('error', 'Cannot modify an archived vehicle. Restore it first.');
+        }
         temp('error', 'Cannot modify an archived vehicle. Restore it first.');
         redirect('/pages/vehicles/detail.php?id=' . urlencode($vehicleId));
     }
@@ -126,16 +184,44 @@ if (is_post()) {
             $_err['customer_id'] = 'Please select a valid active customer.';
         }
 
-        if (!$_err) {
-            $upd = $_db->prepare("
-                UPDATE `VEHICLE`
-                SET LicensePlate = ?, VIN = ?, Make = ?, Model = ?, Year = ?, CustomerID = ?
-                WHERE VehicleID = ?
-            ");
-            $upd->execute([$plate, $vin, $make, $model, (int) $year, $ownerId, $vehicleId]);
+        if ($_err) {
+            if (is_ajax()) {
+                ajax_response('error', 'Please fix the highlighted errors.', ['errors' => $_err]);
+            }
+        } else {
+            try {
+                $upd = $_db->prepare("
+                    UPDATE `VEHICLE`
+                    SET LicensePlate = ?, VIN = ?, Make = ?, Model = ?, Year = ?, CustomerID = ?
+                    WHERE VehicleID = ?
+                ");
+                $upd->execute([$plate, $vin, $make, $model, (int) $year, $ownerId, $vehicleId]);
 
-            temp('success', 'Vehicle details and ownership updated.');
-            redirect('/pages/vehicles/detail.php?id=' . urlencode($vehicleId));
+                if (is_ajax()) {
+                    $ownerStmt = $_db->prepare("SELECT Username FROM `USER` WHERE UserID = ?");
+                    $ownerStmt->execute([$ownerId]);
+                    $ownerName = (string) ($ownerStmt->fetchColumn() ?: $vehicle->OwnerName);
+
+                    ajax_response('success', 'Vehicle details and ownership updated.', [
+                        'vehicle' => [
+                            'plate'     => $plate,
+                            'vin'       => $vin,
+                            'make'      => $make,
+                            'model'     => $model,
+                            'year'      => (int) $year,
+                            'ownerName' => $ownerName,
+                        ],
+                    ]);
+                }
+
+                temp('success', 'Vehicle details and ownership updated.');
+                redirect('/pages/vehicles/detail.php?id=' . urlencode($vehicleId));
+            } catch (Throwable $e) {
+                if (is_ajax()) {
+                    ajax_response('error', 'Failed to update vehicle details. License plate or VIN may already exist.');
+                }
+                $_err['license_plate'] = 'Failed to update vehicle details. Please try again.';
+            }
         }
     }
 
@@ -158,7 +244,11 @@ if (is_post()) {
             $_err['reason'] = 'Reason must not exceed 255 characters.';
         }
 
-        if (!$_err) {
+        if ($_err) {
+            if (is_ajax()) {
+                ajax_response('error', 'Please fix the highlighted errors.', ['errors' => $_err]);
+            }
+        } else {
             $oldKm = (int) $vehicle->CurrentMileage;
             $newKm = (int) $newMileage;
 
@@ -172,11 +262,35 @@ if (is_post()) {
                     VALUES (?, ?, ?, ?, ?)
                 ")->execute([$oldKm, $newKm, $reason, $_user->UserID, $vehicleId]);
 
+                $auditId = (int) $_db->lastInsertId();
+                $tsStmt  = $_db->prepare("SELECT UpdatedAt FROM `ODOMETER_AUDIT_LOG` WHERE AuditID = ?");
+                $tsStmt->execute([$auditId]);
+                $auditTime = (string) ($tsStmt->fetchColumn() ?: date('Y-m-d H:i:s'));
+
                 $_db->commit();
-                temp('success', 'Odometer updated from ' . number_format($oldKm) . ' km to ' . number_format($newKm) . ' km (audit logged).');
+
+                $msg = 'Odometer updated from ' . number_format($oldKm) . ' km to ' . number_format($newKm) . ' km (audit logged).';
+                if (is_ajax()) {
+                    ajax_response('success', $msg, [
+                        'currentMileage' => $newKm,
+                        'auditLog'       => [
+                            'oldMileage' => $oldKm,
+                            'newMileage' => $newKm,
+                            'reason'     => $reason,
+                            'updatedBy'  => $_user->UserID,
+                            'updatedAt'  => $auditTime,
+                        ],
+                        'due' => build_due_payload($_db, $vehicleId, $newKm),
+                    ]);
+                }
+
+                temp('success', $msg);
                 redirect('/pages/vehicles/detail.php?id=' . urlencode($vehicleId));
             } catch (Throwable $e) {
                 $_db->rollBack();
+                if (is_ajax()) {
+                    ajax_response('error', 'Failed to update odometer. Please try again.');
+                }
                 $_err['odometer_general'] = 'Failed to update odometer: ' . $e->getMessage();
             }
         }
@@ -188,6 +302,7 @@ if (is_post()) {
         $recordedMileage = post('recorded_mileage');
         $summary         = post('service_summary');
         $docUrl          = null;
+        $savedFilePath   = null;
 
         $formServiceDate = $serviceDate;
         $formRecMileage  = $recordedMileage;
@@ -215,7 +330,9 @@ if (is_post()) {
         
         if (!empty($_FILES['diagnostic_doc']['name'])) {
             $file = $_FILES['diagnostic_doc'];
-            if ($file['error'] !== UPLOAD_ERR_OK) {
+            if ($file['error'] === UPLOAD_ERR_INI_SIZE || $file['error'] === UPLOAD_ERR_FORM_SIZE) {
+                $_err['diagnostic_doc'] = 'File exceeds upload size limit (max 5 MB).';
+            } elseif ($file['error'] !== UPLOAD_ERR_OK) {
                 $_err['diagnostic_doc'] = 'File upload failed.';
             } elseif ($file['size'] > 5 * 1024 * 1024) {
                 $_err['diagnostic_doc'] = 'File size must not exceed 5 MB.';
@@ -235,9 +352,11 @@ if (is_post()) {
                     if (!is_dir($uploadDir)) {
                         mkdir($uploadDir, 0777, true);
                     }
-                    $filename = uniqid('diag_', true) . '.' . $mimeMap[$mime];
-                    if (move_uploaded_file($file['tmp_name'], $uploadDir . '/' . $filename)) {
-                        $docUrl = '/assets/resources/uploads/diagnostics/' . $filename;
+                    $filename   = uniqid('diag_', true) . '.' . $mimeMap[$mime];
+                    $targetPath = $uploadDir . '/' . $filename;
+                    if (move_uploaded_file($file['tmp_name'], $targetPath)) {
+                        $savedFilePath = $targetPath;
+                        $docUrl        = '/assets/resources/uploads/diagnostics/' . $filename;
                     } else {
                         $_err['diagnostic_doc'] = 'Failed to save uploaded file.';
                     }
@@ -245,7 +364,14 @@ if (is_post()) {
             }
         }
 
-        if (!$_err) {
+        if ($_err) {
+            if ($savedFilePath && file_exists($savedFilePath)) {
+                @unlink($savedFilePath);
+            }
+            if (is_ajax()) {
+                ajax_response('error', 'Please fix the highlighted errors.', ['errors' => $_err]);
+            }
+        } else {
             $km = (int) $recordedMileage;
             $historyId  = generate_id('SERVICE_HISTORY');
             $scheduleId = generate_id('SERVICE_DUE_SCHEDULE');
@@ -286,10 +412,33 @@ if (is_post()) {
                 ")->execute([$scheduleId, $nextDueDate, $nextDueMileage, $newStatus, $vehicleId]);
 
                 $_db->commit();
-                temp('success', "Service record {$historyId} logged & next service due auto-calculated ({$nextDueDate} / " . number_format($nextDueMileage) . " km).");
+
+                $msg = "Service record {$historyId} logged & next service due auto-calculated ({$nextDueDate} / " . number_format($nextDueMileage) . " km).";
+                if (is_ajax()) {
+                    ajax_response('success', $msg, [
+                        'currentMileage' => $latestMileage,
+                        'due'            => build_due_payload($_db, $vehicleId, $latestMileage),
+                        'isAdmin'        => is_admin(),
+                        'history'        => [
+                            'historyId'        => $historyId,
+                            'serviceDate'      => $serviceDate,
+                            'recordedMileage'  => $km,
+                            'serviceSummary'   => $summary,
+                            'diagnosticDocUrl' => $docUrl,
+                        ],
+                    ]);
+                }
+
+                temp('success', $msg);
                 redirect('/pages/vehicles/detail.php?id=' . urlencode($vehicleId));
             } catch (Throwable $e) {
                 $_db->rollBack();
+                if ($savedFilePath && file_exists($savedFilePath)) {
+                    @unlink($savedFilePath);
+                }
+                if (is_ajax()) {
+                    ajax_response('error', 'Failed to save service record. Please try again.');
+                }
                 $_err['history_general'] = 'Failed to save service record: ' . $e->getMessage();
             }
         }
@@ -318,39 +467,84 @@ if (is_post()) {
             $_err['next_due_mileage'] = 'Target mileage must be greater than current odometer (' . number_format((int) $vehicle->CurrentMileage) . ' km).';
         }
 
-        if (!$_err) {
+        if ($_err) {
+            if (is_ajax()) {
+                ajax_response('error', 'Please fix the highlighted errors.', ['errors' => $_err]);
+            }
+        } else {
             $targetKm  = (int) $dueMileage;
             $newStatus = 'Upcoming';
             
             $techId    = is_admin() ? null : $_user->UserID;
 
-            if ($scheduleId !== '') {
-                $_db->prepare("
-                    UPDATE `SERVICE_DUE_SCHEDULE`
-                    SET NextDueDate = ?, NextDueMileage = ?, Status = ?, UpdatedByTechID = ?
-                    WHERE ScheduleID = ? AND VehicleID = ?
-                ")->execute([$dueDate, $targetKm, $newStatus, $techId, $scheduleId, $vehicleId]);
-            } else {
-                $newScheduleId = generate_id('SERVICE_DUE_SCHEDULE');
-                $_db->prepare("
-                    INSERT INTO `SERVICE_DUE_SCHEDULE` (ScheduleID, NextDueDate, NextDueMileage, Status, VehicleID, UpdatedByTechID)
-                    VALUES (?, ?, ?, ?, ?, ?)
-                ")->execute([$newScheduleId, $dueDate, $targetKm, $newStatus, $vehicleId, $techId]);
-            }
+            try {
+                if ($scheduleId !== '') {
+                    $_db->prepare("
+                        UPDATE `SERVICE_DUE_SCHEDULE`
+                        SET NextDueDate = ?, NextDueMileage = ?, Status = ?, UpdatedByTechID = ?
+                        WHERE ScheduleID = ? AND VehicleID = ?
+                    ")->execute([$dueDate, $targetKm, $newStatus, $techId, $scheduleId, $vehicleId]);
+                } else {
+                    $newScheduleId = generate_id('SERVICE_DUE_SCHEDULE');
+                    $_db->prepare("
+                        INSERT INTO `SERVICE_DUE_SCHEDULE` (ScheduleID, NextDueDate, NextDueMileage, Status, VehicleID, UpdatedByTechID)
+                        VALUES (?, ?, ?, ?, ?, ?)
+                    ")->execute([$newScheduleId, $dueDate, $targetKm, $newStatus, $vehicleId, $techId]);
+                }
 
-            temp('success', 'Service due threshold updated.');
-            redirect('/pages/vehicles/detail.php?id=' . urlencode($vehicleId));
+                if (is_ajax()) {
+                    ajax_response('success', 'Service due threshold updated.', [
+                        'due' => build_due_payload($_db, $vehicleId, (int) $vehicle->CurrentMileage),
+                    ]);
+                }
+
+                temp('success', 'Service due threshold updated.');
+                redirect('/pages/vehicles/detail.php?id=' . urlencode($vehicleId));
+            } catch (Throwable $e) {
+                if (is_ajax()) {
+                    ajax_response('error', 'Failed to update service due threshold.');
+                }
+                $_err['next_due_date'] = 'Failed to update service due threshold.';
+            }
         }
     }
 
     
     elseif ($action === 'void_history' && is_admin()) {
         $historyId = post('history_id');
-        $_db->prepare("UPDATE `SERVICE_HISTORY` SET IsVoided = 1 WHERE HistoryID = ? AND VehicleID = ?")
-            ->execute([$historyId, $vehicleId]);
+        if ($historyId === '') {
+            if (is_ajax()) {
+                ajax_response('error', 'Missing history record ID.');
+            }
+            temp('error', 'Missing history record ID.');
+            redirect('/pages/vehicles/detail.php?id=' . urlencode($vehicleId));
+        }
 
-        temp('success', "Service record {$historyId} has been voided.");
-        redirect('/pages/vehicles/detail.php?id=' . urlencode($vehicleId));
+        try {
+            $voidStmt = $_db->prepare("UPDATE `SERVICE_HISTORY` SET IsVoided = 1 WHERE HistoryID = ? AND VehicleID = ? AND IsVoided = 0");
+            $voidStmt->execute([$historyId, $vehicleId]);
+
+            if ($voidStmt->rowCount() === 0) {
+                if (is_ajax()) {
+                    ajax_response('error', 'Service record not found or already voided.');
+                }
+                temp('error', 'Service record not found or already voided.');
+                redirect('/pages/vehicles/detail.php?id=' . urlencode($vehicleId));
+            }
+
+            if (is_ajax()) {
+                ajax_response('success', "Service record {$historyId} has been voided.", ['historyId' => $historyId]);
+            }
+
+            temp('success', "Service record {$historyId} has been voided.");
+            redirect('/pages/vehicles/detail.php?id=' . urlencode($vehicleId));
+        } catch (Throwable $e) {
+            if (is_ajax()) {
+                ajax_response('error', 'Failed to void service record.');
+            }
+            temp('error', 'Failed to void service record.');
+            redirect('/pages/vehicles/detail.php?id=' . urlencode($vehicleId));
+        }
     }
 
     
@@ -360,36 +554,20 @@ if (is_post()) {
 
         temp('success', 'Vehicle profile archived.');
         redirect('/pages/vehicles/vehicle_index.php');
+    } else {
+        if (is_ajax()) {
+            ajax_response('error', 'Invalid or unauthorized action.');
+        }
     }
 }
 
 
 
 
-$dueStmt = $_db->prepare("
-    SELECT s.*, u.Username AS UpdatedByName
-    FROM `SERVICE_DUE_SCHEDULE` s
-    LEFT JOIN `USER` u ON s.UpdatedByTechID = u.UserID
-    WHERE s.VehicleID = ? AND s.Status IN ('Upcoming', 'Overdue')
-    ORDER BY s.NextDueDate ASC LIMIT 1
-");
-$dueStmt->execute([$vehicleId]);
-$activeDue = $dueStmt->fetch();
-
-
-$dueComputedStatus = null;
-$daysText          = '';
-$kmText            = '';
-if ($activeDue) {
-    $todayObj = new DateTime(date('Y-m-d'));
-    $dueObj   = new DateTime($activeDue->NextDueDate);
-    $diffDays = (int) $todayObj->diff($dueObj)->format('%r%a');
-    $diffKm   = (int) $activeDue->NextDueMileage - (int) $vehicle->CurrentMileage;
-
-    $dueComputedStatus = ($diffDays < 0 || $diffKm <= 0) ? 'Overdue' : 'Upcoming';
-    $daysText = $diffDays >= 0 ? "{$diffDays} days remaining" : abs($diffDays) . " days overdue";
-    $kmText   = $diffKm > 0 ? number_format($diffKm) . " km remaining" : number_format(abs($diffKm)) . " km past target";
-}
+$dueData           = build_due_payload($_db, $vehicleId, (int) $vehicle->CurrentMileage);
+$dueComputedStatus = $dueData['status'];
+$daysText          = $dueData['daysText'];
+$kmText            = $dueData['kmText'];
 
 
 $histSql = "SELECT * FROM `SERVICE_HISTORY` WHERE VehicleID = ?";
@@ -414,13 +592,13 @@ require __DIR__ . '/../_header.php';
 <div class="page-container">
     <div class="section-header">
         <div class="section-heading">
-            <h1 class="section-title">
+            <h1 class="section-title" id="vehicleTitleHeading">
                 <?= encode($vehicle->LicensePlate) ?> &bull; <?= encode($vehicle->Make . ' ' . $vehicle->Model) ?>
             </h1>
             <p class="section-subtitle">
                 ID: <strong class="text-cyan"><?= encode($vehicle->VehicleID) ?></strong>
-                &bull; VIN: <span style="font-family: monospace;"><?= encode($vehicle->VIN) ?></span>
-                &bull; Owner: <strong><?= encode($vehicle->OwnerName) ?></strong>
+                &bull; VIN: <span id="vehicleVinText" style="font-family: monospace;"><?= encode($vehicle->VIN) ?></span>
+                &bull; Owner: <strong id="vehicleOwnerText"><?= encode($vehicle->OwnerName) ?></strong>
                 <?php if ((int) $vehicle->IsActive === 0): ?>
                     &bull; <span class="status-pill status-danger">Archived</span>
                 <?php endif; ?>
@@ -448,54 +626,55 @@ require __DIR__ . '/../_header.php';
         <section class="card-panel">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
                 <h2 class="section-title" style="font-size: 1.35rem;">Automated Service Due</h2>
-                <?php if ($dueComputedStatus): ?>
-                    <span class="status-pill <?= $dueComputedStatus === 'Overdue' ? 'status-open-job' : 'status-available' ?>">
-                        <?= encode($dueComputedStatus) ?>
-                    </span>
+                <span id="dueStatusBadge"
+                      class="status-pill <?= $dueComputedStatus === 'Overdue' ? 'status-open-job' : 'status-available' ?>"<?= $dueComputedStatus ? '' : ' hidden' ?>>
+                    <?= encode($dueComputedStatus ?? '') ?>
+                </span>
+            </div>
+
+            <div id="dueSummaryContent">
+                <?php if ($dueData['hasDue']): ?>
+                    <div class="inspect-summary" style="margin-bottom: 16px;">
+                        <div>
+                            <span>Next Due Date</span>
+                            <strong><?= encode($dueData['nextDueDate']) ?></strong>
+                            <small class="text-muted"><?= encode($daysText) ?></small>
+                        </div>
+                        <div>
+                            <span>Target Mileage</span>
+                            <strong><?= number_format((int) $dueData['nextDueMileage']) ?> km</strong>
+                            <small class="text-muted"><?= encode($kmText) ?></small>
+                        </div>
+                    </div>
+                    <?php if ($dueData['updatedByName']): ?>
+                        <p class="text-muted" style="font-size: 0.78rem; margin-bottom: 12px;">
+                            Manually overridden by: <?= encode($dueData['updatedByName']) ?>
+                        </p>
+                    <?php endif; ?>
+                <?php else: ?>
+                    <p class="text-muted" style="margin-bottom: 16px;">
+                        No active due schedule yet. Log a completed service below to auto-calculate (+6 months / +5,000 km).
+                    </p>
                 <?php endif; ?>
             </div>
 
-            <?php if ($activeDue): ?>
-                <div class="inspect-summary" style="margin-bottom: 16px;">
-                    <div>
-                        <span>Next Due Date</span>
-                        <strong><?= encode($activeDue->NextDueDate) ?></strong>
-                        <small class="text-muted"><?= encode($daysText) ?></small>
-                    </div>
-                    <div>
-                        <span>Target Mileage</span>
-                        <strong><?= number_format((int) $activeDue->NextDueMileage) ?> km</strong>
-                        <small class="text-muted"><?= encode($kmText) ?></small>
-                    </div>
-                </div>
-                <?php if ($activeDue->UpdatedByName): ?>
-                    <p class="text-muted" style="font-size: 0.78rem; margin-bottom: 12px;">
-                        Manually overridden by: <?= encode($activeDue->UpdatedByName) ?>
-                    </p>
-                <?php endif; ?>
-            <?php else: ?>
-                <p class="text-muted" style="margin-bottom: 16px;">
-                    No active due schedule yet. Log a completed service below to auto-calculate (+6 months / +5,000 km).
-                </p>
-            <?php endif; ?>
-
             <?php if ($isStaff && (int) $vehicle->IsActive === 1): ?>
-                <form method="post" novalidate>
+                <form method="post" id="overrideDueForm" novalidate>
                     <input type="hidden" name="action" value="override_due">
-                    <input type="hidden" name="schedule_id" value="<?= encode($activeDue->ScheduleID ?? '') ?>">
+                    <input type="hidden" name="schedule_id" id="overrideScheduleId" value="<?= encode($dueData['scheduleId']) ?>">
                     <div class="form-grid-2">
                         <div class="form-row">
                             <label class="form-label" for="next_due_date">Override Due Date</label>
                             <input type="date" id="next_due_date" name="next_due_date" class="form-input"
                                    min="<?= date('Y-m-d') ?>"
-                                   value="<?= encode($formDueDate ?? ($activeDue && $activeDue->NextDueDate >= date('Y-m-d') ? $activeDue->NextDueDate : date('Y-m-d', strtotime('+6 months')))) ?>" required>
+                                   value="<?= encode($formDueDate ?? ($dueData['hasDue'] && $dueData['nextDueDate'] >= date('Y-m-d') ? $dueData['nextDueDate'] : date('Y-m-d', strtotime('+6 months')))) ?>" required>
                             <?php err('next_due_date'); ?>
                         </div>
                         <div class="form-row">
                             <label class="form-label" for="next_due_mileage">Override Mileage (km)</label>
                             <input type="number" id="next_due_mileage" name="next_due_mileage" class="form-input"
                                    min="<?= (int) $vehicle->CurrentMileage + 1 ?>" max="<?= MAX_VEHICLE_MILEAGE + 5000 ?>"
-                                   value="<?= encode($formDueMileage ?? ($activeDue && (int) $activeDue->NextDueMileage > (int) $vehicle->CurrentMileage ? $activeDue->NextDueMileage : ((int) $vehicle->CurrentMileage + 5000))) ?>" required>
+                                   value="<?= encode($formDueMileage ?? ($dueData['hasDue'] && (int) $dueData['nextDueMileage'] > (int) $vehicle->CurrentMileage ? $dueData['nextDueMileage'] : ((int) $vehicle->CurrentMileage + 5000))) ?>" required>
                             <?php err('next_due_mileage'); ?>
                         </div>
                     </div>
@@ -506,7 +685,7 @@ require __DIR__ . '/../_header.php';
 
         <section class="card-panel">
             <h2 class="section-title" style="font-size: 1.35rem; margin-bottom: 12px;">Current Odometer</h2>
-            <div class="kpi-value" style="font-size: 2.3rem; color: var(--accent-cyan); margin-bottom: 14px;">
+            <div class="kpi-value" id="currentOdometerDisplay" style="font-size: 2.3rem; color: var(--accent-cyan); margin-bottom: 14px;">
                 <?= number_format((int) $vehicle->CurrentMileage) ?> km
             </div>
 
@@ -515,7 +694,7 @@ require __DIR__ . '/../_header.php';
             <?php endif; ?>
 
             <?php if ($isStaff && (int) $vehicle->IsActive === 1): ?>
-                <form method="post" novalidate>
+                <form method="post" id="correctOdometerForm" novalidate>
                     <input type="hidden" name="action" value="correct_odometer">
                     <div class="form-row">
                         <label class="form-label" for="new_mileage">Correct / Update Mileage (km)</label>
@@ -598,7 +777,7 @@ require __DIR__ . '/../_header.php';
                 <?php if (!empty($_err['history_general'])): ?>
                     <div class="alert alert-error" style="margin-bottom: 12px;"><?= encode($_err['history_general']) ?></div>
                 <?php endif; ?>
-                <form method="post" enctype="multipart/form-data" novalidate>
+                <form method="post" id="addServiceRecordForm" enctype="multipart/form-data" novalidate>
                     <input type="hidden" name="action" value="add_service_record">
                     <div class="form-grid-2">
                         <div class="form-row">
@@ -655,13 +834,13 @@ require __DIR__ . '/../_header.php';
                             <?php if (is_admin()): ?><th class="text-right">Action</th><?php endif; ?>
                         </tr>
                     </thead>
-                    <tbody>
+                    <tbody id="serviceHistoryBody">
                         <?php if (!$histories): ?>
                             <tr><td colspan="<?= is_admin() ? 7 : 6 ?>" class="table-empty">No service history records found.</td></tr>
                         <?php else: ?>
                             <?php foreach ($histories as $h): ?>
                                 <?php $voided = (int) $h->IsVoided === 1; ?>
-                                <tr style="<?= $voided ? 'opacity: 0.55;' : '' ?>">
+                                <tr data-history-id="<?= encode($h->HistoryID) ?>" style="<?= $voided ? 'opacity: 0.55;' : '' ?>">
                                     <td><span class="bay-chip"><?= encode($h->HistoryID) ?></span></td>
                                     <td><?= encode($h->ServiceDate) ?></td>
                                     <td><?= number_format((int) $h->RecordedMileage) ?> km</td>
@@ -681,7 +860,7 @@ require __DIR__ . '/../_header.php';
                                     <?php if (is_admin()): ?>
                                         <td class="text-right">
                                             <?php if (!$voided): ?>
-                                                <form method="post" style="display:inline;" onsubmit="return confirm('Void this erroneous history record?');">
+                                                <form method="post" class="void-history-form" style="display:inline;">
                                                     <input type="hidden" name="action" value="void_history">
                                                     <input type="hidden" name="history_id" value="<?= encode($h->HistoryID) ?>">
                                                     <button type="submit" class="btn-table btn-danger">Void</button>
@@ -715,7 +894,7 @@ require __DIR__ . '/../_header.php';
                             <th>Timestamp</th>
                         </tr>
                     </thead>
-                    <tbody>
+                    <tbody id="odometerAuditBody">
                         <?php if (!$auditLogs): ?>
                             <tr><td colspan="5" class="table-empty">No odometer corrections logged.</td></tr>
                         <?php else: ?>

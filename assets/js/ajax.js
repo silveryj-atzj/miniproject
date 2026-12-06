@@ -415,3 +415,304 @@ $(() => {
         });
     });
 });
+
+
+// Vehicle detail page full AJAX handlers (edit vehicle, odometer, service due, service record upload, void)
+$(() => {
+    const $odoDisplay = $('#currentOdometerDisplay');
+    if (!$odoDisplay.length) return;
+
+    const endpointUrl = window.location.href;
+
+    function renderServiceDue(due) {
+        if (!due) return;
+
+        const $badge   = $('#dueStatusBadge');
+        const $summary = $('#dueSummaryContent');
+
+        if (due.hasDue && due.status) {
+            $badge
+                .text(due.status)
+                .removeClass('status-open-job status-available')
+                .addClass(due.status === 'Overdue' ? 'status-open-job' : 'status-available')
+                .prop('hidden', false);
+
+            let html = `
+                <div class="inspect-summary" style="margin-bottom: 16px;">
+                    <div>
+                        <span>Next Due Date</span>
+                        <strong>${escapeHtml(due.nextDueDate)}</strong>
+                        <small class="text-muted">${escapeHtml(due.daysText)}</small>
+                    </div>
+                    <div>
+                        <span>Target Mileage</span>
+                        <strong>${Number(due.nextDueMileage).toLocaleString()} km</strong>
+                        <small class="text-muted">${escapeHtml(due.kmText)}</small>
+                    </div>
+                </div>
+            `;
+            if (due.updatedByName) {
+                html += `
+                    <p class="text-muted" style="font-size: 0.78rem; margin-bottom: 12px;">
+                        Manually overridden by: ${escapeHtml(due.updatedByName)}
+                    </p>
+                `;
+            }
+            $summary.html(html);
+        } else {
+            $badge.prop('hidden', true).text('');
+            $summary.html(`
+                <p class="text-muted" style="margin-bottom: 16px;">
+                    No active due schedule yet. Log a completed service below to auto-calculate (+6 months / +5,000 km).
+                </p>
+            `);
+        }
+
+        $('#overrideScheduleId').val(due.scheduleId || '');
+        const $dueDateInput = $('#next_due_date');
+        const minDate       = $dueDateInput.attr('min') || '';
+        if (due.nextDueDate && (!minDate || due.nextDueDate >= minDate)) {
+            $dueDateInput.val(due.nextDueDate);
+        }
+        if (due.nextDueMileage) {
+            const currentMin = Number($('#next_due_mileage').attr('min') || 0);
+            if (Number(due.nextDueMileage) >= currentMin) {
+                $('#next_due_mileage').val(due.nextDueMileage);
+            }
+        }
+    }
+
+    function syncMileageUI(newMileage) {
+        const km = Number(newMileage);
+        if (Number.isNaN(km)) return;
+
+        $odoDisplay.text(`${km.toLocaleString()} km`);
+        $('#new_mileage').val(km);
+        $('#recorded_mileage').val(km);
+
+        const $dueKm = $('#next_due_mileage');
+        if ($dueKm.length) {
+            $dueKm.attr('min', km + 1);
+            if (Number($dueKm.val()) <= km) {
+                $dueKm.val(km + 5000);
+            }
+        }
+    }
+
+    // 1. Update Vehicle Profile & Ownership
+    const $updateVehicleForm = $('#updateVehicleForm');
+    if ($updateVehicleForm.length) {
+        $updateVehicleForm.on('submit', function (e) {
+            e.preventDefault();
+            const $btn = $updateVehicleForm.find('button[type="submit"]');
+            clearFormHints($updateVehicleForm);
+            setButtonLoading($btn, true, 'Updating...');
+
+            $.ajax({
+                url: endpointUrl,
+                method: 'POST',
+                data: $updateVehicleForm.serialize(),
+                dataType: 'json',
+            }).done((res) => {
+                if (res.status === 'success') {
+                    if (res.vehicle) {
+                        $('#vehicleTitleHeading').text(`${res.vehicle.plate} \u2022 ${res.vehicle.make} ${res.vehicle.model}`);
+                        $('#vehicleVinText').text(res.vehicle.vin);
+                        $('#vehicleOwnerText').text(res.vehicle.ownerName);
+                        document.title = `${res.vehicle.plate} \u2014 Vehicle Detail`;
+                    }
+                    showAjaxNotification('success', res.message || 'Vehicle updated.');
+                } else {
+                    handleAjaxResponseError(res, $updateVehicleForm, 'Failed to update vehicle.');
+                }
+            }).fail((xhr) => {
+                handleAjaxNetworkFail(xhr, 'Network error while updating vehicle.');
+            }).always(() => {
+                setButtonLoading($btn, false);
+            });
+        });
+    }
+
+    // 2. Correct / Update Odometer
+    const $odoForm = $('#correctOdometerForm');
+    if ($odoForm.length) {
+        $odoForm.on('submit', function (e) {
+            e.preventDefault();
+            const $btn = $odoForm.find('button[type="submit"]');
+            clearFormHints($odoForm);
+            setButtonLoading($btn, true, 'Saving...');
+
+            $.ajax({
+                url: endpointUrl,
+                method: 'POST',
+                data: $odoForm.serialize(),
+                dataType: 'json',
+            }).done((res) => {
+                if (res.status === 'success') {
+                    syncMileageUI(res.currentMileage);
+                    renderServiceDue(res.due);
+                    $('#reason').val('');
+
+                    if (res.auditLog) {
+                        const $auditBody = $('#odometerAuditBody');
+                        $auditBody.find('.table-empty').closest('tr').remove();
+                        const rowHtml = `
+                            <tr>
+                                <td>${Number(res.auditLog.oldMileage).toLocaleString()} km</td>
+                                <td><strong class="text-cyan">${Number(res.auditLog.newMileage).toLocaleString()} km</strong></td>
+                                <td>${escapeHtml(res.auditLog.reason)}</td>
+                                <td>${escapeHtml(res.auditLog.updatedBy)}</td>
+                                <td class="text-muted">${escapeHtml(res.auditLog.updatedAt)}</td>
+                            </tr>
+                        `;
+                        $auditBody.prepend(rowHtml);
+                    }
+
+                    showAjaxNotification('success', res.message || 'Odometer updated.');
+                } else {
+                    handleAjaxResponseError(res, $odoForm, 'Failed to update odometer.');
+                }
+            }).fail((xhr) => {
+                handleAjaxNetworkFail(xhr, 'Network error while updating odometer.');
+            }).always(() => {
+                setButtonLoading($btn, false);
+            });
+        });
+    }
+
+    // 3. Override Service Due Threshold
+    const $dueForm = $('#overrideDueForm');
+    if ($dueForm.length) {
+        $dueForm.on('submit', function (e) {
+            e.preventDefault();
+            const $btn = $dueForm.find('button[type="submit"]');
+            clearFormHints($dueForm);
+            setButtonLoading($btn, true, 'Updating...');
+
+            $.ajax({
+                url: endpointUrl,
+                method: 'POST',
+                data: $dueForm.serialize(),
+                dataType: 'json',
+            }).done((res) => {
+                if (res.status === 'success') {
+                    renderServiceDue(res.due);
+                    showAjaxNotification('success', res.message || 'Service due updated.');
+                } else {
+                    handleAjaxResponseError(res, $dueForm, 'Failed to update due threshold.');
+                }
+            }).fail((xhr) => {
+                handleAjaxNetworkFail(xhr, 'Network error while updating due threshold.');
+            }).always(() => {
+                setButtonLoading($btn, false);
+            });
+        });
+    }
+
+    // 4. Add Completed Service Record (with FormData file upload)
+    const $serviceForm = $('#addServiceRecordForm');
+    if ($serviceForm.length) {
+        $serviceForm.on('submit', function (e) {
+            e.preventDefault();
+            const $btn     = $serviceForm.find('button[type="submit"]');
+            const formData = new FormData(this);
+            clearFormHints($serviceForm);
+            setButtonLoading($btn, true, 'Logging...');
+
+            $.ajax({
+                url: endpointUrl,
+                method: 'POST',
+                data: formData,
+                processData: false,
+                contentType: false,
+                dataType: 'json',
+            }).done((res) => {
+                if (res.status === 'success') {
+                    $('#service_summary').val('');
+                    $('#diagnostic_doc').val('');
+                    syncMileageUI(res.currentMileage);
+                    renderServiceDue(res.due);
+
+                    if (res.history) {
+                        const h = res.history;
+                        const $histBody = $('#serviceHistoryBody');
+                        $histBody.find('.table-empty').closest('tr').remove();
+
+                        const attachHtml = h.diagnosticDocUrl
+                            ? `<a href="${escapeHtml(h.diagnosticDocUrl)}" target="_blank" class="btn-table btn-inspect">View File</a>`
+                            : '<span class="text-muted">\u2014</span>';
+
+                        const adminCellHtml = res.isAdmin
+                            ? `
+                                <td class="text-right">
+                                    <form method="post" class="void-history-form" style="display:inline;">
+                                        <input type="hidden" name="action" value="void_history">
+                                        <input type="hidden" name="history_id" value="${escapeHtml(h.historyId)}">
+                                        <button type="submit" class="btn-table btn-danger">Void</button>
+                                    </form>
+                                </td>
+                            `
+                            : '';
+
+                        const rowHtml = `
+                            <tr data-history-id="${escapeHtml(h.historyId)}">
+                                <td><span class="bay-chip">${escapeHtml(h.historyId)}</span></td>
+                                <td>${escapeHtml(h.serviceDate)}</td>
+                                <td>${Number(h.recordedMileage).toLocaleString()} km</td>
+                                <td>${escapeHtml(h.serviceSummary)}</td>
+                                <td>${attachHtml}</td>
+                                <td><span class="status-pill status-available">Verified</span></td>
+                                ${adminCellHtml}
+                            </tr>
+                        `;
+                        $histBody.prepend(rowHtml);
+                    }
+
+                    showAjaxNotification('success', res.message || 'Service record logged.');
+                } else {
+                    handleAjaxResponseError(res, $serviceForm, 'Failed to save service record.');
+                }
+            }).fail((xhr) => {
+                handleAjaxNetworkFail(xhr, 'Network error while logging service record.');
+            }).always(() => {
+                setButtonLoading($btn, false);
+            });
+        });
+    }
+
+    // 5. Void Service History Record (Admin only, delegated for dynamically added rows)
+    $(document).on('submit', '.void-history-form', function (e) {
+        e.preventDefault();
+        if (!window.confirm('Void this erroneous history record?')) {
+            return;
+        }
+
+        const $form = $(this);
+        const $btn  = $form.find('button[type="submit"]');
+        const $row  = $form.closest('tr');
+        setButtonLoading($btn, true, 'Voiding...');
+
+        $.ajax({
+            url: endpointUrl,
+            method: 'POST',
+            data: $form.serialize(),
+            dataType: 'json',
+        }).done((res) => {
+            if (res.status === 'success') {
+                $row.css('opacity', '0.55');
+                $row.find('.status-pill')
+                    .removeClass('status-available')
+                    .addClass('status-danger')
+                    .text('Voided');
+                $form.closest('td').html('<span class="text-muted">Voided</span>');
+                showAjaxNotification('success', res.message || 'Service record voided.');
+            } else {
+                setButtonLoading($btn, false);
+                handleAjaxResponseError(res, null, 'Failed to void service record.');
+            }
+        }).fail((xhr) => {
+            setButtonLoading($btn, false);
+            handleAjaxNetworkFail(xhr, 'Network error while voiding service record.');
+        });
+    });
+});
