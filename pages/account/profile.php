@@ -83,6 +83,7 @@ if (is_post()) {
         }
     } elseif ($action === 'upload_avatar') {
         $savedPath = null;
+        $newUrl    = null;
 
         if (empty($_FILES['avatar']['name'])) {
             $_err['avatar'] = 'Please choose or drop an image file first.';
@@ -123,9 +124,9 @@ if (is_post()) {
             }
         }
 
-        if ($_err) {
+        if ($_err || $newUrl === null) {
             if (is_ajax()) {
-                ajax_response('error', $_err['avatar'], ['errors' => $_err]);
+                ajax_response('error', $_err['avatar'] ?? 'Avatar upload failed.', ['errors' => $_err]);
             }
         } else {
             $oldUrl = $_user->AvatarUrl ?? null;
