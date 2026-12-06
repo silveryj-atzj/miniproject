@@ -544,7 +544,7 @@ require __DIR__ . '/../_header.php';
         <div class="detail-grid">
             <section class="card-panel">
                 <h2 class="section-title" style="font-size: 1.35rem; margin-bottom: 14px;">Edit Vehicle &amp; Ownership</h2>
-                <form method="post" novalidate>
+                <form method="post" id="updateVehicleForm" data-vehicle-check data-exclude-id="<?= encode($vehicleId) ?>" novalidate>
                     <input type="hidden" name="action" value="update_vehicle">
                     <div class="form-row">
                         <label class="form-label" for="customer_id">Owner (Transfer Ownership)</label>

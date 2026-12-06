@@ -228,7 +228,7 @@ require __DIR__ . '/../_header.php';
             <h2 class="modal-title" id="registerVehicleModalTitle">+ Register Vehicle</h2>
             <button type="button" class="modal-close" data-close-modal="registerVehicleModal" aria-label="Close modal">&times;</button>
         </div>
-        <form method="post" class="modal-body" novalidate>
+        <form method="post" id="registerVehicleForm" class="modal-body" data-vehicle-check novalidate>
             <?php if ($isStaff): ?>
                 <div class="form-row">
                     <label class="form-label" for="customer_id">Vehicle Owner (Customer)</label>

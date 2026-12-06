@@ -32,6 +32,11 @@ function is_post(): bool
     return $_SERVER['REQUEST_METHOD'] === 'POST';
 }
 
+function is_ajax(): bool
+{
+    return strtolower($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'xmlhttprequest';
+}
+
 function get(string $key, $default = '')
 {
     $value = $_GET[$key] ?? $default;
@@ -143,6 +148,9 @@ function auth(string ...$roles): void
     global $_user, $_db;
 
     if (!$_user) {
+        if (is_ajax()) {
+            ajax_response('error', 'Session expired. Please sign in again.', ['redirect' => '/pages/account/login.php']);
+        }
         temp('error', 'Please log in first.');
         redirect('/pages/account/login.php');
     }
@@ -156,6 +164,9 @@ function auth(string ...$roles): void
         if (!$fresh || strcasecmp($fresh->AccountStatus, 'Active') !== 0) {
             unset($_SESSION['user']);
             $_user = null;
+            if (is_ajax()) {
+                ajax_response('error', 'Your account has been deactivated.', ['redirect' => '/pages/account/login.php']);
+            }
             temp('error', 'Your account is deactivated.');
             redirect('/pages/account/login.php');
         }
@@ -167,6 +178,9 @@ function auth(string ...$roles): void
     if ($roles) {
         $allowed = array_map('strtolower', $roles);
         if (!in_array(strtolower($_user->Role), $allowed, true)) {
+            if (is_ajax()) {
+                ajax_response('error', 'Access denied.', ['redirect' => '/index.php']);
+            }
             temp('error', 'Access denied.');
             redirect('/index.php');
         }

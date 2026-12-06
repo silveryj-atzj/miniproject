@@ -11,9 +11,7 @@ $(() => {
 
     if (!$tableBody.length) return;
 
-    function escapeHtml(text) {
-        return $('<div>').text(text ?? '').html();
-    }
+    let latestVehicleReq = 0;
 
     function renderDueBadge(v) {
         if (!v.ComputedDueStatus) {
@@ -30,12 +28,15 @@ $(() => {
     }
 
     function fetchVehicles() {
+        const reqId    = ++latestVehicleReq;
         const q        = $searchInput.val().trim();
         const archived = $archivedCheck.length && $archivedCheck.is(':checked') ? '1' : '0';
 
         $.getJSON('/api/vehicles/search.php', { q, archived }, (res) => {
+            if (reqId !== latestVehicleReq) return;
+
             if (res.status !== 'success') {
-                showAjaxNotification('error', res.message || 'Failed to search vehicles.');
+                handleAjaxResponseError(res, null, 'Failed to search vehicles.');
                 return;
             }
 
@@ -69,10 +70,13 @@ $(() => {
             }).join('');
 
             $tableBody.html(html);
-        }).fail(() => {
-            showAjaxNotification('error', 'Network error while searching.');
+        }).fail((xhr) => {
+            if (reqId !== latestVehicleReq) return;
+            handleAjaxNetworkFail(xhr, 'Network error while searching.');
         });
     }
+
+    window.refreshVehiclesTable = fetchVehicles;
 
     let searchTimer = null;
     $searchInput.on('input', () => {
@@ -81,4 +85,101 @@ $(() => {
     });
 
     $archivedCheck.on('change', fetchVehicles);
+});
+
+// Real-time account field uniqueness validation
+$(() => {
+    const $forms = $('form[data-account-check]');
+    if (!$forms.length) return;
+
+    $forms.find('input[name="username"], input[name="email"], input[name="phone"]').each(function () {
+        const $input = $(this);
+        const field  = $input.attr('name');
+        let timer    = null;
+
+        function runCheck() {
+            const val = $input.val().trim();
+            if (!val) {
+                setFieldHint($input, '', '');
+                return;
+            }
+
+            $.getJSON('/api/account/check_unique.php', { field, value: val }, (res) => {
+                if ($input.val().trim() !== val) return;
+
+                if (res.status === 'success') {
+                    setFieldHint($input, 'ok', res.message || 'Available');
+                } else {
+                    setFieldHint($input, 'err', res.message || 'Invalid value.');
+                }
+            }).fail(() => {
+                if ($input.val().trim() !== val) return;
+                setFieldHint($input, 'err', 'Unable to verify right now.');
+            });
+        }
+
+        $input.on('input', () => {
+            clearTimeout(timer);
+            timer = setTimeout(runCheck, 300);
+        });
+
+        $input.on('blur', () => {
+            clearTimeout(timer);
+            runCheck();
+        });
+    });
+});
+
+// Real-time vehicle plate & VIN uniqueness validation
+$(() => {
+    const $forms = $('form[data-vehicle-check]');
+    if (!$forms.length) return;
+
+    $forms.each(function () {
+        const $form     = $(this);
+        const excludeId = $form.data('exclude-id') || '';
+
+        $form.find('input[name="license_plate"], input[name="vin"]').each(function () {
+            const $input = $(this);
+            const field  = $input.attr('name');
+            let timer    = null;
+
+            function runCheck() {
+                const val = $input.val().trim().toUpperCase();
+                if (!val) {
+                    setFieldHint($input, '', '');
+                    return;
+                }
+
+                $.getJSON('/api/vehicles/check_unique.php', {
+                    field,
+                    value: val,
+                    exclude_id: excludeId,
+                }, (res) => {
+                    if ($input.val().trim().toUpperCase() !== val) return;
+
+                    if (res.status === 'success') {
+                        setFieldHint($input, 'ok', res.message || 'Available');
+                    } else if (res.redirect) {
+                        handleAjaxResponseError(res, null, 'Session expired.');
+                    } else {
+                        setFieldHint($input, 'err', res.message || 'Invalid value.');
+                    }
+                }).fail(() => {
+                    if ($input.val().trim().toUpperCase() !== val) return;
+                    setFieldHint($input, 'err', 'Unable to verify right now.');
+                });
+            }
+
+            $input.on('input', () => {
+                clearTimeout(timer);
+                timer = setTimeout(runCheck, 300);
+            });
+
+            $input.on('blur', () => {
+                clearTimeout(timer);
+                runCheck();
+            });
+        });
+    });
 });

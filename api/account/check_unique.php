@@ -1,6 +1,10 @@
 <?php
 require_once __DIR__ . '/../../pages/_base.php';
 
+if (!is_get()) {
+    ajax_response('error', 'Method not allowed.', ['available' => false]);
+}
+
 $field = get('field', '');
 $value = get('value', '');
 
@@ -40,8 +44,12 @@ if ($field === 'phone' && !preg_match('/^(?:60|0)1[0-9]-?[0-9]{7,8}$/', $value))
 // 2. 如果是已登录的普通用户（在 profile.php 改自己资料），排除掉自己的 UserID
 $excludeId = ($_user && !is_admin()) ? $_user->UserID : null;
 
-if (!is_unique($value, 'USER', $fieldMap[$field], $excludeId)) {
-    ajax_response('error', 'Already registered / taken.', ['available' => false]);
+try {
+    if (!is_unique($value, 'USER', $fieldMap[$field], $excludeId)) {
+        ajax_response('error', 'Already registered / taken.', ['available' => false]);
+    }
+} catch (Throwable $e) {
+    ajax_response('error', 'Unable to verify availability right now.', ['available' => false]);
 }
 
 ajax_response('success', 'Available', ['available' => true]);
