@@ -1,0 +1,718 @@
+<?php
+require_once __DIR__ . '/_wo_helpers.php';
+auth('Admin', 'Technician', 'Customer');
+
+$isCustomer = strcasecmp($_user->Role, 'Customer') === 0;
+$isStaff    = !$isCustomer;
+
+// Customer's active registered vehicles for booking dropdown
+$myVehicles = [];
+if ($isCustomer) {
+    $vStmt = $_db->prepare("
+        SELECT VehicleID, LicensePlate, Make, Model, Year, CurrentMileage
+        FROM `VEHICLE`
+        WHERE CustomerID = ? AND IsActive = 1
+        ORDER BY VehicleID DESC
+    ");
+    $vStmt->execute([$_user->UserID]);
+    $myVehicles = $vStmt->fetchAll();
+}
+
+// Available bays for technician claiming / walk-in
+$availableBays = [];
+if ($isStaff) {
+    $availableBays = $_db->query("
+        SELECT BayID, BayName, BayType, WeightCapacityKg
+        FROM `SERVICE_BAY`
+        WHERE IsArchived = 0 AND BayStatus = 'Available'
+        ORDER BY BayID ASC
+    ")->fetchAll();
+}
+
+if (is_post()) {
+    $action = post('action');
+
+    if ($action === 'create_booking' && $isCustomer) {
+        $vehicleId     = post('vehicle_id');
+        $serviceScope  = post('service_scope');
+        $preferredSlot = post('preferred_slot');
+        $estHours      = post('estimated_hours', '1.50');
+
+        $vStmt = $_db->prepare("SELECT * FROM `VEHICLE` WHERE VehicleID = ? AND CustomerID = ? AND IsActive = 1");
+        $vStmt->execute([$vehicleId, $_user->UserID]);
+        $veh = $vStmt->fetch();
+
+        if (!$veh) {
+            $_err['vehicle_id'] = 'Please select one of your active registered vehicles.';
+        }
+        if ($serviceScope === '') {
+            $_err['service_scope'] = 'Desired service scope is required.';
+        } elseif (strlen($serviceScope) > 255) {
+            $_err['service_scope'] = 'Service scope must not exceed 255 characters.';
+        }
+
+        $slotFormatted = str_replace('T', ' ', $preferredSlot);
+        if (strlen($slotFormatted) === 16) {
+            $slotFormatted .= ':00';
+        }
+        $slotTs = strtotime($slotFormatted);
+        if ($preferredSlot === '' || $slotTs === false) {
+            $_err['preferred_slot'] = 'Please choose a valid appointment date & time.';
+        } elseif ($slotTs < time() - 300) {
+            $_err['preferred_slot'] = 'Appointment slot cannot be in the past.';
+        }
+
+        if (!is_numeric($estHours) || (float) $estHours <= 0 || (float) $estHours > 48) {
+            $estHours = 1.50;
+        }
+
+        if ($_err) {
+            if (is_ajax()) {
+                ajax_response('error', reset($_err), ['errors' => $_err]);
+            }
+        } else {
+            try {
+                $woId = generate_id('WORK_ORDER');
+                $_db->prepare("
+                    INSERT INTO `WORK_ORDER`
+                    (WorkOrderID, VehicleID, CustomerID, TechnicianID, BayID, IsWalkIn, CustomerName, CustomerPhone, CustomerEmail, LicensePlate, IntakeMileage, ServiceScope, PreferredSlot, WorkOrderStatus, QcReworkRequired, EstimatedHours)
+                    VALUES (?, ?, ?, NULL, NULL, 0, ?, ?, ?, ?, ?, ?, ?, 'Pending', 0, ?)
+                ")->execute([
+                    $woId,
+                    $veh->VehicleID,
+                    $_user->UserID,
+                    $_user->Username,
+                    $_user->PhoneNumber,
+                    $_user->Email,
+                    $veh->LicensePlate,
+                    (int) $veh->CurrentMileage,
+                    $serviceScope,
+                    date('Y-m-d H:i:s', $slotTs),
+                    round((float) $estHours, 2),
+                ]);
+
+                dispatch_wo_notification(
+                    $_db,
+                    $woId,
+                    $_user->Email,
+                    $_user->PhoneNumber,
+                    $_user->Username,
+                    'Booking Requested',
+                    "Your service booking {$woId} for {$veh->LicensePlate} ({$serviceScope}) has been queued."
+                );
+
+                ajax_response('success', "Booking request {$woId} created and added to the workshop queue.", ['workOrderId' => $woId]);
+            } catch (Throwable $e) {
+                ajax_response('error', 'Failed to submit booking request.');
+            }
+        }
+    } elseif ($action === 'claim_booking' && $isStaff) {
+        $woId          = post('work_order_id');
+        $bayId         = post('bay_id');
+        $intakeMileage = post('intake_mileage');
+        $estHours      = post('estimated_hours', '2.00');
+        $custName      = post('customer_name');
+        $custPhone     = post('customer_phone');
+        $custEmail     = post('customer_email');
+
+        if ($woId === '' || $bayId === '') {
+            ajax_response('error', 'Work order and service bay are required.');
+        }
+        if ($custName === '' || $custPhone === '' || $custEmail === '') {
+            ajax_response('error', 'Customer Full Name, Phone Number, and Email Address are required.');
+        }
+        if (!filter_var($custEmail, FILTER_VALIDATE_EMAIL)) {
+            ajax_response('error', 'Invalid customer email format.');
+        }
+        if ($intakeMileage === '' || !ctype_digit((string) $intakeMileage) || (int) $intakeMileage < 0) {
+            ajax_response('error', 'Intake mileage must be a valid non-negative integer.');
+        }
+        $estHrs = (is_numeric($estHours) && (float) $estHours > 0) ? round((float) $estHours, 2) : 2.00;
+        $eta    = date('Y-m-d H:i:s', time() + (int) round($estHrs * 3600));
+
+        $_db->beginTransaction();
+        try {
+            $woStmt = $_db->prepare("SELECT * FROM `WORK_ORDER` WHERE WorkOrderID = ? FOR UPDATE");
+            $woStmt->execute([$woId]);
+            $wo = $woStmt->fetch();
+            if (!$wo || $wo->WorkOrderStatus !== 'Pending') {
+                $_db->rollBack();
+                ajax_response('error', 'This booking has already been claimed or cancelled.');
+            }
+
+            // Lock selected bay row to prevent double-booking
+            $bayStmt = $_db->prepare("SELECT BayStatus, IsArchived, BayName FROM `SERVICE_BAY` WHERE BayID = ? FOR UPDATE");
+            $bayStmt->execute([$bayId]);
+            $bay = $bayStmt->fetch();
+            if (!$bay || (int) $bay->IsArchived === 1 || $bay->BayStatus !== 'Available') {
+                $_db->rollBack();
+                ajax_response('error', "Double-booking prevented: Bay {$bayId} is no longer Available.");
+            }
+
+            $_db->prepare("UPDATE `SERVICE_BAY` SET BayStatus = 'Occupied' WHERE BayID = ?")->execute([$bayId]);
+            $_db->prepare("
+                UPDATE `WORK_ORDER`
+                SET TechnicianID = ?, BayID = ?, CustomerName = ?, CustomerPhone = ?, CustomerEmail = ?,
+                    IntakeMileage = ?, EstimatedHours = ?, EstimatedCompletionTime = ?,
+                    StartedAt = NOW(), WorkOrderStatus = 'Checked In'
+                WHERE WorkOrderID = ?
+            ")->execute([
+                $_user->UserID,
+                $bayId,
+                $custName,
+                $custPhone,
+                $custEmail,
+                (int) $intakeMileage,
+                $estHrs,
+                $eta,
+                $woId,
+            ]);
+
+            $logId = generate_id('WORK_ORDER_STAGE_LOG');
+            $_db->prepare("
+                INSERT INTO `WORK_ORDER_STAGE_LOG` (StageLogID, StageName, LoggedHours, Remarks, WorkOrderID, TechnicianID)
+                VALUES (?, 'Checked In', 0.00, ?, ?, ?)
+            ")->execute([
+                $logId,
+                "Booking claimed by {$_user->Username} and locked to {$bayId} ({$bay->BayName}).",
+                $woId,
+                $_user->UserID,
+            ]);
+
+            $_db->commit();
+
+            dispatch_wo_notification(
+                $_db,
+                $woId,
+                $custEmail,
+                $custPhone,
+                $custName,
+                'Booking Accepted & Checked In',
+                "Technician {$_user->Username} has accepted work order {$woId} ({$wo->LicensePlate}) at {$bayId}. Estimated completion: {$eta}."
+            );
+
+            ajax_response('success', "Work Order {$woId} claimed and {$bayId} locked.");
+        } catch (Throwable $e) {
+            if ($_db->inTransaction()) {
+                $_db->rollBack();
+            }
+            ajax_response('error', 'Failed to claim booking.');
+        }
+    } elseif ($action === 'walkin_intake' && $isStaff) {
+        $custName      = post('customer_name');
+        $custPhone     = post('customer_phone');
+        $custEmail     = post('customer_email');
+        $plate         = strtoupper(post('license_plate'));
+        $intakeMileage = post('intake_mileage');
+        $serviceScope  = post('service_scope');
+        $bayId         = post('bay_id');
+        $estHours      = post('estimated_hours', '2.00');
+
+        if ($custName === '' || $custPhone === '' || $custEmail === '' || $plate === '' || $serviceScope === '' || $bayId === '') {
+            ajax_response('error', 'All walk-in intake fields and bay selection are required.');
+        }
+        if (!filter_var($custEmail, FILTER_VALIDATE_EMAIL)) {
+            ajax_response('error', 'Invalid customer email address.');
+        }
+        if ($intakeMileage === '' || !ctype_digit((string) $intakeMileage) || (int) $intakeMileage < 0) {
+            ajax_response('error', 'Intake mileage must be a non-negative integer.');
+        }
+
+        $estHrs = (is_numeric($estHours) && (float) $estHours > 0) ? round((float) $estHours, 2) : 2.00;
+        $eta    = date('Y-m-d H:i:s', time() + (int) round($estHrs * 3600));
+
+        // Optional vehicle & customer match if plate already exists
+        $vehStmt = $_db->prepare("SELECT VehicleID, CustomerID FROM `VEHICLE` WHERE LicensePlate = ? LIMIT 1");
+        $vehStmt->execute([$plate]);
+        $matchedVeh = $vehStmt->fetch();
+
+        $_db->beginTransaction();
+        try {
+            $bayStmt = $_db->prepare("SELECT BayStatus, IsArchived, BayName FROM `SERVICE_BAY` WHERE BayID = ? FOR UPDATE");
+            $bayStmt->execute([$bayId]);
+            $bay = $bayStmt->fetch();
+            if (!$bay || (int) $bay->IsArchived === 1 || $bay->BayStatus !== 'Available') {
+                $_db->rollBack();
+                ajax_response('error', "Double-booking prevented: Bay {$bayId} is not Available.");
+            }
+
+            $woId = generate_id('WORK_ORDER');
+            $_db->prepare("UPDATE `SERVICE_BAY` SET BayStatus = 'Occupied' WHERE BayID = ?")->execute([$bayId]);
+
+            $_db->prepare("
+                INSERT INTO `WORK_ORDER`
+                (WorkOrderID, VehicleID, CustomerID, TechnicianID, BayID, IsWalkIn, CustomerName, CustomerPhone, CustomerEmail, LicensePlate, IntakeMileage, ServiceScope, PreferredSlot, WorkOrderStatus, QcReworkRequired, EstimatedHours, EstimatedCompletionTime, StartedAt)
+                VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, NOW(), 'Checked In', 0, ?, ?, NOW())
+            ")->execute([
+                $woId,
+                $matchedVeh ? $matchedVeh->VehicleID : null,
+                $matchedVeh ? $matchedVeh->CustomerID : null,
+                $_user->UserID,
+                $bayId,
+                $custName,
+                $custPhone,
+                $custEmail,
+                $plate,
+                (int) $intakeMileage,
+                $serviceScope,
+                $estHrs,
+                $eta,
+            ]);
+
+            $logId = generate_id('WORK_ORDER_STAGE_LOG');
+            $_db->prepare("
+                INSERT INTO `WORK_ORDER_STAGE_LOG` (StageLogID, StageName, LoggedHours, Remarks, WorkOrderID, TechnicianID)
+                VALUES (?, 'Checked In', 0.00, ?, ?, ?)
+            ")->execute([
+                $logId,
+                "Walk-in intake logged by {$_user->Username} at {$bayId} ({$bay->BayName}).",
+                $woId,
+                $_user->UserID,
+            ]);
+
+            $_db->commit();
+
+            dispatch_wo_notification(
+                $_db,
+                $woId,
+                $custEmail,
+                $custPhone,
+                $custName,
+                'Walk-In Checked In',
+                "Walk-in work order {$woId} ({$plate}) is checked in at {$bayId}. Estimated completion: {$eta}."
+            );
+
+            ajax_response('success', "Walk-in Work Order {$woId} created and locked to {$bayId}.", ['workOrderId' => $woId]);
+        } catch (Throwable $e) {
+            if ($_db->inTransaction()) {
+                $_db->rollBack();
+            }
+            ajax_response('error', 'Failed to create walk-in work order.');
+        }
+    } elseif ($action === 'cancel_booking') {
+        $woId = post('work_order_id');
+        $_db->beginTransaction();
+        try {
+            $woStmt = $_db->prepare("SELECT * FROM `WORK_ORDER` WHERE WorkOrderID = ? FOR UPDATE");
+            $woStmt->execute([$woId]);
+            $wo = $woStmt->fetch();
+
+            if (!$wo) {
+                $_db->rollBack();
+                ajax_response('error', 'Work order not found.');
+            }
+            if ($isCustomer && $wo->CustomerID !== $_user->UserID) {
+                $_db->rollBack();
+                ajax_response('error', 'Access denied.');
+            }
+            if (!in_array($wo->WorkOrderStatus, ['Pending', 'Checked In'], true)) {
+                $_db->rollBack();
+                ajax_response('error', 'Cannot cancel a work order after diagnostics or repair has commenced.');
+            }
+
+            if (!empty($wo->BayID)) {
+                $_db->prepare("UPDATE `SERVICE_BAY` SET BayStatus = 'Available' WHERE BayID = ? AND BayStatus IN ('Reserved', 'Occupied')")
+                    ->execute([$wo->BayID]);
+            }
+
+            $_db->prepare("UPDATE `WORK_ORDER` SET WorkOrderStatus = 'Cancelled', BayID = NULL WHERE WorkOrderID = ?")
+                ->execute([$woId]);
+
+            $_db->commit();
+            ajax_response('success', "Booking {$woId} cancelled and any draft/claimed bay slot released.");
+        } catch (Throwable $e) {
+            if ($_db->inTransaction()) {
+                $_db->rollBack();
+            }
+            ajax_response('error', 'Failed to cancel booking.');
+        }
+    }
+}
+
+$_title      = 'Work Orders & Bookings — PistonPro';
+$_activePage = 'work-orders';
+require __DIR__ . '/../_header.php';
+?>
+
+<div class="dashboard-container">
+    <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px; margin-bottom: 22px;">
+        <div>
+            <p class="hero-eyebrow" style="margin-bottom: 4px;">WORK ORDER &amp; SERVICE TRACKING</p>
+            <h1 style="font-family: var(--font-display); font-size: 2rem; margin: 0;">
+                <?= $isCustomer ? 'My Service Bookings &amp; Live Tracking' : 'Workshop Job Queue &amp; Active Work Orders' ?>
+            </h1>
+        </div>
+        <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
+            <span class="text-muted" id="woLastUpdated" style="font-size: 0.82rem;">Syncing...</span>
+            <button type="button" class="btn btn-glass btn-sm" id="refreshWoBtn">
+                <i class="fa-solid fa-rotate"></i> Refresh
+            </button>
+            <?php if ($isCustomer): ?>
+                <button type="button" class="btn btn-primary btn-sm" id="openBookServiceBtn">
+                    <i class="fa-solid fa-calendar-plus"></i> Book Service
+                </button>
+            <?php else: ?>
+                <button type="button" class="btn btn-primary btn-sm" id="openWalkInBtn">
+                    <i class="fa-solid fa-car-side"></i> Walk-In Intake
+                </button>
+            <?php endif; ?>
+        </div>
+    </div>
+
+    <div id="woFlash"></div>
+
+    <div class="table-card">
+        <div class="table-responsive">
+            <table class="bays-table" id="woTable">
+                <thead>
+                    <tr>
+                        <th>Work Order</th>
+                        <th>Vehicle &amp; Customer</th>
+                        <th>Service Scope</th>
+                        <th>Bay / Technician</th>
+                        <th>Stage Status</th>
+                        <th>ETA / Hours</th>
+                        <th class="text-right">Action</th>
+                    </tr>
+                </thead>
+                <tbody id="woTableBody">
+                    <tr><td colspan="7" class="table-empty">Loading work orders...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<?php if ($isCustomer): ?>
+<!-- Customer Service Booking Modal -->
+<div class="modal-backdrop" id="bookServiceModal" hidden>
+    <div class="modal-dialog" style="max-width: 540px;" role="dialog" aria-modal="true" aria-labelledby="bookModalTitle">
+        <div class="modal-header">
+            <h2 class="modal-title" id="bookModalTitle">New Service Booking Request</h2>
+            <button type="button" class="modal-close" data-close-modal="bookServiceModal" aria-label="Close modal">&times;</button>
+        </div>
+        <form id="bookServiceForm" class="modal-body" method="post" action="/pages/work_orders/wo_index.php">
+            <input type="hidden" name="action" value="create_booking">
+            <div class="form-row">
+                <label class="form-label" for="bookVehicleSelect">Registered Vehicle *</label>
+                <select class="form-input" id="bookVehicleSelect" name="vehicle_id" required>
+                    <option value="">-- Select your vehicle --</option>
+                    <?php foreach ($myVehicles as $mv): ?>
+                        <option value="<?= encode($mv->VehicleID) ?>">
+                            <?= encode($mv->LicensePlate . ' — ' . $mv->Make . ' ' . $mv->Model . ' (' . $mv->Year . ')') ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+                <?php if (!$myVehicles): ?>
+                    <div class="input-hint" style="color: #fb923c;">You have no registered vehicles yet. <a href="/pages/vehicles/vehicle_index.php" style="color:#ffbc0d;">Register a vehicle first &rarr;</a></div>
+                <?php endif; ?>
+            </div>
+            <div class="form-row">
+                <label class="form-label" for="bookServiceScope">Desired Service Scope *</label>
+                <input type="text" class="form-input" id="bookServiceScope" name="service_scope" required maxlength="255" placeholder="e.g. Full Synthetic Oil Change, Brake Inspection & Alignment">
+            </div>
+            <div class="form-grid-2">
+                <div class="form-row">
+                    <label class="form-label" for="bookSlotInput">Preferred Appointment Slot *</label>
+                    <input type="datetime-local" class="form-input" id="bookSlotInput" name="preferred_slot" required value="<?= date('Y-m-d\TH:i', strtotime('+2 hours')) ?>">
+                </div>
+                <div class="form-row">
+                    <label class="form-label" for="bookEstHours">Est. Duration (Hours)</label>
+                    <input type="number" step="0.5" min="0.5" max="24" class="form-input" id="bookEstHours" name="estimated_hours" value="1.5">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-glass btn-sm" data-close-modal="bookServiceModal">Cancel</button>
+                <button type="submit" class="btn btn-primary btn-sm" <?= !$myVehicles ? 'disabled' : '' ?>>Submit Booking</button>
+            </div>
+        </form>
+    </div>
+</div>
+<?php else: ?>
+<!-- Technician Claim Booking Modal -->
+<div class="modal-backdrop" id="claimBookingModal" hidden>
+    <div class="modal-dialog" style="max-width: 580px;" role="dialog" aria-modal="true" aria-labelledby="claimModalTitle">
+        <div class="modal-header">
+            <h2 class="modal-title" id="claimModalTitle">Claim Booking &amp; Lock Service Bay (<span id="claimWoLabel"></span>)</h2>
+            <button type="button" class="modal-close" data-close-modal="claimBookingModal" aria-label="Close modal">&times;</button>
+        </div>
+        <form id="claimBookingForm" class="modal-body" method="post" action="/pages/work_orders/wo_index.php">
+            <input type="hidden" name="action" value="claim_booking">
+            <input type="hidden" name="work_order_id" id="claimWoIdInput" value="">
+            <div class="form-grid-2">
+                <div class="form-row">
+                    <label class="form-label" for="claimCustName">Customer Full Name *</label>
+                    <input type="text" class="form-input" id="claimCustName" name="customer_name" required>
+                </div>
+                <div class="form-row">
+                    <label class="form-label" for="claimCustPhone">Phone Number *</label>
+                    <input type="text" class="form-input" id="claimCustPhone" name="customer_phone" required>
+                </div>
+                <div class="form-row">
+                    <label class="form-label" for="claimCustEmail">Email Address *</label>
+                    <input type="email" class="form-input" id="claimCustEmail" name="customer_email" required>
+                </div>
+                <div class="form-row">
+                    <label class="form-label" for="claimMileage">Intake Mileage (km) *</label>
+                    <input type="number" min="0" class="form-input" id="claimMileage" name="intake_mileage" required>
+                </div>
+                <div class="form-row">
+                    <label class="form-label" for="claimBaySelect">Assign Available Bay *</label>
+                    <select class="form-input" id="claimBaySelect" name="bay_id" required></select>
+                </div>
+                <div class="form-row">
+                    <label class="form-label" for="claimEstHours">Estimated Hours *</label>
+                    <input type="number" step="0.5" min="0.5" class="form-input" id="claimEstHours" name="estimated_hours" required value="2.0">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-glass btn-sm" data-close-modal="claimBookingModal">Cancel</button>
+                <button type="submit" class="btn btn-primary btn-sm">Claim &amp; Lock Bay</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Technician Walk-In Intake Modal -->
+<div class="modal-backdrop" id="walkInModal" hidden>
+    <div class="modal-dialog" style="max-width: 600px;" role="dialog" aria-modal="true" aria-labelledby="walkInModalTitle">
+        <div class="modal-header">
+            <h2 class="modal-title" id="walkInModalTitle">Log Walk-In Vehicle Intake</h2>
+            <button type="button" class="modal-close" data-close-modal="walkInModal" aria-label="Close modal">&times;</button>
+        </div>
+        <form id="walkInForm" class="modal-body" method="post" action="/pages/work_orders/wo_index.php">
+            <input type="hidden" name="action" value="walkin_intake">
+            <div class="form-grid-2">
+                <div class="form-row">
+                    <label class="form-label" for="walkInName">Customer Full Name *</label>
+                    <input type="text" class="form-input" id="walkInName" name="customer_name" required>
+                </div>
+                <div class="form-row">
+                    <label class="form-label" for="walkInPhone">Full Phone Number *</label>
+                    <input type="text" class="form-input" id="walkInPhone" name="customer_phone" required placeholder="012-3456789">
+                </div>
+                <div class="form-row">
+                    <label class="form-label" for="walkInEmail">Email Address *</label>
+                    <input type="email" class="form-input" id="walkInEmail" name="customer_email" required>
+                </div>
+                <div class="form-row">
+                    <label class="form-label" for="walkInPlate">Vehicle License Plate *</label>
+                    <input type="text" class="form-input" id="walkInPlate" name="license_plate" required data-upper placeholder="WXY 8812">
+                </div>
+                <div class="form-row">
+                    <label class="form-label" for="walkInMileage">Intake Mileage (km) *</label>
+                    <input type="number" min="0" class="form-input" id="walkInMileage" name="intake_mileage" required value="0">
+                </div>
+                <div class="form-row">
+                    <label class="form-label" for="walkInBaySelect">Claim Available Bay *</label>
+                    <select class="form-input" id="walkInBaySelect" name="bay_id" required></select>
+                </div>
+                <div class="form-row">
+                    <label class="form-label" for="walkInScope">Service Scope *</label>
+                    <input type="text" class="form-input" id="walkInScope" name="service_scope" required maxlength="255" placeholder="e.g. Brake Pad Replacement & Diagnostics">
+                </div>
+                <div class="form-row">
+                    <label class="form-label" for="walkInEstHours">Estimated Hours *</label>
+                    <input type="number" step="0.5" min="0.5" class="form-input" id="walkInEstHours" name="estimated_hours" required value="2.0">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-glass btn-sm" data-close-modal="walkInModal">Cancel</button>
+                <button type="submit" class="btn btn-primary btn-sm">Create Work Order &amp; Lock Bay</button>
+            </div>
+        </form>
+    </div>
+</div>
+<?php endif; ?>
+
+<script>
+(function () {
+    const isCustomer = <?= $isCustomer ? 'true' : 'false' ?>;
+    let cachedOrders = [];
+    let cachedAvailBays = [];
+
+    function esc(str) {
+        return String(str ?? '').replace(/[&<>"']/g, s => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[s]));
+    }
+
+    function showFlash(type, msg) {
+        const cls = type === 'success' ? 'alert-success' : 'alert-error';
+        $('#woFlash').html(`<div class="alert ${cls}" style="margin-bottom:14px;">${esc(msg)}</div>`);
+        setTimeout(() => $('#woFlash').empty(), 5500);
+    }
+
+    function statusBadgeClass(st) {
+        if (st === 'Pending') return 'status-open-job';
+        if (st === 'Ready for Pickup' || st === 'Completed') return 'status-available';
+        if (st === 'Cancelled') return 'status-open-job';
+        return 'status-progress';
+    }
+
+    function populateBaySelect($sel, preferredId) {
+        if (!cachedAvailBays.length) {
+            $sel.html('<option value="">-- No Available Bays --</option>');
+            return;
+        }
+        const opts = cachedAvailBays.map(b =>
+            `<option value="${esc(b.BayID)}" ${preferredId === b.BayID ? 'selected' : ''}>${esc(b.BayID)} — ${esc(b.BayName)} (${esc(b.BayType)})</option>`
+        ).join('');
+        $sel.html(opts);
+    }
+
+    function postWoAction(payload) {
+        return $.ajax({
+            url: '/pages/work_orders/wo_index.php',
+            method: 'POST',
+            data: payload,
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            dataType: 'json'
+        }).done(res => {
+            if (res.status === 'success') {
+                showFlash('success', res.message);
+                fetchOrders();
+            } else {
+                showFlash('error', res.message || 'Operation failed.');
+            }
+        }).fail(() => showFlash('error', 'Network error while processing request.'));
+    }
+
+    function renderOrders(orders) {
+        if (!orders || !orders.length) {
+            $('#woTableBody').html('<tr><td colspan="7" class="table-empty">No work orders or bookings found.</td></tr>');
+            return;
+        }
+
+        const html = orders.map(o => {
+            const vehTitle = o.Make ? `${o.Make} ${o.Model}` : 'Walk-In / Unlinked';
+            const bayText = o.BayID ? `<span class="bay-chip">${esc(o.BayID)}</span> ${esc(o.BayName || '')}` : (o.SuggestedBay ? `<span class="text-muted">Suggested: ${esc(o.SuggestedBay)}</span>` : '<span class="text-muted">Unassigned</span>');
+            const techText = o.TechName ? `Tech: <strong>${esc(o.TechName)}</strong>` : '<span class="text-muted">Awaiting technician</span>';
+            const hrsText = isCustomer
+                ? (o.EstimatedCompletionTime ? `ETA: ${esc(o.EstimatedCompletionTime)}` : `Slot: ${esc(o.PreferredSlot || 'TBD')}`)
+                : `${Number(o.TotalLoggedHours || 0).toFixed(2)}h logged` + (o.EstimatedCompletionTime ? `<div class="text-muted" style="font-size:0.75rem;">ETA: ${esc(o.EstimatedCompletionTime)}</div>` : '');
+
+            let actions = '';
+            if (isCustomer) {
+                actions += `<a href="/pages/work_orders/track.php?id=${encodeURIComponent(o.WorkOrderID)}" class="btn btn-primary btn-sm">Track Live</a> `;
+                if (o.WorkOrderStatus === 'Pending' || o.WorkOrderStatus === 'Checked In') {
+                    actions += `<button type="button" class="btn btn-glass btn-sm js-cancel-wo" data-id="${esc(o.WorkOrderID)}">Cancel</button>`;
+                }
+            } else {
+                if (o.WorkOrderStatus === 'Pending') {
+                    actions += `<button type="button" class="btn btn-primary btn-sm js-claim-wo" data-id="${esc(o.WorkOrderID)}">Claim &amp; Lock Bay</button> `;
+                }
+                actions += `<a href="/pages/work_orders/wo_detail.php?id=${encodeURIComponent(o.WorkOrderID)}" class="btn btn-glass btn-sm">Manage</a> `;
+                if (o.WorkOrderStatus === 'Pending' || o.WorkOrderStatus === 'Checked In') {
+                    actions += `<button type="button" class="btn btn-glass btn-sm js-cancel-wo" data-id="${esc(o.WorkOrderID)}">Cancel</button>`;
+                }
+            }
+
+            return `
+                <tr>
+                    <td>
+                        <span class="bay-chip">${esc(o.WorkOrderID)}</span>
+                        ${Number(o.IsWalkIn) === 1 ? '<div class="text-muted" style="font-size:0.74rem; margin-top:3px;">Walk-In</div>' : ''}
+                    </td>
+                    <td>
+                        <span class="plate-tag">${esc(o.LicensePlate)}</span> <strong>${esc(vehTitle)}</strong>
+                        <div class="text-muted" style="font-size:0.78rem; margin-top:3px;">${esc(o.CustomerName)} &bull; ${esc(o.CustomerPhone)}</div>
+                    </td>
+                    <td>
+                        ${esc(o.ServiceScope)}
+                        <div class="text-muted" style="font-size:0.76rem; margin-top:3px;">Mileage: ${Number(o.IntakeMileage).toLocaleString()} km</div>
+                    </td>
+                    <td>
+                        <div>${bayText}</div>
+                        <div style="font-size:0.78rem; margin-top:3px;">${techText}</div>
+                    </td>
+                    <td>
+                        <span class="status-pill ${statusBadgeClass(o.WorkOrderStatus)}">${esc(o.WorkOrderStatus)}</span>
+                        ${Number(o.QcReworkRequired) === 1 ? '<div style="color:#f87171; font-size:0.74rem; margin-top:3px;">QC Rework Required</div>' : ''}
+                    </td>
+                    <td>${hrsText}</td>
+                    <td class="text-right" style="white-space:nowrap;">${actions}</td>
+                </tr>
+            `;
+        }).join('');
+
+        $('#woTableBody').html(html);
+    }
+
+    function fetchOrders() {
+        $.getJSON('/api/work_orders/live.php', function (res) {
+            if (res.status !== 'success') return;
+            cachedOrders = res.orders || [];
+            cachedAvailBays = res.availableBays || [];
+            $('#woLastUpdated').text('Live • Updated ' + res.updatedAt);
+            renderOrders(cachedOrders);
+        });
+    }
+
+    $('#refreshWoBtn').on('click', fetchOrders);
+
+    $('#openBookServiceBtn').on('click', function () {
+        $('#bookServiceModal').prop('hidden', false);
+    });
+
+    $('#openWalkInBtn').on('click', function () {
+        populateBaySelect($('#walkInBaySelect'), '');
+        $('#walkInModal').prop('hidden', false);
+    });
+
+    $(document).on('click', '.js-claim-wo', function () {
+        const id = $(this).data('id');
+        const o = cachedOrders.find(x => x.WorkOrderID === id);
+        if (!o) return;
+        $('#claimWoLabel').text(o.WorkOrderID);
+        $('#claimWoIdInput').val(o.WorkOrderID);
+        $('#claimCustName').val(o.CustomerName);
+        $('#claimCustPhone').val(o.CustomerPhone);
+        $('#claimCustEmail').val(o.CustomerEmail);
+        $('#claimMileage').val(o.IntakeMileage);
+        $('#claimEstHours').val(o.EstimatedHours || '2.0');
+        populateBaySelect($('#claimBaySelect'), o.SuggestedBayId || '');
+        $('#claimBookingModal').prop('hidden', false);
+    });
+
+    $(document).on('click', '.js-cancel-wo', function () {
+        const id = $(this).data('id');
+        if (!confirm('Cancel booking ' + id + ' and release any draft/reserved bay slot?')) return;
+        postWoAction({ action: 'cancel_booking', work_order_id: id });
+    });
+
+    $('#bookServiceForm').on('submit', function (e) {
+        e.preventDefault();
+        postWoAction($(this).serialize()).done(res => {
+            if (res.status === 'success') {
+                $('#bookServiceModal').prop('hidden', true);
+                $('#bookServiceForm')[0].reset();
+            }
+        });
+    });
+
+    $('#claimBookingForm').on('submit', function (e) {
+        e.preventDefault();
+        postWoAction($(this).serialize()).done(res => {
+            if (res.status === 'success') {
+                $('#claimBookingModal').prop('hidden', true);
+            }
+        });
+    });
+
+    $('#walkInForm').on('submit', function (e) {
+        e.preventDefault();
+        postWoAction($(this).serialize()).done(res => {
+            if (res.status === 'success') {
+                $('#walkInModal').prop('hidden', true);
+                $('#walkInForm')[0].reset();
+            }
+        });
+    });
+
+    fetchOrders();
+    setInterval(fetchOrders, 8000);
+})();
+</script>
+
+<?php require __DIR__ . '/../_footer.php'; ?>
