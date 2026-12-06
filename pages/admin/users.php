@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../_base.php';
+require_once __DIR__ . '/../_mailer.php';
 auth('Admin');
 
 $username = '';
@@ -67,11 +68,17 @@ if (is_post()) {
             ");
             $stmt->execute([$newId, $username, $email, $hash, $phone]);
 
+            $mailErr  = null;
+            $mailSent = send_technician_welcome_email($email, $username, $newId, $mailErr);
+            $notice   = $mailSent
+                ? "Technician account {$newId} ({$username}) created & onboarding email sent."
+                : "Technician account {$newId} ({$username}) created (onboarding email skipped: " . ($mailErr ?: 'SMTP error') . ").";
+
             if (is_ajax()) {
-                ajax_response('success', "Technician account {$newId} ({$username}) created.", ['user_id' => $newId]);
+                ajax_response('success', $notice, ['user_id' => $newId, 'mail_sent' => $mailSent]);
             }
 
-            temp('success', "Technician account {$newId} ({$username}) created.");
+            temp('success', $notice);
             redirect('/pages/admin/users.php');
         } catch (Throwable $e) {
             if (is_ajax()) {

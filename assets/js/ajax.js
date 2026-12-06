@@ -780,3 +780,82 @@ $(() => {
         }
     }, 30000);
 });
+
+
+// OTP Resend with 60s countdown timer (Register Step 2 & Forgot Password Step 2)
+$(() => {
+    const $btns = $('.js-resend-otp-btn');
+    if (!$btns.length) return;
+
+    function startCooldown($btn, seconds) {
+        let left = Number(seconds) || 0;
+        if (left <= 0) {
+            $btn.prop('disabled', false).text('Resend OTP');
+            return;
+        }
+
+        const existingTimer = $btn.data('cooldownTimer');
+        if (existingTimer) {
+            clearInterval(existingTimer);
+        }
+
+        $btn.prop('disabled', true).text(`Resend OTP (${left}s)`);
+        const timerId = setInterval(() => {
+            left -= 1;
+            if (left <= 0) {
+                clearInterval(timerId);
+                $btn.removeData('cooldownTimer');
+                $btn.prop('disabled', false).text('Resend OTP');
+            } else {
+                $btn.text(`Resend OTP (${left}s)`);
+            }
+        }, 1000);
+
+        $btn.data('cooldownTimer', timerId);
+    }
+
+    $btns.each(function () {
+        const $btn     = $(this);
+        const initial  = Number($btn.data('cooldown') || 0);
+        if (initial > 0) {
+            startCooldown($btn, initial);
+        }
+    });
+
+    $btns.closest('form').on('submit', function (e) {
+        e.preventDefault();
+        const $form    = $(this);
+        const $btn     = $form.find('.js-resend-otp-btn');
+        const endpoint = $btn.data('endpoint') || window.location.pathname;
+
+        setButtonLoading($btn, true, 'Sending...');
+
+        $.ajax({
+            url: endpoint,
+            method: 'POST',
+            data: $form.serialize(),
+            dataType: 'json',
+        }).done((res) => {
+            if (res.status === 'success') {
+                if (res.demoOtp) {
+                    const $code = $('#demoOtpCode');
+                    if ($code.length) {
+                        $code.text(res.demoOtp);
+                    }
+                }
+                showAjaxNotification('success', res.message || 'New OTP sent.');
+                setButtonLoading($btn, false);
+                startCooldown($btn, res.cooldown || 60);
+            } else {
+                setButtonLoading($btn, false);
+                if (res.cooldown) {
+                    startCooldown($btn, res.cooldown);
+                }
+                handleAjaxResponseError(res, null, 'Unable to resend OTP.');
+            }
+        }).fail((xhr) => {
+            setButtonLoading($btn, false);
+            handleAjaxNetworkFail(xhr, 'Network error while resending OTP.');
+        });
+    });
+});

@@ -1,49 +1,57 @@
 <?php
 require_once __DIR__ . '/../_base.php';
+require_once __DIR__ . '/../_mailer.php';
 
 if ($_user) {
     redirect('/index.php');
 }
 
-$step       = isset($_SESSION['reset_user_id']) ? 2 : 1;
-$demoOtp    = $_SESSION['demo_otp_preview'] ?? null;
-$resetEmail = $_SESSION['reset_email'] ?? '';
-$email      = '';
-
 if (is_get() && get('restart') === '1') {
-    unset($_SESSION['reset_user_id'], $_SESSION['reset_email'], $_SESSION['demo_otp_preview']);
+    unset(
+        $_SESSION['reset_user_id'],
+        $_SESSION['reset_username'],
+        $_SESSION['reset_email'],
+        $_SESSION['reset_mail_sent'],
+        $_SESSION['reset_otp_sent_at'],
+        $_SESSION['demo_otp_preview']
+    );
     redirect('/pages/account/forgot_password.php');
 }
+
+$step              = isset($_SESSION['reset_user_id']) ? 2 : 1;
+$demoOtp           = $_SESSION['demo_otp_preview'] ?? null;
+$resetEmail        = $_SESSION['reset_email'] ?? '';
+$resetMailSent     = !empty($_SESSION['reset_mail_sent']);
+$cooldownRemaining = $step === 2 ? max(0, 60 - (time() - (int) ($_SESSION['reset_otp_sent_at'] ?? 0))) : 0;
+$identifier        = '';
 
 if (is_post()) {
     $action = post('action');
 
-    
-    
-    
     if ($action === 'request_otp') {
-        $email = post('email');
+        $identifier = post('identifier') !== '' ? post('identifier') : post('email');
 
-        if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            $_err['email'] = 'Please enter a valid registered email.';
-        } elseif (strcasecmp($email, ADMIN_EMAIL) === 0) {
-            $_err['email'] = 'System Admin password cannot be reset here.';
+        if ($identifier === '') {
+            $_err['identifier'] = 'Please enter your registered email or username.';
+        } elseif (strcasecmp($identifier, ADMIN_EMAIL) === 0 || strcasecmp($identifier, ADMIN_USERNAME) === 0) {
+            $_err['identifier'] = 'System Admin password cannot be reset via this portal.';
         } else {
-            $stmt = $_db->prepare("SELECT UserID, Email, AccountStatus FROM `USER` WHERE Email = ?");
-            $stmt->execute([$email]);
+            $stmt = $_db->prepare("SELECT UserID, Username, Email, Role, AccountStatus FROM `USER` WHERE Email = ? OR Username = ? LIMIT 1");
+            $stmt->execute([$identifier, $identifier]);
             $u = $stmt->fetch();
 
             if (!$u) {
-                $_err['email'] = 'No account found with this email address.';
+                $_err['identifier'] = 'No account found with that email or username.';
+            } elseif (strcasecmp($u->Role, 'Admin') === 0) {
+                $_err['identifier'] = 'System Admin password cannot be reset via this portal.';
             } elseif (strcasecmp($u->AccountStatus, 'Active') !== 0) {
-                $_err['email'] = 'This account is deactivated.';
+                $_err['identifier'] = 'This account is deactivated.';
             } else {
-                
                 $_db->prepare("UPDATE `OTP_TOKEN` SET IsUsed = 1 WHERE UserID = ? AND IsUsed = 0")
                     ->execute([$u->UserID]);
 
                 $otpCode   = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
-                $expiresAt = date('Y-m-d H:i:s', time() + 300); 
+                $expiresAt = date('Y-m-d H:i:s', time() + 300);
 
                 $ins = $_db->prepare("
                     INSERT INTO `OTP_TOKEN` (OtpCode, ExpiresAt, IsUsed, UserID)
@@ -51,19 +59,84 @@ if (is_post()) {
                 ");
                 $ins->execute([$otpCode, $expiresAt, $u->UserID]);
 
-                $_SESSION['reset_user_id']    = $u->UserID;
-                $_SESSION['reset_email']      = $u->Email;
-                $_SESSION['demo_otp_preview'] = $otpCode;
+                $mailErr = null;
+                $sent    = send_otp_email($u->Email, $u->Username, $otpCode, 'Password Reset', $mailErr);
 
+                if (!$sent && !mail_demo_fallback_enabled()) {
+                    $_err['identifier'] = 'Failed to send reset OTP email: ' . ($mailErr ?: 'SMTP error.');
+                } else {
+                    $_SESSION['reset_user_id']     = $u->UserID;
+                    $_SESSION['reset_username']    = $u->Username;
+                    $_SESSION['reset_email']       = $u->Email;
+                    $_SESSION['reset_mail_sent']   = $sent;
+                    $_SESSION['reset_otp_sent_at'] = time();
+                    $_SESSION['demo_otp_preview']  = $sent ? null : $otpCode;
+
+                    if ($sent) {
+                        temp('success', 'Password reset OTP sent to ' . mask_email_address($u->Email) . '.');
+                    }
+                    redirect('/pages/account/forgot_password.php');
+                }
+            }
+        }
+    } elseif ($action === 'resend_otp') {
+        $userId = $_SESSION['reset_user_id'] ?? '';
+        if ($userId === '') {
+            if (is_ajax()) {
+                ajax_response('error', 'Reset session expired. Please enter your account again.', ['redirect' => '/pages/account/forgot_password.php?restart=1']);
+            }
+            temp('error', 'Reset session expired. Please start again.');
+            redirect('/pages/account/forgot_password.php?restart=1');
+        }
+
+        $elapsed = time() - (int) ($_SESSION['reset_otp_sent_at'] ?? 0);
+        if ($elapsed < 60) {
+            $wait = 60 - $elapsed;
+            if (is_ajax()) {
+                ajax_response('error', "Please wait {$wait}s before requesting another OTP.", ['cooldown' => $wait]);
+            }
+            $_err['otp_code'] = "Please wait {$wait}s before requesting another OTP.";
+        } else {
+            $_db->prepare("UPDATE `OTP_TOKEN` SET IsUsed = 1 WHERE UserID = ? AND IsUsed = 0")
+                ->execute([$userId]);
+
+            $otpCode   = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+            $expiresAt = date('Y-m-d H:i:s', time() + 300);
+
+            $_db->prepare("INSERT INTO `OTP_TOKEN` (OtpCode, ExpiresAt, IsUsed, UserID) VALUES (?, ?, 0, ?)")
+                ->execute([$otpCode, $expiresAt, $userId]);
+
+            $mailErr  = null;
+            $toEmail  = (string) ($_SESSION['reset_email'] ?? '');
+            $toName   = (string) ($_SESSION['reset_username'] ?? 'User');
+            $sent     = send_otp_email($toEmail, $toName, $otpCode, 'Password Reset', $mailErr);
+
+            if (!$sent && !mail_demo_fallback_enabled()) {
+                if (is_ajax()) {
+                    ajax_response('error', 'Failed to send reset OTP email: ' . ($mailErr ?: 'SMTP error.'));
+                }
+                $_err['otp_code'] = 'Failed to resend OTP email. Please try again.';
+            } else {
+                $_SESSION['reset_mail_sent']   = $sent;
+                $_SESSION['reset_otp_sent_at'] = time();
+                $_SESSION['demo_otp_preview']  = $sent ? null : $otpCode;
+
+                $msg = $sent
+                    ? 'A fresh reset OTP has been sent to ' . mask_email_address($toEmail) . '.'
+                    : 'SMTP unavailable — using demo fallback OTP preview.';
+
+                if (is_ajax()) {
+                    ajax_response('success', $msg, [
+                        'cooldown' => 60,
+                        'demoOtp'  => $_SESSION['demo_otp_preview'],
+                    ]);
+                }
+
+                temp('success', $msg);
                 redirect('/pages/account/forgot_password.php');
             }
         }
-    }
-
-    
-    
-    
-    elseif ($action === 'reset_password' && !empty($_SESSION['reset_user_id'])) {
+    } elseif ($action === 'reset_password' && !empty($_SESSION['reset_user_id'])) {
         $userId     = $_SESSION['reset_user_id'];
         $otpInput   = post('otp_code');
         $newPwd     = post('new_password');
@@ -84,7 +157,7 @@ if (is_post()) {
         }
 
         if (!$_err) {
-            $now = date('Y-m-d H:i:s');
+            $now  = date('Y-m-d H:i:s');
             $stmt = $_db->prepare("
                 SELECT OtpID FROM `OTP_TOKEN`
                 WHERE UserID = ? AND OtpCode = ? AND IsUsed = 0 AND ExpiresAt >= ?
@@ -96,16 +169,31 @@ if (is_post()) {
             if (!$token) {
                 $_err['otp_code'] = 'Invalid or expired OTP code.';
             } else {
-                $newHash = password_hash($newPwd, PASSWORD_BCRYPT);
-                $_db->prepare("UPDATE `USER` SET PasswordHash = ? WHERE UserID = ?")
-                    ->execute([$newHash, $userId]);
+                $curStmt = $_db->prepare("SELECT PasswordHash FROM `USER` WHERE UserID = ?");
+                $curStmt->execute([$userId]);
+                $curHash = (string) $curStmt->fetchColumn();
 
-                $_db->prepare("UPDATE `OTP_TOKEN` SET IsUsed = 1 WHERE OtpID = ?")
-                    ->execute([$token->OtpID]);
+                if ($curHash !== '' && password_verify($newPwd, $curHash)) {
+                    $_err['new_password'] = 'New password must differ from your current password.';
+                } else {
+                    $newHash = password_hash($newPwd, PASSWORD_BCRYPT);
+                    $_db->prepare("UPDATE `USER` SET PasswordHash = ? WHERE UserID = ?")
+                        ->execute([$newHash, $userId]);
 
-                unset($_SESSION['reset_user_id'], $_SESSION['reset_email'], $_SESSION['demo_otp_preview']);
-                temp('success', 'Password reset successful! You can now sign in.');
-                redirect('/pages/account/login.php');
+                    $_db->prepare("UPDATE `OTP_TOKEN` SET IsUsed = 1 WHERE OtpID = ?")
+                        ->execute([$token->OtpID]);
+
+                    unset(
+                        $_SESSION['reset_user_id'],
+                        $_SESSION['reset_username'],
+                        $_SESSION['reset_email'],
+                        $_SESSION['reset_mail_sent'],
+                        $_SESSION['reset_otp_sent_at'],
+                        $_SESSION['demo_otp_preview']
+                    );
+                    temp('success', 'Password reset successful! You can now sign in.');
+                    redirect('/pages/account/login.php');
+                }
             }
         }
     }
@@ -117,6 +205,7 @@ require __DIR__ . '/../_header.php';
 
 <div class="auth-wrapper">
     <div class="auth-card">
+        <span class="auth-badge"><i class="fa-solid fa-key"></i> Password Recovery</span>
         <h1>Reset Password</h1>
         <p class="auth-subtitle">Verify via 6-digit One-Time Password (OTP).</p>
 
@@ -125,31 +214,36 @@ require __DIR__ . '/../_header.php';
                 <input type="hidden" name="action" value="request_otp">
 
                 <div class="form-row">
-                    <label class="form-label" for="email">Registered Email</label>
-                    <input type="email" id="email" name="email" class="form-input" data-trim
-                           value="<?= encode($email) ?>" placeholder="e.g. customer@test.com" required>
-                    <?php err('email'); ?>
+                    <label class="form-label" for="identifier">Registered Email or Username</label>
+                    <input type="text" id="identifier" name="identifier" class="form-input" data-trim
+                           value="<?= encode($identifier) ?>" placeholder="e.g. customer@test.com or john_doe" required>
+                    <?php err('identifier'); ?>
                 </div>
 
                 <button type="submit" class="btn btn-primary btn-lg" style="width: 100%; margin-top: 8px;">
-                    Generate OTP Code &rarr;
+                    Send OTP Code &rarr;
                 </button>
             </form>
         <?php else: ?>
-            <?php if ($demoOtp): ?>
-                <div class="alert alert-success" style="margin-bottom: 16px;">
-                    <i class="fa-solid fa-key"></i>
-                    <span>OTP for <strong><?= encode($resetEmail) ?></strong>: <strong style="letter-spacing: 2px;"><?= encode($demoOtp) ?></strong> (valid 5 min)</span>
-                </div>
-            <?php endif; ?>
+            <div class="alert alert-success" id="otpStatusBanner" style="margin-bottom: 16px;">
+                <i class="fa-solid fa-envelope-circle-check"></i>
+                <span>
+                    <?php if ($resetMailSent): ?>
+                        OTP sent to <strong><?= encode(mask_email_address($resetEmail)) ?></strong> (valid 5 min).
+                    <?php else: ?>
+                        SMTP offline fallback for <strong><?= encode($resetEmail) ?></strong>:
+                        OTP is <strong id="demoOtpCode" style="letter-spacing: 2px;"><?= encode($demoOtp ?? '') ?></strong>
+                    <?php endif; ?>
+                </span>
+            </div>
 
             <form method="post" novalidate>
                 <input type="hidden" name="action" value="reset_password">
 
                 <div class="form-row">
                     <label class="form-label" for="otp_code">6-Digit OTP Code</label>
-                    <input type="text" id="otp_code" name="otp_code" class="form-input" data-trim
-                           maxlength="6" placeholder="123456" required>
+                    <input type="text" id="otp_code" name="otp_code" class="form-input captcha-input"
+                           data-trim maxlength="6" placeholder="123456" autocomplete="one-time-code" required>
                     <?php err('otp_code'); ?>
                 </div>
 
@@ -181,8 +275,20 @@ require __DIR__ . '/../_header.php';
                 </button>
             </form>
 
+            <form method="post" id="resendResetOtpForm" style="margin-top: 12px;">
+                <input type="hidden" name="action" value="resend_otp">
+                <button type="submit"
+                        class="btn btn-glass btn-sm js-resend-otp-btn"
+                        data-endpoint="/pages/account/forgot_password.php"
+                        data-cooldown="<?= (int) $cooldownRemaining ?>"
+                        style="width: 100%;"
+                        <?= $cooldownRemaining > 0 ? 'disabled' : '' ?>>
+                    <?= $cooldownRemaining > 0 ? "Resend OTP ({$cooldownRemaining}s)" : 'Resend OTP' ?>
+                </button>
+            </form>
+
             <div class="auth-footer">
-                <a href="/pages/account/forgot_password.php?restart=1">Use another email</a>
+                <a href="/pages/account/forgot_password.php?restart=1">Use another account</a>
                 <a href="/pages/account/login.php">Back to Sign In</a>
             </div>
         <?php endif; ?>
