@@ -16,11 +16,16 @@ if ($_user) {
     $role = strtolower($_user->Role);
 
     if ($role === 'customer') {
-        $navItems[] = ['id' => 'vehicles', 'label' => 'My Vehicles', 'href' => '/pages/vehicles/vehicle_index.php'];
+        $navItems[] = ['id' => 'work-orders', 'label' => 'Bookings & Tracking', 'href' => '/pages/work_orders/wo_index.php'];
+        $navItems[] = ['id' => 'vehicles',    'label' => 'My Vehicles',         'href' => '/pages/vehicles/vehicle_index.php'];
     } elseif ($role === 'technician') {
-        $navItems[] = ['id' => 'vehicles', 'label' => 'Vehicles & History', 'href' => '/pages/vehicles/vehicle_index.php'];
+        $navItems[] = ['id' => 'work-orders', 'label' => 'Work Orders',        'href' => '/pages/work_orders/wo_index.php'];
+        $navItems[] = ['id' => 'bays',        'label' => 'Live Bay Board',     'href' => '/pages/bays/bay_index.php'];
+        $navItems[] = ['id' => 'vehicles',    'label' => 'Vehicles & History', 'href' => '/pages/vehicles/vehicle_index.php'];
     } elseif ($role === 'admin') {
         $navItems[] = ['id' => 'admin-users', 'label' => 'User Accounts',      'href' => '/pages/admin/users.php'];
+        $navItems[] = ['id' => 'work-orders', 'label' => 'Work Orders',        'href' => '/pages/work_orders/wo_index.php'];
+        $navItems[] = ['id' => 'bays',        'label' => 'Live Bay Board',     'href' => '/pages/bays/bay_index.php'];
         $navItems[] = ['id' => 'vehicles',    'label' => 'Vehicles & History', 'href' => '/pages/vehicles/vehicle_index.php'];
     }
 }

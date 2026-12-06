@@ -157,21 +157,26 @@ function generate_id(string $table): string
     global $_db;
 
     $map = [
-        'USER'                 => ['pk' => 'UserID',     'prefix' => 'U'],
-        'VEHICLE'              => ['pk' => 'VehicleID',  'prefix' => 'V'],
-        'SERVICE_DUE_SCHEDULE' => ['pk' => 'ScheduleID', 'prefix' => 'SD'],
-        'SERVICE_HISTORY'      => ['pk' => 'HistoryID',  'prefix' => 'SH'],
+        'USER'                 => ['pk' => 'UserID',      'prefix' => 'U',  'pad' => 4],
+        'VEHICLE'              => ['pk' => 'VehicleID',   'prefix' => 'V',  'pad' => 4],
+        'SERVICE_DUE_SCHEDULE' => ['pk' => 'ScheduleID',  'prefix' => 'SD', 'pad' => 4],
+        'SERVICE_HISTORY'      => ['pk' => 'HistoryID',   'prefix' => 'SH', 'pad' => 4],
+        'SERVICE_BAY'          => ['pk' => 'BayID',       'prefix' => 'B',  'pad' => 3],
+        'WORK_ORDER'           => ['pk' => 'WorkOrderID', 'prefix' => 'WO', 'pad' => 4],
+        'WORK_ORDER_STAGE_LOG' => ['pk' => 'StageLogID',  'prefix' => 'SL', 'pad' => 5],
+        'QC_INSPECTION'        => ['pk' => 'QcID',        'prefix' => 'QC', 'pad' => 4],
     ];
 
     $pk     = $map[$table]['pk'];
     $prefix = $map[$table]['prefix'];
+    $pad    = $map[$table]['pad'];
 
     $stmt = $_db->prepare("SELECT `$pk` FROM `$table` WHERE `$pk` LIKE ? ORDER BY LENGTH(`$pk`) DESC, `$pk` DESC LIMIT 1");
     $stmt->execute([$prefix . '%']);
     $lastId = $stmt->fetchColumn();
 
     $nextNum = $lastId ? ((int) substr((string) $lastId, strlen($prefix)) + 1) : 1;
-    return $prefix . str_pad((string) $nextNum, 4, '0', STR_PAD_LEFT);
+    return $prefix . str_pad((string) $nextNum, $pad, '0', STR_PAD_LEFT);
 }
 
 function issue_remember_cookie(object $user, string $passwordHash): void
