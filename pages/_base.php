@@ -23,6 +23,8 @@ define('ADMIN_PASSWORD_HASH', '$2y$12$E95jioI02v5WvK8p32A2v.K9VnkQepl2qx/GTAv9gF
 define('REMEMBER_COOKIE_NAME', 'pistonpro_remember');
 define('REMEMBER_SECRET', 'PistonPro_AMCS2194_RememberSecret_2026_!#9f');
 define('MAX_VEHICLE_MILEAGE', 999999);
+define('HOURLY_LABOR_RATE', 120.00);
+define('INVOICE_TAX_RATE', 8.00);
 
 function vehicle_catalog(): array
 {
@@ -209,6 +211,261 @@ function ensure_schema_ready(PDO $db): void
 
 ensure_schema_ready($_db);
 
+function ensure_inspection_schema_v3(PDO $db): void
+{
+    if (!empty($_SESSION['_insp_schema_v3'])) {
+        return;
+    }
+
+    try {
+        $tblCheck = $db->query("SHOW TABLES LIKE 'inspection'")->fetchColumn();
+        if (!$tblCheck) {
+            return;
+        }
+
+        // Ensure inspection.ReportStatus includes 'Rejected'
+        $statusType = (string) $db->query("
+            SELECT COLUMN_TYPE FROM INFORMATION_SCHEMA.COLUMNS
+            WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = 'inspection' AND LOWER(COLUMN_NAME) = 'reportstatus'
+        ")->fetchColumn();
+        if ($statusType !== '' && stripos($statusType, 'Rejected') === false) {
+            $db->exec("ALTER TABLE `inspection` MODIFY `ReportStatus` enum('Draft','Submitted','Approved','Rejected') NOT NULL DEFAULT 'Draft'");
+        }
+
+        // Ensure CustomerDecisionAt & CustomerRemarks columns exist on inspection
+        $colDec = (int) $db->query("
+            SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+            WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = 'inspection' AND LOWER(COLUMN_NAME) = 'customerdecisionat'
+        ")->fetchColumn();
+        if ($colDec === 0) {
+            $db->exec("ALTER TABLE `inspection` ADD COLUMN `CustomerDecisionAt` datetime DEFAULT NULL AFTER `SubmittedAt`");
+        }
+
+        $colRem = (int) $db->query("
+            SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+            WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = 'inspection' AND LOWER(COLUMN_NAME) = 'customerremarks'
+        ")->fetchColumn();
+        if ($colRem === 0) {
+            $db->exec("ALTER TABLE `inspection` ADD COLUMN `CustomerRemarks` text DEFAULT NULL AFTER `CustomerDecisionAt`");
+        }
+
+        // Ensure inspection_item.Subsystem includes 'Other' and CustomerApproved column exists
+        $subType = (string) $db->query("
+            SELECT COLUMN_TYPE FROM INFORMATION_SCHEMA.COLUMNS
+            WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = 'inspection_item' AND LOWER(COLUMN_NAME) = 'subsystem'
+        ")->fetchColumn();
+        if ($subType !== '' && stripos($subType, 'Other') === false) {
+            $db->exec("ALTER TABLE `inspection_item` MODIFY `Subsystem` enum('Brakes','Tires','Suspension','Fluids','Battery','Lighting','Engine','Other') NOT NULL");
+        }
+
+        $colApp = (int) $db->query("
+            SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+            WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = 'inspection_item' AND LOWER(COLUMN_NAME) = 'customerapproved'
+        ")->fetchColumn();
+        if ($colApp === 0) {
+            $db->exec("ALTER TABLE `inspection_item` ADD COLUMN `CustomerApproved` tinyint(1) NOT NULL DEFAULT 1 AFTER `ConditionRating`");
+        }
+
+        $_SESSION['_insp_schema_v3'] = true;
+    } catch (Throwable $e) {
+        // Ignore gracefully if DB permissions/schema aren't ready
+    }
+}
+
+ensure_inspection_schema_v3($_db);
+
+function ensure_module4_schema(PDO $db): void
+{
+    if (!empty($_SESSION['_module4_schema_v2'])) {
+        return;
+    }
+
+    try {
+        $hasPart = (bool) $db->query("SHOW TABLES LIKE 'spare_part'")->fetchColumn();
+        if (!$hasPart) {
+            $db->exec("
+                CREATE TABLE `spare_part` (
+                  `PartID` varchar(5) NOT NULL,
+                  `SKU` varchar(30) NOT NULL,
+                  `OemPartNumber` varchar(50) DEFAULT NULL,
+                  `PartName` varchar(120) NOT NULL,
+                  `Category` enum('Brakes','Tires','Suspension','Fluids','Battery','Lighting','Engine','Filters','Other') NOT NULL DEFAULT 'Other',
+                  `Brand` varchar(60) NOT NULL,
+                  `SupplierInfo` varchar(150) DEFAULT NULL,
+                  `UnitCost` decimal(10,2) NOT NULL DEFAULT 0.00,
+                  `SellingPrice` decimal(10,2) NOT NULL DEFAULT 0.00,
+                  `StockQuantity` int(11) NOT NULL DEFAULT 0,
+                  `SafetyThreshold` int(11) NOT NULL DEFAULT 5,
+                  `IsDiscontinued` tinyint(1) NOT NULL DEFAULT 0,
+                  `CreatedAt` datetime NOT NULL DEFAULT current_timestamp(),
+                  `UpdatedAt` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+                  PRIMARY KEY (`PartID`),
+                  UNIQUE KEY `uq_part_sku` (`SKU`),
+                  KEY `idx_part_category` (`Category`),
+                  KEY `idx_part_active` (`IsDiscontinued`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+            ");
+
+            $db->exec("
+                INSERT INTO `spare_part` (`PartID`, `SKU`, `OemPartNumber`, `PartName`, `Category`, `Brand`, `SupplierInfo`, `UnitCost`, `SellingPrice`, `StockQuantity`, `SafetyThreshold`, `IsDiscontinued`) VALUES
+                ('P0001', 'BRK-PAD-FR01', 'OEM-4G0698151', 'Front Ceramic Brake Pad Set', 'Brakes', 'Brembo', 'EuroParts Malaysia Sdn Bhd (03-77881122)', 260.00, 420.00, 12, 4, 0),
+                ('P0002', 'FLD-OIL-5W40', 'OEM-5W40-SYN4L', 'Full Synthetic Engine Oil 5W-40 (4L)', 'Fluids', 'Mobil 1', 'Apex Lubricants Dist. (03-55119900)', 135.00, 220.00, 18, 6, 0),
+                ('P0003', 'FLT-OIL-902', 'OEM-06L115562', 'High-Flow Cartridge Oil Filter', 'Filters', 'Mann-Filter', 'EuroParts Malaysia Sdn Bhd (03-77881122)', 28.00, 55.00, 4, 5, 0),
+                ('P0004', 'FLD-BRK-DOT4', 'OEM-DOT4-LV1L', 'DOT 4 LV Racing Brake Fluid (1L)', 'Fluids', 'Motul', 'Apex Lubricants Dist. (03-55119900)', 48.00, 85.00, 3, 5, 0),
+                ('P0005', 'SUS-ABS-FL05', 'OEM-WHT003857', 'Front-Left ABS Wheel Speed Sensor', 'Suspension', 'Bosch', 'Bosch Auto Parts MY (03-79662200)', 140.00, 245.00, 7, 3, 0),
+                ('P0006', 'BAT-AGM-80AH', 'OEM-AGM80-800A', '12V 80Ah AGM Start-Stop Battery', 'Battery', 'Varta', 'PowerCell Automotive (03-80224455)', 520.00, 780.00, 5, 3, 0),
+                ('P0007', 'ENG-SPK-IR04', 'OEM-NGK94460', 'Laser Iridium Spark Plug (Single)', 'Engine', 'NGK', 'Tokyo Auto Supply (03-62553311)', 42.00, 75.00, 24, 8, 0),
+                ('P0008', 'LGT-LED-H7X', 'OEM-H7-6000K', 'High-Output LED Headlight Bulb Pair', 'Lighting', 'Osram', 'Bosch Auto Parts MY (03-79662200)', 160.00, 290.00, 2, 4, 0)
+            ");
+        }
+
+        $hasReq = (bool) $db->query("SHOW TABLES LIKE 'parts_requisition'")->fetchColumn();
+        if (!$hasReq) {
+            $db->exec("
+                CREATE TABLE `parts_requisition` (
+                  `RequisitionID` varchar(6) NOT NULL,
+                  `WorkOrderID` varchar(6) NOT NULL,
+                  `PartID` varchar(5) NOT NULL,
+                  `TechnicianID` varchar(5) NOT NULL,
+                  `QuantityUsed` int(11) NOT NULL,
+                  `UnitPriceAtAllocation` decimal(10,2) NOT NULL,
+                  `IsVoided` tinyint(1) NOT NULL DEFAULT 0,
+                  `RequestedAt` datetime NOT NULL DEFAULT current_timestamp(),
+                  PRIMARY KEY (`RequisitionID`),
+                  KEY `idx_req_wo` (`WorkOrderID`),
+                  KEY `idx_req_part` (`PartID`),
+                  KEY `idx_req_tech` (`TechnicianID`),
+                  CONSTRAINT `fk_req_wo` FOREIGN KEY (`WorkOrderID`) REFERENCES `work_order` (`WorkOrderID`) ON DELETE CASCADE ON UPDATE CASCADE,
+                  CONSTRAINT `fk_req_part` FOREIGN KEY (`PartID`) REFERENCES `spare_part` (`PartID`) ON UPDATE CASCADE,
+                  CONSTRAINT `fk_req_tech` FOREIGN KEY (`TechnicianID`) REFERENCES `user` (`UserID`) ON UPDATE CASCADE
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+            ");
+        }
+
+        $hasInv = (bool) $db->query("SHOW TABLES LIKE 'invoice'")->fetchColumn();
+        if (!$hasInv) {
+            $db->exec("
+                CREATE TABLE `invoice` (
+                  `InvoiceID` varchar(6) NOT NULL,
+                  `WorkOrderID` varchar(6) NOT NULL,
+                  `CustomerID` varchar(5) DEFAULT NULL,
+                  `SubtotalParts` decimal(10,2) NOT NULL DEFAULT 0.00,
+                  `SubtotalLabor` decimal(10,2) NOT NULL DEFAULT 0.00,
+                  `SubtotalOther` decimal(10,2) NOT NULL DEFAULT 0.00,
+                  `TaxRate` decimal(5,2) NOT NULL DEFAULT 8.00,
+                  `TaxAmount` decimal(10,2) NOT NULL DEFAULT 0.00,
+                  `GrandTotal` decimal(10,2) NOT NULL DEFAULT 0.00,
+                  `PaymentStatus` enum('Draft','Unpaid','Paid') NOT NULL DEFAULT 'Draft',
+                  `PaymentMethod` varchar(40) DEFAULT NULL,
+                  `PaymentRef` varchar(60) DEFAULT NULL,
+                  `PdfReceiptUrl` varchar(255) DEFAULT NULL,
+                  `IssuedAt` datetime NOT NULL DEFAULT current_timestamp(),
+                  `SettledAt` datetime DEFAULT NULL,
+                  PRIMARY KEY (`InvoiceID`),
+                  UNIQUE KEY `uq_invoice_wo` (`WorkOrderID`),
+                  KEY `idx_invoice_customer` (`CustomerID`),
+                  KEY `idx_invoice_status` (`PaymentStatus`),
+                  CONSTRAINT `fk_invoice_wo` FOREIGN KEY (`WorkOrderID`) REFERENCES `work_order` (`WorkOrderID`) ON DELETE CASCADE ON UPDATE CASCADE,
+                  CONSTRAINT `fk_invoice_customer` FOREIGN KEY (`CustomerID`) REFERENCES `user` (`UserID`) ON DELETE SET NULL ON UPDATE CASCADE
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+            ");
+        }
+
+        $hasLine = (bool) $db->query("SHOW TABLES LIKE 'invoice_line_item'")->fetchColumn();
+        if (!$hasLine) {
+            $db->exec("
+                CREATE TABLE `invoice_line_item` (
+                  `LineItemID` int(11) NOT NULL AUTO_INCREMENT,
+                  `InvoiceID` varchar(6) NOT NULL,
+                  `ItemType` enum('Part','Labor','Fee','Discount') NOT NULL DEFAULT 'Part',
+                  `RequisitionID` varchar(6) DEFAULT NULL,
+                  `Description` varchar(255) NOT NULL,
+                  `Quantity` decimal(8,2) NOT NULL DEFAULT 1.00,
+                  `UnitPrice` decimal(10,2) NOT NULL DEFAULT 0.00,
+                  `LineTotal` decimal(10,2) NOT NULL DEFAULT 0.00,
+                  `IsVoided` tinyint(1) NOT NULL DEFAULT 0,
+                  PRIMARY KEY (`LineItemID`),
+                  KEY `idx_line_invoice` (`InvoiceID`),
+                  KEY `idx_line_req` (`RequisitionID`),
+                  CONSTRAINT `fk_line_invoice` FOREIGN KEY (`InvoiceID`) REFERENCES `invoice` (`InvoiceID`) ON DELETE CASCADE ON UPDATE CASCADE,
+                  CONSTRAINT `fk_line_req` FOREIGN KEY (`RequisitionID`) REFERENCES `parts_requisition` (`RequisitionID`) ON DELETE SET NULL ON UPDATE CASCADE
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+            ");
+        }
+
+        // Allow nullable VehicleID on inspection so unregistered walk-in work orders can still create linked inspections
+        try {
+            $colStmt = $db->query("SHOW COLUMNS FROM `inspection` LIKE 'VehicleID'");
+            $colInfo = $colStmt ? $colStmt->fetch() : null;
+            if ($colInfo && strtoupper((string) ($colInfo->Null ?? '')) === 'NO') {
+                $db->exec("ALTER TABLE `inspection` MODIFY `VehicleID` varchar(5) DEFAULT NULL");
+            }
+        } catch (Throwable $ignore) {
+        }
+
+        $_SESSION['_module4_schema_v2'] = true;
+    } catch (Throwable $e) {
+        // Ignore gracefully on initial bootstrap
+    }
+}
+
+ensure_module4_schema($_db);
+
+/**
+ * Ensure a linked Draft inspection exists for a Work Order entering In Diagnostics.
+ * Returns the existing or newly created inspection row.
+ */
+function ensure_work_order_inspection(PDO $db, object $wo, string $techId): object
+{
+    $existingStmt = $db->prepare("
+        SELECT * FROM `inspection`
+        WHERE WorkOrderID = ?
+        ORDER BY CreatedAt DESC, InspectionID DESC
+        LIMIT 1
+    ");
+    $existingStmt->execute([$wo->WorkOrderID]);
+    $existing = $existingStmt->fetch();
+    if ($existing) {
+        return $existing;
+    }
+
+    $vehicleId = !empty($wo->VehicleID) ? (string) $wo->VehicleID : null;
+    if ($vehicleId === null && !empty($wo->LicensePlate)) {
+        $vStmt = $db->prepare("
+            SELECT VehicleID FROM `vehicle`
+            WHERE REPLACE(UPPER(LicensePlate), ' ', '') = REPLACE(UPPER(?), ' ', '')
+              AND IsActive = 1
+            LIMIT 1
+        ");
+        $vStmt->execute([$wo->LicensePlate]);
+        $matched = $vStmt->fetchColumn();
+        if ($matched) {
+            $vehicleId = (string) $matched;
+        }
+    }
+
+    $inspId   = generate_id('INSPECTION');
+    $estHours = round(max(0.0, (float) ($wo->EstimatedHours ?? 1.00)), 2);
+    $symptom  = trim((string) ($wo->ServiceScope ?? ''));
+
+    $db->prepare("
+        INSERT INTO `inspection`
+            (InspectionID, VehicleID, WorkOrderID, TechnicianID, ObdCodes, SymptomNotes, RecommendedActions, EstimatedLaborHours, ReportStatus, SubmittedAt)
+        VALUES (?, ?, ?, ?, NULL, ?, NULL, ?, 'Draft', NULL)
+    ")->execute([
+        $inspId,
+        $vehicleId,
+        $wo->WorkOrderID,
+        $techId,
+        $symptom !== '' ? $symptom : null,
+        $estHours,
+    ]);
+
+    $fetch = $db->prepare("SELECT * FROM `inspection` WHERE InspectionID = ?");
+    $fetch->execute([$inspId]);
+    return $fetch->fetch();
+}
+
 function is_get(): bool
 {
     return $_SERVER['REQUEST_METHOD'] === 'GET';
@@ -282,8 +539,9 @@ function is_unique(string $value, string $table, string $field, ?string $exclude
     global $_db;
 
     $allowed = [
-        'USER'    => ['pk' => 'UserID',    'fields' => ['Username', 'Email', 'PhoneNumber']],
-        'VEHICLE' => ['pk' => 'VehicleID', 'fields' => ['LicensePlate', 'VIN']],
+        'USER'       => ['pk' => 'UserID',    'fields' => ['Username', 'Email', 'PhoneNumber']],
+        'VEHICLE'    => ['pk' => 'VehicleID', 'fields' => ['LicensePlate', 'VIN']],
+        'SPARE_PART' => ['pk' => 'PartID',    'fields' => ['SKU']],
     ];
 
     if (!isset($allowed[$table]) || !in_array($field, $allowed[$table]['fields'], true)) {
@@ -314,7 +572,11 @@ function generate_id(string $table): string
         'SERVICE_BAY'          => ['pk' => 'BayID',       'prefix' => 'B',  'pad' => 3],
         'WORK_ORDER'           => ['pk' => 'WorkOrderID', 'prefix' => 'WO', 'pad' => 4],
         'WORK_ORDER_STAGE_LOG' => ['pk' => 'StageLogID',  'prefix' => 'SL', 'pad' => 5],
-        'QC_INSPECTION'        => ['pk' => 'QcID',        'prefix' => 'QC', 'pad' => 4],
+        'QC_INSPECTION'        => ['pk' => 'QcID',          'prefix' => 'QC', 'pad' => 4],
+        'INSPECTION'           => ['pk' => 'InspectionID',  'prefix' => 'IN', 'pad' => 4],
+        'SPARE_PART'           => ['pk' => 'PartID',        'prefix' => 'P',  'pad' => 4],
+        'PARTS_REQUISITION'    => ['pk' => 'RequisitionID', 'prefix' => 'PR', 'pad' => 4],
+        'INVOICE'              => ['pk' => 'InvoiceID',     'prefix' => 'IV', 'pad' => 4],
     ];
 
     $pk     = $map[$table]['pk'];
@@ -457,6 +719,229 @@ function is_admin(): bool
 {
     global $_user;
     return $_user && strcasecmp($_user->Role ?? '', 'Admin') === 0;
+}
+
+function is_technician(): bool
+{
+    global $_user;
+    return $_user && strcasecmp($_user->Role ?? '', 'Technician') === 0;
+}
+
+function inspection_subsystems(): array
+{
+    return ['Brakes', 'Tires', 'Suspension', 'Fluids', 'Battery', 'Lighting', 'Engine', 'Other'];
+}
+
+function inspection_ratings(): array
+{
+    return [
+        'Pass'               => 'Pass (Good)',
+        'Attention Required' => 'Attention Required (Fair / Warning)',
+        'Fail'               => 'Fail (Immediate Attention)',
+    ];
+}
+
+function inspection_statuses(): array
+{
+    return ['Draft', 'Submitted', 'Approved', 'Rejected'];
+}
+
+function part_categories(): array
+{
+    return ['Brakes', 'Tires', 'Suspension', 'Fluids', 'Battery', 'Lighting', 'Engine', 'Filters', 'Other'];
+}
+
+function recalculate_invoice_totals(PDO $db, string $invoiceId): array
+{
+    $invStmt = $db->prepare("SELECT TaxRate FROM `invoice` WHERE InvoiceID = ?");
+    $invStmt->execute([$invoiceId]);
+    $taxRate = (float) ($invStmt->fetchColumn() ?? INVOICE_TAX_RATE);
+
+    $linesStmt = $db->prepare("
+        SELECT ItemType, LineTotal
+        FROM `invoice_line_item`
+        WHERE InvoiceID = ? AND IsVoided = 0
+    ");
+    $linesStmt->execute([$invoiceId]);
+
+    $subParts = 0.00;
+    $subLabor = 0.00;
+    $subOther = 0.00;
+
+    foreach ($linesStmt->fetchAll() as $line) {
+        $amt = (float) $line->LineTotal;
+        if ($line->ItemType === 'Part') {
+            $subParts += $amt;
+        } elseif ($line->ItemType === 'Labor') {
+            $subLabor += $amt;
+        } elseif ($line->ItemType === 'Discount') {
+            $subOther -= abs($amt);
+        } else {
+            $subOther += $amt;
+        }
+    }
+
+    $taxable    = max(0.00, round($subParts + $subLabor + $subOther, 2));
+    $taxAmount  = round($taxable * ($taxRate / 100), 2);
+    $grandTotal = round($taxable + $taxAmount, 2);
+
+    $db->prepare("
+        UPDATE `invoice`
+        SET SubtotalParts = ?, SubtotalLabor = ?, SubtotalOther = ?, TaxAmount = ?, GrandTotal = ?
+        WHERE InvoiceID = ?
+    ")->execute([
+        round($subParts, 2),
+        round($subLabor, 2),
+        round($subOther, 2),
+        $taxAmount,
+        $grandTotal,
+        $invoiceId,
+    ]);
+
+    return [
+        'SubtotalParts' => round($subParts, 2),
+        'SubtotalLabor' => round($subLabor, 2),
+        'SubtotalOther' => round($subOther, 2),
+        'TaxRate'       => $taxRate,
+        'TaxAmount'     => $taxAmount,
+        'GrandTotal'    => $grandTotal,
+    ];
+}
+
+/**
+ * Generate (or sync if Draft) a 1-to-1 Invoice for a WorkOrderID aggregating
+ * active parts_requisition rows + logged labor hours + 8% SST.
+ */
+function generate_invoice_for_work_order(PDO $db, string $woId, string $targetStatus = 'Unpaid'): ?object
+{
+    $woStmt = $db->prepare("SELECT * FROM `work_order` WHERE WorkOrderID = ?");
+    $woStmt->execute([$woId]);
+    $wo = $woStmt->fetch();
+    if (!$wo) {
+        return null;
+    }
+
+    $existingStmt = $db->prepare("SELECT * FROM `invoice` WHERE WorkOrderID = ?");
+    $existingStmt->execute([$woId]);
+    $existing = $existingStmt->fetch();
+
+    // If invoice already exists and is Paid or Unpaid, return it untouched
+    if ($existing && $existing->PaymentStatus !== 'Draft') {
+        return $existing;
+    }
+
+    $ownTx = !$db->inTransaction();
+    if ($ownTx) {
+        $db->beginTransaction();
+    }
+
+    try {
+        if (!$existing) {
+            $invoiceId = generate_id('INVOICE');
+            $db->prepare("
+                INSERT INTO `invoice` (InvoiceID, WorkOrderID, CustomerID, TaxRate, PaymentStatus, IssuedAt)
+                VALUES (?, ?, ?, ?, ?, NOW())
+            ")->execute([$invoiceId, $woId, $wo->CustomerID ?: null, INVOICE_TAX_RATE, $targetStatus]);
+        } else {
+            $invoiceId = $existing->InvoiceID;
+            // Refresh auto-generated lines on Draft if transitioning to Unpaid
+            $db->prepare("DELETE FROM `invoice_line_item` WHERE InvoiceID = ? AND ItemType IN ('Part', 'Labor')")
+                ->execute([$invoiceId]);
+            if ($targetStatus === 'Unpaid') {
+                $db->prepare("UPDATE `invoice` SET PaymentStatus = 'Unpaid', IssuedAt = NOW() WHERE InvoiceID = ?")
+                    ->execute([$invoiceId]);
+            }
+        }
+
+        // 1. Aggregate active parts requisitions (locked at UnitPriceAtAllocation)
+        $reqStmt = $db->prepare("
+            SELECT r.RequisitionID, r.QuantityUsed, r.UnitPriceAtAllocation, p.SKU, p.PartName
+            FROM `parts_requisition` r
+            JOIN `spare_part` p ON r.PartID = p.PartID
+            WHERE r.WorkOrderID = ? AND r.IsVoided = 0
+            ORDER BY r.RequestedAt ASC, r.RequisitionID ASC
+        ");
+        $reqStmt->execute([$woId]);
+        $lineIns = $db->prepare("
+            INSERT INTO `invoice_line_item` (InvoiceID, ItemType, RequisitionID, Description, Quantity, UnitPrice, LineTotal, IsVoided)
+            VALUES (?, ?, ?, ?, ?, ?, ?, 0)
+        ");
+
+        foreach ($reqStmt->fetchAll() as $r) {
+            $qty   = (float) $r->QuantityUsed;
+            $price = (float) $r->UnitPriceAtAllocation;
+            $desc  = "[{$r->SKU}] {$r->PartName}";
+            $lineIns->execute([$invoiceId, 'Part', $r->RequisitionID, $desc, $qty, $price, round($qty * $price, 2)]);
+        }
+
+        // 2. Aggregate logged labor hours from work_order_stage_log (fallback to EstimatedHours)
+        $hrsStmt = $db->prepare("SELECT COALESCE(SUM(LoggedHours), 0) FROM `work_order_stage_log` WHERE WorkOrderID = ?");
+        $hrsStmt->execute([$woId]);
+        $loggedHours = round((float) $hrsStmt->fetchColumn(), 2);
+        if ($loggedHours <= 0) {
+            $loggedHours = max(0.50, round((float) ($wo->EstimatedHours ?? 1.00), 2));
+        }
+
+        $laborTotal = round($loggedHours * HOURLY_LABOR_RATE, 2);
+        $laborDesc  = "Workshop Technician Labor ({$wo->ServiceScope})";
+        if (strlen($laborDesc) > 255) {
+            $laborDesc = substr($laborDesc, 0, 252) . '...';
+        }
+        $lineIns->execute([$invoiceId, 'Labor', null, $laborDesc, $loggedHours, HOURLY_LABOR_RATE, $laborTotal]);
+
+        recalculate_invoice_totals($db, $invoiceId);
+
+        if ($ownTx) {
+            $db->commit();
+        }
+
+        $resStmt = $db->prepare("SELECT * FROM `invoice` WHERE InvoiceID = ?");
+        $resStmt->execute([$invoiceId]);
+        return $resStmt->fetch() ?: null;
+    } catch (Throwable $e) {
+        if ($ownTx && $db->inTransaction()) {
+            $db->rollBack();
+        }
+        throw $e;
+    }
+}
+
+function default_inspection_items(): array
+{
+    return [
+        ['Subsystem' => 'Brakes',     'ItemDescription' => 'Front & rear brake pad thickness and rotor wear'],
+        ['Subsystem' => 'Tires',      'ItemDescription' => 'Tire tread depth, pressure, and sidewall condition'],
+        ['Subsystem' => 'Suspension', 'ItemDescription' => 'Shocks, struts, bushings, and steering alignment'],
+        ['Subsystem' => 'Fluids',     'ItemDescription' => 'Engine oil, coolant, and brake fluid levels / leaks'],
+        ['Subsystem' => 'Battery',    'ItemDescription' => 'Battery voltage (CCA), terminals, and charging output'],
+        ['Subsystem' => 'Lighting',   'ItemDescription' => 'Headlights, brake lights, indicators, and warning lamps'],
+        ['Subsystem' => 'Engine',     'ItemDescription' => 'Engine belts, hoses, idle quality, and oil seepage check'],
+    ];
+}
+
+function validate_obd_codes(string $raw, ?string &$normalized = null): ?string
+{
+    $trimmed = trim($raw);
+    if ($trimmed === '') {
+        $normalized = null;
+        return null;
+    }
+
+    $parts = preg_split('/[\s,;]+/', strtoupper($trimmed), -1, PREG_SPLIT_NO_EMPTY);
+    $clean = [];
+    foreach ($parts as $code) {
+        if (!preg_match('/^[PBCU][0-9A-F]{4}$/', $code)) {
+            return "Invalid OBD-II code \"{$code}\". Use 5-char DTC format (e.g. P0300, P0171, C0035).";
+        }
+        $clean[$code] = $code;
+    }
+
+    $normalized = implode(', ', array_values($clean));
+    if (strlen($normalized) > 255) {
+        return 'OBD-II codes exceed maximum length (255 chars).';
+    }
+
+    return null;
 }
 
 function auth(string ...$roles): void

@@ -2142,3 +2142,354 @@ html,
     50% { transform: translateX(4px); }
     75% { transform: translateX(-3px); }
 }
+
+
+/* ==========================================================================
+   Module 3: Inspections & Diagnostics (.insp-*)
+   ========================================================================== */
+.insp-add-bar {
+    display: grid;
+    grid-template-columns: 165px 1fr 220px 128px;
+    gap: 12px;
+    padding: 16px;
+    margin-bottom: 20px;
+    background-color: #080808;
+    border: 1px dashed var(--border-strong);
+    border-radius: var(--radius-md);
+}
+
+.insp-item-list {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.insp-item-card {
+    background-color: #0a0a0a;
+    border: 1px solid var(--border-subtle);
+    border-left: 4px solid var(--status-available-text);
+    border-radius: var(--radius-md);
+    padding: 16px;
+    transition: border-color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.insp-item-card[data-rating="Attention Required"] {
+    border-left-color: var(--status-open-text);
+}
+
+.insp-item-card[data-rating="Fail"] {
+    border-left-color: #ff4444;
+}
+
+.insp-item-card:hover {
+    background-color: #131313;
+    border-color: var(--border-strong);
+}
+
+.insp-item-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.insp-item-fields {
+    flex: 1;
+    min-width: 260px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+}
+
+.insp-subsystem-select {
+    width: 150px;
+    flex-shrink: 0;
+}
+
+.insp-desc-input {
+    flex: 1;
+    min-width: 200px;
+}
+
+.insp-item-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.insp-rating-group {
+    display: inline-flex;
+    background-color: #000000;
+    border: 1px solid #333333;
+    border-radius: var(--radius-sm);
+    padding: 3px;
+    gap: 4px;
+}
+
+.insp-rate-btn {
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 0.78rem;
+    font-weight: 700;
+    padding: 6px 11px;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: all var(--transition-fast);
+}
+
+.insp-rate-btn:hover {
+    color: var(--text-primary);
+}
+
+.insp-rate-btn.rate-pass.active {
+    background-color: rgba(40, 167, 69, 0.22);
+    color: #4ade80;
+    border-color: rgba(40, 167, 69, 0.55);
+}
+
+.insp-rate-btn.rate-attention.active {
+    background-color: rgba(251, 146, 60, 0.22);
+    color: #fb923c;
+    border-color: rgba(251, 146, 60, 0.55);
+}
+
+.insp-rate-btn.rate-fail.active {
+    background-color: rgba(220, 53, 69, 0.24);
+    color: #ff4444;
+    border-color: rgba(255, 68, 68, 0.6);
+}
+
+.insp-photo-bar {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid rgba(255, 238, 0, 0.12);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.insp-photo-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+}
+
+.insp-photo-thumb {
+    position: relative;
+    width: 78px;
+    height: 78px;
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1px solid var(--border-strong);
+    background-color: #000000;
+}
+
+.insp-photo-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    cursor: zoom-in;
+    transition: transform var(--transition-fast);
+}
+
+.insp-photo-thumb img:hover {
+    transform: scale(1.06);
+}
+
+.insp-photo-time {
+    position: absolute;
+    left: 3px;
+    bottom: 3px;
+    background: rgba(0, 0, 0, 0.78);
+    color: var(--accent-gold);
+    font-size: 0.64rem;
+    font-weight: 700;
+    padding: 1px 5px;
+    border-radius: 4px;
+    pointer-events: none;
+}
+
+.insp-photo-del {
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    border: none;
+    background: rgba(220, 53, 69, 0.92);
+    color: #ffffff;
+    font-size: 0.85rem;
+    line-height: 1;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.insp-photo-del:hover {
+    background: #ff0000;
+}
+
+.insp-upload-actions {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.insp-upload-label {
+    cursor: pointer;
+}
+
+.insp-upload-label.is-uploading {
+    opacity: 0.55;
+    pointer-events: none;
+}
+
+@media (max-width: 960px) {
+    .insp-add-bar {
+        grid-template-columns: 1fr 1fr;
+    }
+}
+
+@media (max-width: 640px) {
+    .insp-add-bar {
+        grid-template-columns: 1fr;
+    }
+
+    .insp-subsystem-select {
+        width: 100%;
+    }
+}
+
+
+/* ==========================================================================
+   Module 3 Additions: Notification Badges & Customer Approval Controls
+   ========================================================================== */
+.nav-notif-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 19px;
+    height: 19px;
+    padding: 0 5px;
+    margin-left: 6px;
+    border-radius: var(--radius-pill);
+    background-color: var(--accent-cyan);
+    color: #000000;
+    font-size: 0.7rem;
+    font-weight: 800;
+    line-height: 1;
+    vertical-align: middle;
+}
+
+.nav-notif-badge.nav-notif-danger {
+    background-color: #dc3545;
+    color: #ffffff;
+}
+
+.cust-check-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 10px;
+    border-radius: var(--radius-sm);
+    background-color: rgba(255, 188, 13, 0.1);
+    border: 1px solid rgba(255, 238, 0, 0.35);
+    cursor: pointer;
+    user-select: none;
+}
+
+.cust-approve-checkbox {
+    width: 17px;
+    height: 17px;
+    accent-color: var(--accent-cyan);
+    cursor: pointer;
+}
+
+.cust-check-label {
+    font-size: 0.76rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--accent-gold);
+}
+
+.insp-item-card.insp-item-declined {
+    opacity: 0.58;
+    border-left-color: #666666;
+    background-color: #080808;
+}
+
+.cust-decision-box {
+    margin-top: 22px;
+    padding: 18px 20px;
+    background-color: #080808;
+    border: 1.5px solid var(--border-strong);
+    border-radius: var(--radius-md);
+}
+
+
+/* ==========================================================================
+   Module 4: Inventory & Invoicing Styles
+   ========================================================================== */
+.inv-totals-box {
+    min-width: 290px;
+    max-width: 360px;
+    width: 100%;
+    background-color: #111111;
+    border: 1.5px solid var(--border-strong);
+    border-radius: var(--radius-md);
+    padding: 16px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.inv-total-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    font-size: 0.9rem;
+    color: var(--text-secondary);
+}
+
+.inv-total-row strong {
+    color: var(--text-primary);
+    font-weight: 700;
+}
+
+.inv-grand-total {
+    margin-top: 4px;
+    padding-top: 12px;
+    border-top: 1.5px solid rgba(255, 188, 13, 0.35);
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+.inv-grand-total strong {
+    font-family: var(--font-display);
+    font-size: 1.35rem;
+    color: var(--accent-gold);
+}
+
+@media (max-width: 768px) {
+    #addInvoiceLineForm,
+    #woRequisitionForm {
+        grid-template-columns: 1fr !important;
+    }
+
+    .inv-totals-box {
+        max-width: 100%;
+    }
+}

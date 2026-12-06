@@ -3,9 +3,13 @@ require_once __DIR__ . '/../_base.php';
 require_once __DIR__ . '/../_mailer.php';
 auth();
 
-$vehicleId  = get('id', '');
-$isCustomer = strcasecmp($_user->Role, 'Customer') === 0;
-$isStaff    = !$isCustomer; 
+$vehicleId      = get('id', '');
+$fromInspection = strtoupper(get('from_inspection', ''));
+if (!preg_match('/^IN\d+$/', $fromInspection)) {
+    $fromInspection = '';
+}
+$isCustomer     = strcasecmp($_user->Role, 'Customer') === 0;
+$isStaff        = !$isCustomer; 
 
 
 $stmt = $_db->prepare("
@@ -700,6 +704,28 @@ $auditStmt = $_db->prepare("SELECT * FROM `ODOMETER_AUDIT_LOG` WHERE VehicleID =
 $auditStmt->execute([$vehicleId]);
 $auditLogs = $auditStmt->fetchAll();
 
+$vehicleInspections = [];
+try {
+    $inspSql = "
+        SELECT i.*, u.Username AS TechName,
+               (SELECT COUNT(*) FROM `inspection_item` ii WHERE ii.InspectionID = i.InspectionID AND ii.ConditionRating = 'Fail') AS FailCount,
+               (SELECT COUNT(*) FROM `inspection_item` ii WHERE ii.InspectionID = i.InspectionID AND ii.ConditionRating = 'Attention Required') AS AttentionCount,
+               (SELECT COUNT(*) FROM `inspection_photo` ip WHERE ip.InspectionID = i.InspectionID) AS PhotoCount
+        FROM `inspection` i
+        JOIN `user` u ON i.TechnicianID = u.UserID
+        WHERE i.VehicleID = ?
+    ";
+    if ($isCustomer) {
+        $inspSql .= " AND i.ReportStatus IN ('Submitted', 'Approved', 'Rejected')";
+    }
+    $inspSql .= " ORDER BY i.CreatedAt DESC, i.InspectionID DESC";
+    $inspStmt = $_db->prepare($inspSql);
+    $inspStmt->execute([$vehicleId]);
+    $vehicleInspections = $inspStmt->fetchAll();
+} catch (Throwable $e) {
+    $vehicleInspections = [];
+}
+
 $mileageSeries = build_mileage_series($_db, $vehicleId, (int) $vehicle->CurrentMileage);
 
 $_pageToasts = $_pageToasts ?? [];
@@ -732,7 +758,13 @@ require __DIR__ . '/../_header.php';
         </div>
 
         <div style="display: flex; gap: 10px;">
-            <a href="/pages/vehicles/vehicle_index.php" class="btn btn-glass btn-sm">&larr; Back to Vehicles</a>
+            <?php if ($fromInspection !== ''): ?>
+                <a href="/pages/inspections/detail.php?id=<?= urlencode($fromInspection) ?>" class="btn btn-glass btn-sm">
+                    &larr; Back to Inspection <?= encode($fromInspection) ?>
+                </a>
+            <?php else: ?>
+                <a href="/pages/vehicles/vehicle_index.php" class="btn btn-glass btn-sm">&larr; Back to Vehicles</a>
+            <?php endif; ?>
             <?php if (is_admin()): ?>
                 <form method="post" onsubmit="return confirm('Confirm changing archive status for this vehicle?');">
                     <?php if ((int) $vehicle->IsActive === 1): ?>
@@ -1060,6 +1092,92 @@ require __DIR__ . '/../_header.php';
     </section>
 
     
+    <section class="card-panel">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px;">
+            <h2 class="section-title" style="font-size: 1.4rem; margin: 0;">Inspections &amp; Diagnostics Assessments</h2>
+            <a href="/pages/work_orders/wo_index.php" class="btn btn-glass btn-sm">
+                <i class="fa-solid fa-wrench"></i> View Work Orders
+            </a>
+        </div>
+        <div class="table-card">
+            <div class="table-responsive">
+                <table class="bays-table" style="min-width: 720px;">
+                    <thead>
+                        <tr>
+                            <th>Inspection ID</th>
+                            <th>Work Order</th>
+                            <th>OBD-II Codes</th>
+                            <th>Findings</th>
+                            <th>Est. Labor</th>
+                            <th>Status</th>
+                            <th>Date</th>
+                            <th class="text-right">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php if (!$vehicleInspections): ?>
+                            <tr><td colspan="8" class="table-empty">No inspection assessments recorded for this vehicle yet.</td></tr>
+                        <?php else: ?>
+                            <?php foreach ($vehicleInspections as $insp): ?>
+                                <?php
+                                    $stClass = $insp->ReportStatus === 'Approved'
+                                        ? 'status-available'
+                                        : ($insp->ReportStatus === 'Rejected'
+                                            ? 'status-danger'
+                                            : ($insp->ReportStatus === 'Submitted' ? 'status-in-progress' : 'status-open-job'));
+                                    $btnLabel = ($isCustomer && $insp->ReportStatus === 'Submitted')
+                                        ? 'Review & Decide'
+                                        : ($insp->ReportStatus === 'Draft' && is_technician() ? 'Edit Draft' : 'View Report');
+                                ?>
+                                <tr>
+                                    <td><span class="bay-chip"><?= encode($insp->InspectionID) ?></span></td>
+                                    <td>
+                                        <?php if ($insp->WorkOrderID): ?>
+                                            <span class="plate-tag"><?= encode($insp->WorkOrderID) ?></span>
+                                        <?php else: ?>
+                                            <span class="text-muted">Standalone</span>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td>
+                                        <?php if ($insp->ObdCodes): ?>
+                                            <span class="plate-tag" style="font-family: monospace;"><?= encode($insp->ObdCodes) ?></span>
+                                        <?php else: ?>
+                                            <span class="text-muted">None</span>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td>
+                                        <?php if ((int) $insp->FailCount > 0): ?>
+                                            <span class="status-pill status-danger"><?= (int) $insp->FailCount ?> Fail</span>
+                                        <?php endif; ?>
+                                        <?php if ((int) $insp->AttentionCount > 0): ?>
+                                            <span class="status-pill status-open-job"><?= (int) $insp->AttentionCount ?> Attention</span>
+                                        <?php endif; ?>
+                                        <?php if ((int) $insp->FailCount === 0 && (int) $insp->AttentionCount === 0): ?>
+                                            <span class="status-pill status-available">All Pass</span>
+                                        <?php endif; ?>
+                                        <?php if ((int) $insp->PhotoCount > 0): ?>
+                                            <span class="text-muted" style="font-size: 0.78rem; margin-left: 6px;">
+                                                <i class="fa-solid fa-camera"></i> <?= (int) $insp->PhotoCount ?>
+                                            </span>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td><?= number_format((float) $insp->EstimatedLaborHours, 2) ?> hrs</td>
+                                    <td><span class="status-pill <?= $stClass ?>"><?= encode($insp->ReportStatus) ?></span></td>
+                                    <td class="text-muted"><?= encode(substr($insp->CreatedAt, 0, 10)) ?></td>
+                                    <td class="text-right">
+                                        <a href="/pages/inspections/detail.php?id=<?= urlencode($insp->InspectionID) ?>" class="btn-table btn-inspect">
+                                            <?= encode($btnLabel) ?>
+                                        </a>
+                                    </td>
+                                </tr>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
     <section class="card-panel">
         <h2 class="section-title" style="font-size: 1.4rem; margin-bottom: 14px;">Odometer Correction Audit Log</h2>
         <div class="table-card">

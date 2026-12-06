@@ -101,8 +101,19 @@ try {
             $selectableBays = $sbStmt->fetchAll();
         }
 
+        $inspStmt = $_db->prepare("
+            SELECT InspectionID, ReportStatus, SubmittedAt, CustomerDecisionAt
+            FROM `inspection`
+            WHERE WorkOrderID = ?
+            ORDER BY CreatedAt DESC, InspectionID DESC
+            LIMIT 1
+        ");
+        $inspStmt->execute([$woId]);
+        $linkedInspection = $inspStmt->fetch() ?: null;
+
         ajax_response('success', 'OK', [
             'workOrder'      => $wo,
+            'inspection'     => $linkedInspection,
             'stageLogs'      => $stageLogs,
             'qcItems'        => $qcItems,
             'notifications'  => $notifications,

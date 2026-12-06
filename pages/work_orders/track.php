@@ -41,6 +41,12 @@ if (is_post()) {
             $_db->prepare("UPDATE `WORK_ORDER` SET WorkOrderStatus = 'In Repair' WHERE WorkOrderID = ?")
                 ->execute([$woId]);
 
+            $_db->prepare("
+                UPDATE `inspection`
+                SET ReportStatus = 'Approved', CustomerDecisionAt = NOW()
+                WHERE WorkOrderID = ? AND ReportStatus = 'Submitted'
+            ")->execute([$woId]);
+
             $logId = generate_id('WORK_ORDER_STAGE_LOG');
             $actorTech = $checkWo->TechnicianID ?: $_user->UserID;
             $_db->prepare("
@@ -69,19 +75,20 @@ if (is_post()) {
     } elseif ($action === 'decline_repair') {
         $_db->beginTransaction();
         try {
-            if (!empty($checkWo->BayID)) {
-                $_db->prepare("UPDATE `SERVICE_BAY` SET BayStatus = 'Available' WHERE BayID = ?")
-                    ->execute([$checkWo->BayID]);
-            }
-
-            $_db->prepare("UPDATE `WORK_ORDER` SET WorkOrderStatus = 'Cancelled', BayID = NULL WHERE WorkOrderID = ?")
+            $_db->prepare("UPDATE `WORK_ORDER` SET WorkOrderStatus = 'In Diagnostics' WHERE WorkOrderID = ?")
                 ->execute([$woId]);
+
+            $_db->prepare("
+                UPDATE `inspection`
+                SET ReportStatus = 'Rejected', CustomerDecisionAt = NOW()
+                WHERE WorkOrderID = ? AND ReportStatus = 'Submitted'
+            ")->execute([$woId]);
 
             $logId = generate_id('WORK_ORDER_STAGE_LOG');
             $actorTech = $checkWo->TechnicianID ?: $_user->UserID;
             $_db->prepare("
                 INSERT INTO `WORK_ORDER_STAGE_LOG` (StageLogID, StageName, LoggedHours, Remarks, WorkOrderID, TechnicianID)
-                VALUES (?, 'Cancelled', 0.00, 'Customer declined repair quotation; bay released.', ?, ?)
+                VALUES (?, 'In Diagnostics', 0.00, 'Customer rejected repair quotation; reverted to In Diagnostics for revision.', ?, ?)
             ")->execute([$logId, $woId, $actorTech]);
 
             $_db->commit();
@@ -89,7 +96,7 @@ if (is_post()) {
             if ($_db->inTransaction()) {
                 $_db->rollBack();
             }
-            ajax_response('error', 'Failed to decline repair.');
+            ajax_response('error', 'Failed to reject repair quotation.');
         }
 
         dispatch_wo_notification(
@@ -98,10 +105,10 @@ if (is_post()) {
             $checkWo->CustomerEmail,
             $checkWo->CustomerPhone,
             $checkWo->CustomerName,
-            'Repair Declined',
-            "Customer declined the repair quotation for {$woId} ({$checkWo->LicensePlate}). Work order cancelled and bay released."
+            'Inspection Rejected',
+            "Customer rejected the repair quotation for {$woId} ({$checkWo->LicensePlate}). Work order reverted to In Diagnostics for technician revision."
         );
-        ajax_response('success', 'Repair quotation declined. Work order has been cancelled and the bay released.');
+        ajax_response('success', 'Repair quotation rejected. Work order has been returned to In Diagnostics for technician review.');
     }
 }
 
@@ -269,16 +276,29 @@ require __DIR__ . '/../_header.php';
         }
 
         if (wo.WorkOrderStatus === 'Awaiting Approval') {
-            const btns = isCustomer
-                ? `<div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:10px;">
-                        <button type="button" class="btn btn-primary btn-sm js-cust-decision" data-act="approve_repair"><i class="fa-solid fa-check"></i> Approve Repair &amp; Proceed</button>
-                        <button type="button" class="btn btn-glass btn-sm js-cust-decision" data-act="decline_repair"><i class="fa-solid fa-xmark"></i> Decline &amp; Cancel</button>
-                   </div>`
-                : `<div class="text-muted" style="font-size:0.8rem; margin-top:6px;">(Customer sees Approve / Decline buttons here on their portal.)</div>`;
+            const linkedInsp = res.inspection;
+            let btns = '';
+            if (linkedInsp && linkedInsp.InspectionID) {
+                const inspUrl = '/pages/inspections/detail.php?id=' + encodeURIComponent(linkedInsp.InspectionID);
+                btns = isCustomer
+                    ? `<div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:10px;">
+                            <a href="${inspUrl}" class="btn btn-primary btn-sm"><i class="fa-solid fa-clipboard-check"></i> Review Inspection ${esc(linkedInsp.InspectionID)} &amp; Approve / Reject &rarr;</a>
+                       </div>`
+                    : `<div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:10px;">
+                            <a href="${inspUrl}" class="btn btn-glass btn-sm"><i class="fa-solid fa-file-lines"></i> View Submitted Inspection (${esc(linkedInsp.InspectionID)})</a>
+                       </div>`;
+            } else {
+                btns = isCustomer
+                    ? `<div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:10px;">
+                            <button type="button" class="btn btn-primary btn-sm js-cust-decision" data-act="approve_repair"><i class="fa-solid fa-check"></i> Approve Repair &amp; Proceed</button>
+                            <button type="button" class="btn btn-glass btn-sm js-cust-decision" data-act="decline_repair"><i class="fa-solid fa-xmark"></i> Reject &amp; Return to Diagnostics</button>
+                       </div>`
+                    : `<div class="text-muted" style="font-size:0.8rem; margin-top:6px;">(Customer sees Approve / Reject buttons here on their portal.)</div>`;
+            }
             $('#trackApprovalBox').html(`
                 <div class="table-card" style="padding:16px 20px; margin-bottom:18px; border:1px solid #ffbc0d; background:rgba(255,188,13,0.08);">
-                    <strong style="color:#ffbc0d;"><i class="fa-solid fa-file-signature"></i> Diagnostic Quotation Awaiting Approval</strong>
-                    <div class="text-muted" style="font-size:0.86rem; margin-top:4px;">Your technician has completed diagnostics for ${esc(wo.LicensePlate)}. Please approve to begin repair.</div>
+                    <strong style="color:#ffbc0d;"><i class="fa-solid fa-file-signature"></i> Diagnostic Inspection Awaiting Approval</strong>
+                    <div class="text-muted" style="font-size:0.86rem; margin-top:4px;">Your technician has submitted diagnostic findings for ${esc(wo.LicensePlate)}. Approve selected repairs to move into In Repair, or reject to return to Diagnostics.</div>
                     ${btns}
                 </div>
             `);

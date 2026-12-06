@@ -74,9 +74,13 @@ if (is_post()) {
                 ajax_response('error', "Cannot jump from \"{$current}\" to \"{$newStage}\". {$hint}");
             }
 
+            if ($current === 'In Diagnostics' && $newStage === 'Awaiting Approval') {
+                ajax_response('error', 'Complete and submit the linked diagnostic inspection in Inspections to request customer approval and move to Awaiting Approval.');
+            }
+
             if ($current === 'Awaiting Approval' && $newStage === 'In Repair') {
                 if (!$consent || $remarks === '') {
-                    ajax_response('error', 'Waiting for customer approval on the Tracking Portal. If the customer approved by phone or at the counter, record how and when they approved.');
+                    ajax_response('error', 'Waiting for customer approval on the Inspection Report. If the customer approved by phone or at the counter, record how and when they approved.');
                 }
                 $remarks = 'Customer approval recorded by technician: ' . $remarks;
             }
@@ -101,17 +105,39 @@ if (is_post()) {
                 $_user->UserID,
             ]);
 
+            $autoInspection = null;
             if ($isAdvance) {
                 $completedSql = $newStage === 'Completed' ? ', CompletedAt = NOW()' : '';
                 $_db->prepare("UPDATE `WORK_ORDER` SET WorkOrderStatus = ? {$completedSql} WHERE WorkOrderID = ?")
                     ->execute([$newStage, $woId]);
+
+                // Auto-create linked Draft (pending) Inspection when entering In Diagnostics
+                if ($newStage === 'In Diagnostics') {
+                    $autoInspection = ensure_work_order_inspection($_db, $wo, $_user->UserID);
+                }
+
+                // If phone/counter consent advanced Awaiting Approval -> In Repair, sync linked inspection
+                if ($current === 'Awaiting Approval' && $newStage === 'In Repair') {
+                    $_db->prepare("
+                        UPDATE `inspection`
+                        SET ReportStatus = 'Approved', CustomerDecisionAt = NOW(), CustomerRemarks = COALESCE(CustomerRemarks, ?)
+                        WHERE WorkOrderID = ? AND ReportStatus = 'Submitted'
+                    ")->execute([$remarks, $woId]);
+                }
 
                 if ($newStage === 'Ready for Pickup' && !empty($wo->BayID)) {
                     $_db->prepare("UPDATE `SERVICE_BAY` SET BayStatus = 'Available' WHERE BayID = ? AND BayStatus = 'Occupied'")
                         ->execute([$wo->BayID]);
                 }
 
+                // Auto-generate Unpaid customer invoice when vehicle reaches Ready for Pickup
+                $autoInvoice = null;
+                if ($newStage === 'Ready for Pickup') {
+                    $autoInvoice = generate_invoice_for_work_order($_db, $woId, 'Unpaid');
+                }
+
                 if ($newStage === 'Completed') {
+                    generate_invoice_for_work_order($_db, $woId, 'Unpaid');
                     sync_vehicle_service_completion($_db, $wo, $_user->UserID);
                 }
             }
@@ -125,17 +151,25 @@ if (is_post()) {
         }
 
         if ($isAdvance && in_array($newStage, ['Awaiting Approval', 'Quality Check', 'Ready for Pickup', 'Completed'], true)) {
+            $billSnippet = '';
+            if ($newStage === 'Ready for Pickup' && !empty($autoInvoice)) {
+                $billSnippet = " Invoice {$autoInvoice->InvoiceID} (RM " . number_format((float) $autoInvoice->GrandTotal, 2) . " incl. 8% SST) has been issued — please settle your bill in the Invoices portal prior to pickup.";
+            }
             $msg = match ($newStage) {
                 'Awaiting Approval' => "Diagnostic findings for {$woId} ({$wo->LicensePlate}) are ready. Please review and approve the repair on your Tracking Portal.",
                 'Quality Check'     => "Repairs on {$wo->LicensePlate} ({$woId}) are complete and undergoing final Quality Control inspection.",
-                'Ready for Pickup'  => "Great news! Your vehicle {$wo->LicensePlate} ({$woId}) passed Quality Control and is Ready for Pickup.",
+                'Ready for Pickup'  => "Great news! Your vehicle {$wo->LicensePlate} ({$woId}) passed Quality Control and is Ready for Pickup.{$billSnippet}",
                 'Completed'         => "Work Order {$woId} ({$wo->LicensePlate}) is completed and your digital service history has been updated.",
             };
             dispatch_wo_notification($_db, $woId, $wo->CustomerEmail, $wo->CustomerPhone, $wo->CustomerName, $newStage, $msg);
         }
 
+        $inspNote = ($isAdvance && $newStage === 'In Diagnostics' && !empty($autoInspection))
+            ? " Pending Inspection {$autoInspection->InspectionID} has been created — navigate to Inspections to complete and submit."
+            : '';
+
         ajax_response('success', $isAdvance
-            ? "Moved to \"{$newStage}\"" . ((float) $loggedHours > 0 ? ' with ' . number_format((float) $loggedHours, 2) . ' hrs logged.' : '.')
+            ? "Moved to \"{$newStage}\"" . ((float) $loggedHours > 0 ? ' with ' . number_format((float) $loggedHours, 2) . ' hrs logged.' : '.') . $inspNote
             : number_format((float) $loggedHours, 2) . " hrs logged against \"{$current}\".");
     }
 
@@ -344,6 +378,52 @@ $technicians = $isAdmin ? $_db->query("
     ORDER BY Username ASC
 ")->fetchAll() : [];
 
+// Module 4: Load spare parts requisitions, active catalog parts, and linked invoice
+$woRequisitions = [];
+$activeParts    = [];
+$woInvoice      = null;
+try {
+    $reqStmt = $_db->prepare("
+        SELECT r.*, p.SKU, p.PartName, p.Brand, u.Username AS TechName
+        FROM `parts_requisition` r
+        JOIN `spare_part` p ON r.PartID = p.PartID
+        JOIN `user` u ON r.TechnicianID = u.UserID
+        WHERE r.WorkOrderID = ?
+        ORDER BY r.RequestedAt DESC, r.RequisitionID DESC
+    ");
+    $reqStmt->execute([$woId]);
+    $woRequisitions = $reqStmt->fetchAll();
+
+    $activeParts = $_db->query("
+        SELECT PartID, SKU, PartName, Brand, SellingPrice, StockQuantity, SafetyThreshold
+        FROM `spare_part`
+        WHERE IsDiscontinued = 0 AND StockQuantity > 0
+        ORDER BY PartName ASC
+    ")->fetchAll();
+
+    $invStmt = $_db->prepare("SELECT * FROM `invoice` WHERE WorkOrderID = ?");
+    $invStmt->execute([$woId]);
+    $woInvoice = $invStmt->fetch() ?: null;
+} catch (Throwable $e) {
+    $woRequisitions = [];
+    $activeParts    = [];
+    $woInvoice      = null;
+}
+$invoiceLocked = $woInvoice && in_array($woInvoice->PaymentStatus, ['Unpaid', 'Paid'], true);
+
+// Module 3: Load linked diagnostic inspection for this work order (auto-ensure if currently In Diagnostics)
+$woInspection = null;
+try {
+    $liStmt = $_db->prepare("SELECT * FROM `inspection` WHERE WorkOrderID = ? ORDER BY CreatedAt DESC, InspectionID DESC LIMIT 1");
+    $liStmt->execute([$woId]);
+    $woInspection = $liStmt->fetch() ?: null;
+    if (!$woInspection && $status === 'In Diagnostics' && $canManage) {
+        $woInspection = ensure_work_order_inspection($_db, $wo, $wo->TechnicianID ?: $_user->UserID);
+    }
+} catch (Throwable $e) {
+    $woInspection = null;
+}
+
 $_title      = "Work Order {$wo->WorkOrderID} — PistonPro";
 $_activePage = 'work-orders';
 require __DIR__ . '/../_header.php';
@@ -419,8 +499,30 @@ require __DIR__ . '/../_header.php';
                 <span class="text-muted">This work order was cancelled.</span>
             <?php elseif ($status === 'Completed'): ?>
                 <span style="color:#4ade80;"><i class="fa-solid fa-circle-check"></i> Completed — service history and next service reminder have been recorded.</span>
+            <?php elseif ($status === 'In Diagnostics'): ?>
+                <?php if ($woInspection && $woInspection->ReportStatus === 'Rejected'): ?>
+                    <span style="color:#f87171;"><i class="fa-solid fa-rotate-left"></i> Customer rejected Inspection <strong><?= encode($woInspection->InspectionID) ?></strong> — reopen and revise it in Inspections to re-submit.</span>
+                <?php else: ?>
+                    <span class="text-muted"><i class="fa-solid fa-magnifying-glass"></i> Pending Inspection <?= $woInspection ? '<strong>' . encode($woInspection->InspectionID) . '</strong>' : '' ?> is active. Submit it for customer approval to advance to <strong>Awaiting Approval</strong>.</span>
+                <?php endif; ?>
+                <?php if ($woInspection): ?>
+                    <a href="/pages/inspections/detail.php?id=<?= urlencode($woInspection->InspectionID) ?>" class="btn btn-primary btn-sm">
+                        <i class="fa-solid fa-clipboard-check"></i> Open Inspection (<?= encode($woInspection->InspectionID) ?>) &rarr;
+                    </a>
+                <?php endif; ?>
+                <a href="/pages/inspections/inspection_index.php" class="btn btn-glass btn-sm">
+                    <i class="fa-solid fa-list-check"></i> Go to Inspections
+                </a>
             <?php elseif ($status === 'Awaiting Approval'): ?>
-                <span class="text-muted"><i class="fa-solid fa-hourglass-half"></i> Waiting for the customer to approve on the Tracking Portal.</span>
+                <span class="text-muted"><i class="fa-solid fa-hourglass-half"></i> Inspection <?= $woInspection ? '<strong>' . encode($woInspection->InspectionID) . '</strong> ' : '' ?>submitted — waiting for customer approval (Approve &rarr; <strong>In Repair</strong>, Reject &rarr; <strong>In Diagnostics</strong>).</span>
+                <?php if ($woInspection): ?>
+                    <a href="/pages/inspections/detail.php?id=<?= urlencode($woInspection->InspectionID) ?>" class="btn btn-glass btn-sm">
+                        <i class="fa-solid fa-file-lines"></i> View Inspection
+                    </a>
+                <?php endif; ?>
+                <a href="/pages/inspections/inspection_index.php" class="btn btn-glass btn-sm">
+                    <i class="fa-solid fa-list-check"></i> Inspections
+                </a>
                 <?php if ($canManage): ?>
                     <button type="button" class="btn btn-glass btn-sm" id="recordConsentBtn">
                         <i class="fa-solid fa-phone"></i> Customer approved by phone / counter
@@ -433,6 +535,12 @@ require __DIR__ . '/../_header.php';
                     Move to <?= encode($nextStage) ?> &rarr;
                 </button>
                 <span class="text-muted" style="font-size:0.8rem;">Add labor hours below first if work was done in this stage.</span>
+            <?php endif; ?>
+
+            <?php if ($woInspection && !in_array($status, ['In Diagnostics', 'Awaiting Approval'], true)): ?>
+                <a href="/pages/inspections/detail.php?id=<?= urlencode($woInspection->InspectionID) ?>" class="btn btn-glass btn-sm" style="margin-left:auto;">
+                    <i class="fa-solid fa-clipboard-list"></i> Inspection <?= encode($woInspection->InspectionID) ?> (<?= encode($woInspection->ReportStatus) ?>)
+                </a>
             <?php endif; ?>
         </div>
     </div>
@@ -508,6 +616,106 @@ require __DIR__ . '/../_header.php';
                 <?php endif; ?>
                 <button type="submit" class="btn btn-glass btn-sm" style="width:100%;">Save Details</button>
             </form>
+        </div>
+    </div>
+
+    <!-- Spare Parts Requisition & Billing (Module 4) -->
+    <div class="table-card" style="padding:20px; margin-bottom:24px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+            <div>
+                <h2 style="font-family:var(--font-display); font-size:1.3rem; margin:0;">
+                    <i class="fa-solid fa-boxes-stacked"></i> Spare Parts Requisition &amp; Billing
+                </h2>
+                <span class="text-muted" style="font-size:0.82rem;">
+                    Atomic stock deduction (`FOR UPDATE`) locks part pricing at allocation. Invoice auto-issues at <strong>Ready for Pickup</strong> (8% SST).
+                </span>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                <?php if ($woInvoice): ?>
+                    <span class="status-pill <?= $woInvoice->PaymentStatus === 'Paid' ? 'status-available' : ($woInvoice->PaymentStatus === 'Unpaid' ? 'status-danger' : 'status-open-job') ?>">
+                        Invoice <?= encode($woInvoice->InvoiceID) ?>: <?= encode($woInvoice->PaymentStatus) ?> (RM <?= number_format((float) $woInvoice->GrandTotal, 2) ?>)
+                    </span>
+                    <a href="/pages/invoices/detail.php?id=<?= urlencode($woInvoice->InvoiceID) ?>" class="btn btn-primary btn-sm">
+                        <i class="fa-solid fa-file-invoice-dollar"></i> Open Invoice
+                    </a>
+                <?php elseif (!$isClosed && $status !== 'Pending'): ?>
+                    <button type="button" class="btn btn-glass btn-sm" id="woGenDraftInvBtn">
+                        <i class="fa-solid fa-file-invoice"></i> Generate Draft Invoice
+                    </button>
+                <?php endif; ?>
+            </div>
+        </div>
+
+        <?php if ($canManage && !$isClosed && !$invoiceLocked && $status !== 'Pending'): ?>
+            <form id="woRequisitionForm" style="display:grid; grid-template-columns: 1fr 120px auto; gap:10px; align-items:end; margin-bottom:16px;">
+                <div class="form-row" style="margin-bottom:0;">
+                    <label class="form-label" for="woPartSelect">Select Spare Part (In Stock)</label>
+                    <select id="woPartSelect" name="part_id" class="form-input" required>
+                        <option value="">-- Choose spare part to requisition --</option>
+                        <?php foreach ($activeParts as $ap): ?>
+                            <option value="<?= encode($ap->PartID) ?>">
+                                [<?= encode($ap->SKU) ?>] <?= encode($ap->PartName) ?> (<?= encode($ap->Brand) ?>) — RM <?= number_format((float) $ap->SellingPrice, 2) ?> | Stock: <?= (int) $ap->StockQuantity ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="form-row" style="margin-bottom:0;">
+                    <label class="form-label" for="woPartQty">Quantity</label>
+                    <input type="number" id="woPartQty" name="quantity" class="form-input" min="1" value="1" required>
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm" style="height:41px;">
+                    <i class="fa-solid fa-plus"></i> Requisition
+                </button>
+            </form>
+        <?php endif; ?>
+
+        <div class="table-responsive">
+            <table class="bays-table" style="min-width:680px;">
+                <thead>
+                    <tr>
+                        <th>Req ID</th>
+                        <th>Part &amp; SKU</th>
+                        <th>Qty</th>
+                        <th>Locked Unit Price</th>
+                        <th>Line Total</th>
+                        <th>Status</th>
+                        <th class="text-right">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php if (!$woRequisitions): ?>
+                        <tr><td colspan="7" class="table-empty">No spare parts requisitioned for this work order yet.</td></tr>
+                    <?php else: ?>
+                        <?php foreach ($woRequisitions as $req): ?>
+                            <?php $reqVoided = (int) $req->IsVoided === 1; ?>
+                            <tr style="<?= $reqVoided ? 'opacity:0.55;' : '' ?>">
+                                <td><span class="bay-chip"><?= encode($req->RequisitionID) ?></span></td>
+                                <td>
+                                    <strong><?= encode($req->PartName) ?></strong>
+                                    <div class="text-muted" style="font-size:0.75rem;"><?= encode($req->SKU) ?> &bull; <?= encode($req->Brand) ?></div>
+                                </td>
+                                <td><?= (int) $req->QuantityUsed ?></td>
+                                <td>RM <?= number_format((float) $req->UnitPriceAtAllocation, 2) ?></td>
+                                <td><strong>RM <?= number_format((float) $req->QuantityUsed * (float) $req->UnitPriceAtAllocation, 2) ?></strong></td>
+                                <td>
+                                    <span class="status-pill <?= $reqVoided ? 'status-danger' : 'status-available' ?>">
+                                        <?= $reqVoided ? 'Cancelled (Restored)' : 'Allocated' ?>
+                                    </span>
+                                </td>
+                                <td class="text-right">
+                                    <?php if (!$reqVoided && $canManage && !$invoiceLocked): ?>
+                                        <button type="button" class="btn-table btn-danger js-void-req" data-req-id="<?= encode($req->RequisitionID) ?>">
+                                            Cancel &amp; Restore
+                                        </button>
+                                    <?php else: ?>
+                                        <span class="text-muted">—</span>
+                                    <?php endif; ?>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    <?php endif; ?>
+                </tbody>
+            </table>
         </div>
     </div>
 
@@ -662,6 +870,64 @@ require __DIR__ . '/../_header.php';
         const hasFail = $(this).find('input[value=Fail]:checked').length > 0;
         if (hasFail && !confirm('One or more items failed. The job will be sent back to "In Repair". Continue?')) return;
         send($(this).serialize(), $(this).find('button[type=submit]'));
+    });
+
+    // Module 4: Atomic Spare Parts Requisition & Draft Invoice triggers
+    $('#woRequisitionForm').on('submit', function (e) {
+        e.preventDefault();
+        const $btn = $(this).find('button[type=submit]');
+        const orig = $btn.html();
+        $btn.prop('disabled', true).html('<i class="fa-solid fa-spinner fa-spin"></i> Locking...');
+        $.ajax({
+            url: '/api/inventory/requisition_add.php',
+            method: 'POST',
+            dataType: 'json',
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            data: { work_order_id: woId, part_id: $('#woPartSelect').val(), quantity: $('#woPartQty').val() }
+        }).done(res => {
+            if (res.status === 'success') {
+                sessionStorage.setItem(FLASH_KEY, JSON.stringify({ type: 'success', msg: res.message }));
+                location.reload();
+            } else {
+                showFlash('error', res.message || 'Requisition failed.');
+            }
+        }).fail(() => showFlash('error', 'Network error while requisitioning part.'))
+          .always(() => $btn.prop('disabled', false).html(orig));
+    });
+
+    $('.js-void-req').on('click', function () {
+        const reqId = $(this).data('req-id');
+        if (!confirm('Cancel requisition ' + reqId + ' and restore deducted units back to warehouse stock?')) return;
+        $.ajax({
+            url: '/api/inventory/requisition_void.php',
+            method: 'POST',
+            dataType: 'json',
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            data: { requisition_id: reqId }
+        }).done(res => {
+            if (res.status === 'success') {
+                sessionStorage.setItem(FLASH_KEY, JSON.stringify({ type: 'success', msg: res.message }));
+                location.reload();
+            } else {
+                showFlash('error', res.message || 'Could not cancel requisition.');
+            }
+        }).fail(() => showFlash('error', 'Network error.'));
+    });
+
+    $('#woGenDraftInvBtn').on('click', function () {
+        $.ajax({
+            url: '/api/invoices/generate.php',
+            method: 'POST',
+            dataType: 'json',
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            data: { work_order_id: woId, initial_status: 'Draft' }
+        }).done(res => {
+            if (res.status === 'success' && res.invoice_id) {
+                location.href = '/pages/invoices/detail.php?id=' + encodeURIComponent(res.invoice_id);
+            } else {
+                showFlash('error', res.message || 'Failed to generate invoice.');
+            }
+        }).fail(() => showFlash('error', 'Network error.'));
     });
 })();
 </script>

@@ -8,6 +8,7 @@
 -- PHP Version: 8.5.13
 
 SET SQL_MODE = "NO_AUTO_VALUE_ON_ZERO";
+SET FOREIGN_KEY_CHECKS = 0;
 START TRANSACTION;
 SET time_zone = "+00:00";
 
@@ -301,6 +302,184 @@ CREATE TABLE `notification_log` (
 INSERT INTO `notification_log` (`NotificationID`, `WorkOrderID`, `Channel`, `Recipient`, `Milestone`, `Message`, `DeliveryStatus`, `CreatedAt`) VALUES
 (1, 'WO0001', 'Portal', 'customer@test.com', 'Checked In', 'Work Order WO0001 has been checked into Bay 01 by tech_alex.', 'Sent', '2026-12-06 10:15:00');
 
+-- --------------------------------------------------------
+
+--
+-- Module 3: Inspections & Diagnostics tables
+--
+
+DROP TABLE IF EXISTS `inspection_photo`;
+DROP TABLE IF EXISTS `inspection_item`;
+DROP TABLE IF EXISTS `inspection`;
+
+--
+-- Table structure for table `inspection`
+--
+
+CREATE TABLE `inspection` (
+  `InspectionID` varchar(6) NOT NULL,
+  `VehicleID` varchar(5) DEFAULT NULL,
+  `WorkOrderID` varchar(6) NOT NULL,
+  `TechnicianID` varchar(5) NOT NULL,
+  `ObdCodes` varchar(255) DEFAULT NULL,
+  `SymptomNotes` text DEFAULT NULL,
+  `RecommendedActions` text DEFAULT NULL,
+  `EstimatedLaborHours` decimal(5,2) NOT NULL DEFAULT 0.00,
+  `ReportStatus` enum('Draft','Submitted','Approved','Rejected') NOT NULL DEFAULT 'Draft',
+  `CreatedAt` datetime NOT NULL DEFAULT current_timestamp(),
+  `UpdatedAt` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  `SubmittedAt` datetime DEFAULT NULL,
+  `CustomerDecisionAt` datetime DEFAULT NULL,
+  `CustomerRemarks` text DEFAULT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT INTO `inspection` (`InspectionID`, `VehicleID`, `WorkOrderID`, `TechnicianID`, `ObdCodes`, `SymptomNotes`, `RecommendedActions`, `EstimatedLaborHours`, `ReportStatus`, `CreatedAt`, `UpdatedAt`, `SubmittedAt`, `CustomerDecisionAt`, `CustomerRemarks`) VALUES
+('IN0001', 'V0001', 'WO0001', 'U0002', 'P0300, P0171', 'Slight vibration detected under hard braking; intermittent lean bank 1 warning on cold start.', 'Replace front brake pads, bleed brake fluid, and inspect intake vacuum hose.', 2.50, 'Approved', '2026-12-06 10:20:00', '2026-12-06 11:15:00', '2026-12-06 11:05:00', '2026-12-06 11:15:00', 'Approved brake and fluid work; please hold off on intake check for now.'),
+('IN0002', 'V0002', 'WO0002', 'U0002', 'C0035', 'Customer reports slight pull to the left at highway speed and ABS indicator flicker.', 'Perform 4-wheel laser alignment and replace front-left wheel speed sensor.', 1.75, 'Draft', '2026-12-06 14:15:00', '2026-12-06 14:15:00', NULL, NULL, NULL);
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `inspection_item`
+--
+
+CREATE TABLE `inspection_item` (
+  `ItemID` int(11) NOT NULL,
+  `InspectionID` varchar(6) NOT NULL,
+  `Subsystem` enum('Brakes','Tires','Suspension','Fluids','Battery','Lighting','Engine','Other') NOT NULL,
+  `ItemDescription` varchar(255) NOT NULL,
+  `ConditionRating` enum('Pass','Attention Required','Fail') NOT NULL DEFAULT 'Pass',
+  `CustomerApproved` tinyint(1) NOT NULL DEFAULT 1
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT INTO `inspection_item` (`ItemID`, `InspectionID`, `Subsystem`, `ItemDescription`, `ConditionRating`, `CustomerApproved`) VALUES
+(1, 'IN0001', 'Brakes', 'Front brake pad thickness 2mm (below minimum spec)', 'Fail', 1),
+(2, 'IN0001', 'Fluids', 'Brake fluid moisture content elevated (3.1%)', 'Attention Required', 1),
+(3, 'IN0001', 'Engine', 'Minor intake vacuum hose seepage near Bank 1 manifold', 'Attention Required', 0),
+(4, 'IN0002', 'Tires', 'Front-left inner shoulder showing accelerated wear (3.2mm)', 'Attention Required', 1),
+(5, 'IN0002', 'Suspension', 'Front-left toe out of spec; ABS wheel speed sensor intermittent', 'Fail', 1);
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `inspection_photo`
+--
+
+CREATE TABLE `inspection_photo` (
+  `PhotoID` int(11) NOT NULL,
+  `InspectionID` varchar(6) NOT NULL,
+  `ItemID` int(11) NOT NULL,
+  `FilePath` varchar(255) NOT NULL,
+  `CapturedAt` datetime NOT NULL DEFAULT current_timestamp(),
+  `UploadedBy` varchar(5) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Module 4: Inventory & Invoicing tables
+--
+
+DROP TABLE IF EXISTS `invoice_line_item`;
+DROP TABLE IF EXISTS `invoice`;
+DROP TABLE IF EXISTS `parts_requisition`;
+DROP TABLE IF EXISTS `spare_part`;
+
+--
+-- Table structure for table `spare_part`
+--
+
+CREATE TABLE `spare_part` (
+  `PartID` varchar(5) NOT NULL,
+  `SKU` varchar(30) NOT NULL,
+  `OemPartNumber` varchar(50) DEFAULT NULL,
+  `PartName` varchar(120) NOT NULL,
+  `Category` enum('Brakes','Tires','Suspension','Fluids','Battery','Lighting','Engine','Filters','Other') NOT NULL DEFAULT 'Other',
+  `Brand` varchar(60) NOT NULL,
+  `SupplierInfo` varchar(150) DEFAULT NULL,
+  `UnitCost` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `SellingPrice` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `StockQuantity` int(11) NOT NULL DEFAULT 0,
+  `SafetyThreshold` int(11) NOT NULL DEFAULT 5,
+  `IsDiscontinued` tinyint(1) NOT NULL DEFAULT 0,
+  `CreatedAt` datetime NOT NULL DEFAULT current_timestamp(),
+  `UpdatedAt` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT INTO `spare_part` (`PartID`, `SKU`, `OemPartNumber`, `PartName`, `Category`, `Brand`, `SupplierInfo`, `UnitCost`, `SellingPrice`, `StockQuantity`, `SafetyThreshold`, `IsDiscontinued`) VALUES
+('P0001', 'BRK-PAD-FR01', 'OEM-4G0698151', 'Front Ceramic Brake Pad Set', 'Brakes', 'Brembo', 'EuroParts Malaysia Sdn Bhd (03-77881122)', 260.00, 420.00, 12, 4, 0),
+('P0002', 'FLD-OIL-5W40', 'OEM-5W40-SYN4L', 'Full Synthetic Engine Oil 5W-40 (4L)', 'Fluids', 'Mobil 1', 'Apex Lubricants Dist. (03-55119900)', 135.00, 220.00, 18, 6, 0),
+('P0003', 'FLT-OIL-902', 'OEM-06L115562', 'High-Flow Cartridge Oil Filter', 'Filters', 'Mann-Filter', 'EuroParts Malaysia Sdn Bhd (03-77881122)', 28.00, 55.00, 4, 5, 0),
+('P0004', 'FLD-BRK-DOT4', 'OEM-DOT4-LV1L', 'DOT 4 LV Racing Brake Fluid (1L)', 'Fluids', 'Motul', 'Apex Lubricants Dist. (03-55119900)', 48.00, 85.00, 3, 5, 0),
+('P0005', 'SUS-ABS-FL05', 'OEM-WHT003857', 'Front-Left ABS Wheel Speed Sensor', 'Suspension', 'Bosch', 'Bosch Auto Parts MY (03-79662200)', 140.00, 245.00, 7, 3, 0),
+('P0006', 'BAT-AGM-80AH', 'OEM-AGM80-800A', '12V 80Ah AGM Start-Stop Battery', 'Battery', 'Varta', 'PowerCell Automotive (03-80224455)', 520.00, 780.00, 5, 3, 0),
+('P0007', 'ENG-SPK-IR04', 'OEM-NGK94460', 'Laser Iridium Spark Plug (Single)', 'Engine', 'NGK', 'Tokyo Auto Supply (03-62553311)', 42.00, 75.00, 24, 8, 0),
+('P0008', 'LGT-LED-H7X', 'OEM-H7-6000K', 'High-Output LED Headlight Bulb Pair', 'Lighting', 'Osram', 'Bosch Auto Parts MY (03-79662200)', 160.00, 290.00, 2, 4, 0);
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `parts_requisition`
+--
+
+CREATE TABLE `parts_requisition` (
+  `RequisitionID` varchar(6) NOT NULL,
+  `WorkOrderID` varchar(6) NOT NULL,
+  `PartID` varchar(5) NOT NULL,
+  `TechnicianID` varchar(5) NOT NULL,
+  `QuantityUsed` int(11) NOT NULL,
+  `UnitPriceAtAllocation` decimal(10,2) NOT NULL,
+  `IsVoided` tinyint(1) NOT NULL DEFAULT 0,
+  `RequestedAt` datetime NOT NULL DEFAULT current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT INTO `parts_requisition` (`RequisitionID`, `WorkOrderID`, `PartID`, `TechnicianID`, `QuantityUsed`, `UnitPriceAtAllocation`, `IsVoided`, `RequestedAt`) VALUES
+('PR0001', 'WO0001', 'P0001', 'U0002', 1, 420.00, 0, '2026-12-06 11:20:00'),
+('PR0002', 'WO0001', 'P0002', 'U0002', 1, 220.00, 0, '2026-12-06 11:22:00'),
+('PR0003', 'WO0001', 'P0003', 'U0002', 1, 55.00, 0, '2026-12-06 11:22:30');
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `invoice`
+--
+
+CREATE TABLE `invoice` (
+  `InvoiceID` varchar(6) NOT NULL,
+  `WorkOrderID` varchar(6) NOT NULL,
+  `CustomerID` varchar(5) DEFAULT NULL,
+  `SubtotalParts` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `SubtotalLabor` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `SubtotalOther` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `TaxRate` decimal(5,2) NOT NULL DEFAULT 8.00,
+  `TaxAmount` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `GrandTotal` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `PaymentStatus` enum('Draft','Unpaid','Paid') NOT NULL DEFAULT 'Draft',
+  `PaymentMethod` varchar(40) DEFAULT NULL,
+  `PaymentRef` varchar(60) DEFAULT NULL,
+  `PdfReceiptUrl` varchar(255) DEFAULT NULL,
+  `IssuedAt` datetime NOT NULL DEFAULT current_timestamp(),
+  `SettledAt` datetime DEFAULT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `invoice_line_item`
+--
+
+CREATE TABLE `invoice_line_item` (
+  `LineItemID` int(11) NOT NULL,
+  `InvoiceID` varchar(6) NOT NULL,
+  `ItemType` enum('Part','Labor','Fee','Discount') NOT NULL DEFAULT 'Part',
+  `RequisitionID` varchar(6) DEFAULT NULL,
+  `Description` varchar(255) NOT NULL,
+  `Quantity` decimal(8,2) NOT NULL DEFAULT 1.00,
+  `UnitPrice` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `LineTotal` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `IsVoided` tinyint(1) NOT NULL DEFAULT 0
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 --
 -- Indexes for dumped tables
 --
@@ -395,6 +574,67 @@ ALTER TABLE `notification_log`
   ADD KEY `idx_notif_wo` (`WorkOrderID`);
 
 --
+-- Indexes for table `inspection`
+--
+ALTER TABLE `inspection`
+  ADD PRIMARY KEY (`InspectionID`),
+  ADD KEY `idx_inspection_vehicle` (`VehicleID`),
+  ADD KEY `idx_inspection_workorder` (`WorkOrderID`),
+  ADD KEY `idx_inspection_tech` (`TechnicianID`),
+  ADD KEY `idx_inspection_status` (`ReportStatus`);
+
+--
+-- Indexes for table `inspection_item`
+--
+ALTER TABLE `inspection_item`
+  ADD PRIMARY KEY (`ItemID`),
+  ADD KEY `idx_item_inspection` (`InspectionID`);
+
+--
+-- Indexes for table `inspection_photo`
+--
+ALTER TABLE `inspection_photo`
+  ADD PRIMARY KEY (`PhotoID`),
+  ADD KEY `idx_photo_inspection` (`InspectionID`),
+  ADD KEY `idx_photo_item` (`ItemID`),
+  ADD KEY `idx_photo_uploader` (`UploadedBy`);
+
+--
+-- Indexes for table `spare_part`
+--
+ALTER TABLE `spare_part`
+  ADD PRIMARY KEY (`PartID`),
+  ADD UNIQUE KEY `uq_part_sku` (`SKU`),
+  ADD KEY `idx_part_category` (`Category`),
+  ADD KEY `idx_part_active` (`IsDiscontinued`);
+
+--
+-- Indexes for table `parts_requisition`
+--
+ALTER TABLE `parts_requisition`
+  ADD PRIMARY KEY (`RequisitionID`),
+  ADD KEY `idx_req_wo` (`WorkOrderID`),
+  ADD KEY `idx_req_part` (`PartID`),
+  ADD KEY `idx_req_tech` (`TechnicianID`);
+
+--
+-- Indexes for table `invoice`
+--
+ALTER TABLE `invoice`
+  ADD PRIMARY KEY (`InvoiceID`),
+  ADD UNIQUE KEY `uq_invoice_wo` (`WorkOrderID`),
+  ADD KEY `idx_invoice_customer` (`CustomerID`),
+  ADD KEY `idx_invoice_status` (`PaymentStatus`);
+
+--
+-- Indexes for table `invoice_line_item`
+--
+ALTER TABLE `invoice_line_item`
+  ADD PRIMARY KEY (`LineItemID`),
+  ADD KEY `idx_line_invoice` (`InvoiceID`),
+  ADD KEY `idx_line_req` (`RequisitionID`);
+
+--
 -- AUTO_INCREMENT for dumped tables
 --
 
@@ -415,6 +655,24 @@ ALTER TABLE `otp_token`
 --
 ALTER TABLE `notification_log`
   MODIFY `NotificationID` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=2;
+
+--
+-- AUTO_INCREMENT for table `inspection_item`
+--
+ALTER TABLE `inspection_item`
+  MODIFY `ItemID` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=6;
+
+--
+-- AUTO_INCREMENT for table `inspection_photo`
+--
+ALTER TABLE `inspection_photo`
+  MODIFY `PhotoID` int(11) NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `invoice_line_item`
+--
+ALTER TABLE `invoice_line_item`
+  MODIFY `LineItemID` int(11) NOT NULL AUTO_INCREMENT;
 
 --
 -- Constraints for dumped tables
@@ -486,6 +744,52 @@ ALTER TABLE `qc_inspection`
 --
 ALTER TABLE `notification_log`
   ADD CONSTRAINT `fk_notif_wo` FOREIGN KEY (`WorkOrderID`) REFERENCES `work_order` (`WorkOrderID`) ON DELETE CASCADE ON UPDATE CASCADE;
+
+--
+-- Constraints for table `inspection`
+--
+ALTER TABLE `inspection`
+  ADD CONSTRAINT `fk_inspection_vehicle` FOREIGN KEY (`VehicleID`) REFERENCES `vehicle` (`VehicleID`) ON DELETE SET NULL ON UPDATE CASCADE,
+  ADD CONSTRAINT `fk_inspection_workorder` FOREIGN KEY (`WorkOrderID`) REFERENCES `work_order` (`WorkOrderID`) ON DELETE CASCADE ON UPDATE CASCADE,
+  ADD CONSTRAINT `fk_inspection_tech` FOREIGN KEY (`TechnicianID`) REFERENCES `user` (`UserID`) ON UPDATE CASCADE;
+
+--
+-- Constraints for table `inspection_item`
+--
+ALTER TABLE `inspection_item`
+  ADD CONSTRAINT `fk_item_inspection` FOREIGN KEY (`InspectionID`) REFERENCES `inspection` (`InspectionID`) ON DELETE CASCADE ON UPDATE CASCADE;
+
+--
+-- Constraints for table `inspection_photo`
+--
+ALTER TABLE `inspection_photo`
+  ADD CONSTRAINT `fk_photo_inspection` FOREIGN KEY (`InspectionID`) REFERENCES `inspection` (`InspectionID`) ON DELETE CASCADE ON UPDATE CASCADE,
+  ADD CONSTRAINT `fk_photo_item` FOREIGN KEY (`ItemID`) REFERENCES `inspection_item` (`ItemID`) ON DELETE CASCADE ON UPDATE CASCADE,
+  ADD CONSTRAINT `fk_photo_uploader` FOREIGN KEY (`UploadedBy`) REFERENCES `user` (`UserID`) ON UPDATE CASCADE;
+
+--
+-- Constraints for table `parts_requisition`
+--
+ALTER TABLE `parts_requisition`
+  ADD CONSTRAINT `fk_req_wo` FOREIGN KEY (`WorkOrderID`) REFERENCES `work_order` (`WorkOrderID`) ON DELETE CASCADE ON UPDATE CASCADE,
+  ADD CONSTRAINT `fk_req_part` FOREIGN KEY (`PartID`) REFERENCES `spare_part` (`PartID`) ON UPDATE CASCADE,
+  ADD CONSTRAINT `fk_req_tech` FOREIGN KEY (`TechnicianID`) REFERENCES `user` (`UserID`) ON UPDATE CASCADE;
+
+--
+-- Constraints for table `invoice`
+--
+ALTER TABLE `invoice`
+  ADD CONSTRAINT `fk_invoice_wo` FOREIGN KEY (`WorkOrderID`) REFERENCES `work_order` (`WorkOrderID`) ON DELETE CASCADE ON UPDATE CASCADE,
+  ADD CONSTRAINT `fk_invoice_customer` FOREIGN KEY (`CustomerID`) REFERENCES `user` (`UserID`) ON DELETE SET NULL ON UPDATE CASCADE;
+
+--
+-- Constraints for table `invoice_line_item`
+--
+ALTER TABLE `invoice_line_item`
+  ADD CONSTRAINT `fk_line_invoice` FOREIGN KEY (`InvoiceID`) REFERENCES `invoice` (`InvoiceID`) ON DELETE CASCADE ON UPDATE CASCADE,
+  ADD CONSTRAINT `fk_line_req` FOREIGN KEY (`RequisitionID`) REFERENCES `parts_requisition` (`RequisitionID`) ON DELETE SET NULL ON UPDATE CASCADE;
+
+SET FOREIGN_KEY_CHECKS = 1;
 COMMIT;
 
 /*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;

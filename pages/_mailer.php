@@ -69,7 +69,7 @@ function smtp_send_command($fp, string $cmd, array $expectedCodes, ?string &$err
     return true;
 }
 
-function send_smtp_mail(string $toEmail, string $subject, string $htmlBody, ?string &$errorOut = null): bool
+function send_smtp_mail(string $toEmail, string $subject, string $htmlBody, ?string &$errorOut = null, array $attachments = []): bool
 {
     $errorOut = null;
     $cfg      = get_mail_config();
@@ -185,17 +185,54 @@ function send_smtp_mail(string $toEmail, string $subject, string $htmlBody, ?str
         $encodedFrom    = '=?UTF-8?B?' . base64_encode($fromName) . '?=';
         $safeBody       = chunk_split(base64_encode($htmlBody));
 
-        $headers = [
-            'Date: ' . date('r'),
-            "From: {$encodedFrom} <{$fromAddr}>",
-            "To: <{$toEmail}>",
-            "Subject: {$encodedSubject}",
-            'MIME-Version: 1.0',
-            'Content-Type: text/html; charset=UTF-8',
-            'Content-Transfer-Encoding: base64',
-        ];
+        if (empty($attachments)) {
+            $headers = [
+                'Date: ' . date('r'),
+                "From: {$encodedFrom} <{$fromAddr}>",
+                "To: <{$toEmail}>",
+                "Subject: {$encodedSubject}",
+                'MIME-Version: 1.0',
+                'Content-Type: text/html; charset=UTF-8',
+                'Content-Transfer-Encoding: base64',
+            ];
+            $payload = implode("\r\n", $headers) . "\r\n\r\n" . $safeBody . "\r\n.";
+        } else {
+            $boundary = '==PistonPro_Mixed_' . bin2hex(random_bytes(8));
+            $headers  = [
+                'Date: ' . date('r'),
+                "From: {$encodedFrom} <{$fromAddr}>",
+                "To: <{$toEmail}>",
+                "Subject: {$encodedSubject}",
+                'MIME-Version: 1.0',
+                "Content-Type: multipart/mixed; boundary=\"{$boundary}\"",
+            ];
 
-        $payload = implode("\r\n", $headers) . "\r\n\r\n" . $safeBody . "\r\n.";
+            $bodyParts  = "--{$boundary}\r\n";
+            $bodyParts .= "Content-Type: text/html; charset=UTF-8\r\n";
+            $bodyParts .= "Content-Transfer-Encoding: base64\r\n\r\n";
+            $bodyParts .= $safeBody . "\r\n";
+
+            foreach ($attachments as $att) {
+                $attName    = preg_replace('/[^A-Za-z0-9._-]/', '_', (string) ($att['filename'] ?? 'attachment.pdf'));
+                $attMime    = (string) ($att['mime'] ?? 'application/pdf');
+                $attContent = (string) ($att['content'] ?? '');
+                if ($attContent === '' && !empty($att['path']) && is_file($att['path'])) {
+                    $attContent = (string) file_get_contents($att['path']);
+                }
+                if ($attContent === '') {
+                    continue;
+                }
+
+                $bodyParts .= "--{$boundary}\r\n";
+                $bodyParts .= "Content-Type: {$attMime}; name=\"{$attName}\"\r\n";
+                $bodyParts .= "Content-Transfer-Encoding: base64\r\n";
+                $bodyParts .= "Content-Disposition: attachment; filename=\"{$attName}\"\r\n\r\n";
+                $bodyParts .= chunk_split(base64_encode($attContent)) . "\r\n";
+            }
+
+            $bodyParts .= "--{$boundary}--\r\n.";
+            $payload    = implode("\r\n", $headers) . "\r\n\r\n" . $bodyParts;
+        }
         if (fwrite($fp, $payload . "\r\n") === false) {
             $errorOut = 'Failed to transmit email payload.';
             fclose($fp);
@@ -311,4 +348,45 @@ function send_service_due_reminder_email(string $toEmail, string $ownerName, arr
 
     $html = render_pistonpro_email('Service Due Reminder', $ownerName, $body);
     return send_smtp_mail($toEmail, $subject, $html, $errorOut);
+}
+
+function send_invoice_receipt_email(
+    string $toEmail,
+    string $customerName,
+    array $invoiceInfo,
+    string $pdfFilePath,
+    ?string &$errorOut = null
+): bool {
+    $invId      = htmlspecialchars((string) ($invoiceInfo['invoiceId'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $woId       = htmlspecialchars((string) ($invoiceInfo['workOrderId'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $plate      = htmlspecialchars((string) ($invoiceInfo['plate'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $method     = htmlspecialchars((string) ($invoiceInfo['paymentMethod'] ?? 'Online'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $ref        = htmlspecialchars((string) ($invoiceInfo['paymentRef'] ?? '—'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $settledAt  = htmlspecialchars((string) ($invoiceInfo['settledAt'] ?? date('Y-m-d H:i:s')), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $grandTotal = number_format((float) ($invoiceInfo['grandTotal'] ?? 0), 2);
+
+    $subject = "PistonPro Official Receipt [{$invId}] — RM {$grandTotal} Paid";
+    $body    = "
+        <p>Thank you for your payment! Your official electronic PDF receipt for <strong>{$plate}</strong> is attached to this email.</p>
+        <div style=\"margin:16px 0;padding:14px 16px;background:#0b0b0b;border:1px solid #2c2c2c;border-radius:8px;font-size:13px;\">
+            <div><strong>Invoice / Receipt ID:</strong> <span style=\"color:#ffbc0d;\">{$invId}</span></div>
+            <div style=\"margin-top:6px;\"><strong>Work Order:</strong> {$woId} &bull; <strong>Plate:</strong> {$plate}</div>
+            <div style=\"margin-top:6px;\"><strong>Amount Paid (incl. 8% SST):</strong> <strong style=\"color:#4ade80;\">RM {$grandTotal}</strong></div>
+            <div style=\"margin-top:6px;\"><strong>Payment Method:</strong> {$method} (Ref: {$ref})</div>
+            <div style=\"margin-top:6px;\"><strong>Settled At:</strong> {$settledAt}</div>
+        </div>
+        <p style=\"color:#bbbbbb;\">A copy of <strong>PistonPro_Receipt_{$invId}.pdf</strong> is attached for your records. You can also re-download it anytime from your PistonPro Invoices portal.</p>
+    ";
+
+    $html        = render_pistonpro_email('Official Payment Receipt', $customerName, $body);
+    $attachments = [];
+    if ($pdfFilePath !== '' && is_file($pdfFilePath)) {
+        $attachments[] = [
+            'filename' => "PistonPro_Receipt_{$invId}.pdf",
+            'mime'     => 'application/pdf',
+            'path'     => $pdfFilePath,
+        ];
+    }
+
+    return send_smtp_mail($toEmail, $subject, $html, $errorOut, $attachments);
 }
