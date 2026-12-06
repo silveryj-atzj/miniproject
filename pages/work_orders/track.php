@@ -17,12 +17,92 @@ if ($woId === '') {
     }
 }
 
-$stmt = $_db->prepare("SELECT WorkOrderID, CustomerID FROM `WORK_ORDER` WHERE WorkOrderID = ?");
+$stmt = $_db->prepare("SELECT * FROM `WORK_ORDER` WHERE WorkOrderID = ?");
 $stmt->execute([$woId]);
 $checkWo = $stmt->fetch();
 if (!$checkWo || ($isCustomer && $checkWo->CustomerID !== $_user->UserID)) {
     temp('error', 'Work order not found or access denied.');
     redirect('/pages/work_orders/wo_index.php');
+}
+
+if (is_post()) {
+    if (!$isCustomer || $checkWo->CustomerID !== $_user->UserID) {
+        ajax_response('error', 'Only the vehicle owner can approve or decline this work order.');
+    }
+
+    $action = post('action');
+    if ($checkWo->WorkOrderStatus !== 'Awaiting Approval') {
+        ajax_response('error', 'This work order is not currently awaiting your approval.');
+    }
+
+    if ($action === 'approve_repair') {
+        $_db->beginTransaction();
+        try {
+            $_db->prepare("UPDATE `WORK_ORDER` SET WorkOrderStatus = 'In Repair' WHERE WorkOrderID = ?")
+                ->execute([$woId]);
+
+            $logId = generate_id('WORK_ORDER_STAGE_LOG');
+            $actorTech = $checkWo->TechnicianID ?: $_user->UserID;
+            $_db->prepare("
+                INSERT INTO `WORK_ORDER_STAGE_LOG` (StageLogID, StageName, LoggedHours, Remarks, WorkOrderID, TechnicianID)
+                VALUES (?, 'In Repair', 0.00, 'Customer approved repair quotation via Tracking Portal.', ?, ?)
+            ")->execute([$logId, $woId, $actorTech]);
+
+            $_db->commit();
+        } catch (Throwable $e) {
+            if ($_db->inTransaction()) {
+                $_db->rollBack();
+            }
+            ajax_response('error', 'Failed to approve repair.');
+        }
+
+        dispatch_wo_notification(
+            $_db,
+            $woId,
+            $checkWo->CustomerEmail,
+            $checkWo->CustomerPhone,
+            $checkWo->CustomerName,
+            'Repair Approved',
+            "Customer approved repairs for {$woId} ({$checkWo->LicensePlate}). Technician has been notified to proceed with In Repair."
+        );
+        ajax_response('success', 'Repair approved! Your vehicle is now moving into In Repair.');
+    } elseif ($action === 'decline_repair') {
+        $_db->beginTransaction();
+        try {
+            if (!empty($checkWo->BayID)) {
+                $_db->prepare("UPDATE `SERVICE_BAY` SET BayStatus = 'Available' WHERE BayID = ?")
+                    ->execute([$checkWo->BayID]);
+            }
+
+            $_db->prepare("UPDATE `WORK_ORDER` SET WorkOrderStatus = 'Cancelled', BayID = NULL WHERE WorkOrderID = ?")
+                ->execute([$woId]);
+
+            $logId = generate_id('WORK_ORDER_STAGE_LOG');
+            $actorTech = $checkWo->TechnicianID ?: $_user->UserID;
+            $_db->prepare("
+                INSERT INTO `WORK_ORDER_STAGE_LOG` (StageLogID, StageName, LoggedHours, Remarks, WorkOrderID, TechnicianID)
+                VALUES (?, 'Cancelled', 0.00, 'Customer declined repair quotation; bay released.', ?, ?)
+            ")->execute([$logId, $woId, $actorTech]);
+
+            $_db->commit();
+        } catch (Throwable $e) {
+            if ($_db->inTransaction()) {
+                $_db->rollBack();
+            }
+            ajax_response('error', 'Failed to decline repair.');
+        }
+
+        dispatch_wo_notification(
+            $_db,
+            $woId,
+            $checkWo->CustomerEmail,
+            $checkWo->CustomerPhone,
+            $checkWo->CustomerName,
+            'Repair Declined',
+            "Customer declined the repair quotation for {$woId} ({$checkWo->LicensePlate}). Work order cancelled and bay released."
+        );
+        ajax_response('success', 'Repair quotation declined. Work order has been cancelled and the bay released.');
+    }
 }
 
 $_title      = "Live Service Tracking ({$woId}) — PistonPro";
@@ -91,7 +171,9 @@ require __DIR__ . '/../_header.php';
         </div>
     </div>
 
+    <div id="trackFlash"></div>
     <div id="trackReworkNotice"></div>
+    <div id="trackApprovalBox"></div>
 
     <!-- Summary Cards -->
     <div class="kpi-grid" style="margin-bottom:22px;">
@@ -149,6 +231,7 @@ require __DIR__ . '/../_header.php';
 <script>
 (function () {
     const woId = <?= json_encode($woId) ?>;
+    const isCustomer = <?= $isCustomer ? 'true' : 'false' ?>;
     const stageIcons = [
         'fa-clipboard-check',
         'fa-magnifying-glass',
@@ -185,6 +268,24 @@ require __DIR__ . '/../_header.php';
             $('#trackReworkNotice').empty();
         }
 
+        if (wo.WorkOrderStatus === 'Awaiting Approval') {
+            const btns = isCustomer
+                ? `<div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:10px;">
+                        <button type="button" class="btn btn-primary btn-sm js-cust-decision" data-act="approve_repair"><i class="fa-solid fa-check"></i> Approve Repair &amp; Proceed</button>
+                        <button type="button" class="btn btn-glass btn-sm js-cust-decision" data-act="decline_repair"><i class="fa-solid fa-xmark"></i> Decline &amp; Cancel</button>
+                   </div>`
+                : `<div class="text-muted" style="font-size:0.8rem; margin-top:6px;">(Customer sees Approve / Decline buttons here on their portal.)</div>`;
+            $('#trackApprovalBox').html(`
+                <div class="table-card" style="padding:16px 20px; margin-bottom:18px; border:1px solid #ffbc0d; background:rgba(255,188,13,0.08);">
+                    <strong style="color:#ffbc0d;"><i class="fa-solid fa-file-signature"></i> Diagnostic Quotation Awaiting Approval</strong>
+                    <div class="text-muted" style="font-size:0.86rem; margin-top:4px;">Your technician has completed diagnostics for ${esc(wo.LicensePlate)}. Please approve to begin repair.</div>
+                    ${btns}
+                </div>
+            `);
+        } else {
+            $('#trackApprovalBox').empty();
+        }
+
         let currentIdx = stages.indexOf(wo.WorkOrderStatus);
         if (wo.WorkOrderStatus === 'Completed') currentIdx = stages.length;
 
@@ -204,10 +305,22 @@ require __DIR__ . '/../_header.php';
         if (!logs.length) {
             $('#trackLogsList').html('<div class="text-muted">Waiting for technician check-in...</div>');
         } else {
-            const lHtml = logs.slice().reverse().map(l => `
+            const enriched = logs.map((l, idx) => {
+                let durText = '';
+                if (idx < logs.length - 1) {
+                    const t1 = new Date(l.UpdatedAt.replace(' ', 'T')).getTime();
+                    const t2 = new Date(logs[idx + 1].UpdatedAt.replace(' ', 'T')).getTime();
+                    if (!isNaN(t1) && !isNaN(t2) && t2 > t1) {
+                        const mins = Math.round((t2 - t1) / 60000);
+                        durText = mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins}m`;
+                    }
+                }
+                return { l, durText };
+            });
+            const lHtml = enriched.slice().reverse().map(({ l, durText }) => `
                 <div style="padding:10px 0; border-bottom:1px solid rgba(255,255,255,0.06);">
                     <div style="display:flex; justify-content:space-between; font-size:0.86rem;">
-                        <strong>${esc(l.StageName)}</strong>
+                        <strong>${esc(l.StageName)} ${durText ? `<span class="text-muted" style="font-weight:400;">(${esc(durText)})</span>` : ''}</strong>
                         <span class="text-muted">${esc(l.UpdatedAt)}</span>
                     </div>
                     <div class="text-muted" style="font-size:0.8rem; margin-top:3px;">${esc(l.Remarks || 'Milestone updated')}</div>
@@ -240,8 +353,34 @@ require __DIR__ . '/../_header.php';
         });
     }
 
+    $(document).on('click', '.js-cust-decision', function () {
+        const $btn = $(this);
+        const act = $btn.data('act');
+        if (act === 'decline_repair' && !confirm('Decline repair quotation and cancel this booking?')) return;
+        const origHtml = $btn.html();
+        $('.js-cust-decision').prop('disabled', true);
+        $btn.html('<i class="fa-solid fa-spinner fa-spin"></i> Submitting...');
+        $.ajax({
+            url: '/pages/work_orders/track.php?id=' + encodeURIComponent(woId),
+            method: 'POST',
+            data: { action: act },
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            dataType: 'json'
+        }).done(res => {
+            const cls = res.status === 'success' ? 'alert-success' : 'alert-error';
+            $('#trackFlash').html(`<div class="alert ${cls}" style="margin-bottom:14px;">${esc(res.message)}</div>`);
+            pollTracker();
+        }).fail(() => {
+            $('#trackFlash').html('<div class="alert alert-error" style="margin-bottom:14px;">Network error while submitting decision.</div>');
+        }).always(() => {
+            $('.js-cust-decision').prop('disabled', false);
+            $btn.html(origHtml);
+        });
+    });
+
     pollTracker();
-    setInterval(pollTracker, 5000);
+    setInterval(() => { if (!document.hidden) pollTracker(); }, 5000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) pollTracker(); });
 })();
 </script>
 

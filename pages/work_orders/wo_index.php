@@ -18,14 +18,22 @@ if ($isCustomer) {
     $myVehicles = $vStmt->fetchAll();
 }
 
-// Available bays for technician claiming / walk-in
+// Available bays & active customers for technician claiming / walk-in
 $availableBays = [];
+$activeCustomers = [];
 if ($isStaff) {
     $availableBays = $_db->query("
         SELECT BayID, BayName, BayType, WeightCapacityKg
         FROM `SERVICE_BAY`
         WHERE IsArchived = 0 AND BayStatus = 'Available'
         ORDER BY BayID ASC
+    ")->fetchAll();
+
+    $activeCustomers = $_db->query("
+        SELECT UserID, Username, PhoneNumber, Email
+        FROM `USER`
+        WHERE Role = 'Customer' AND AccountStatus = 'Active'
+        ORDER BY Username ASC
     ")->fetchAll();
 }
 
@@ -51,19 +59,35 @@ if (is_post()) {
             $_err['service_scope'] = 'Service scope must not exceed 255 characters.';
         }
 
-        $slotFormatted = str_replace('T', ' ', $preferredSlot);
-        if (strlen($slotFormatted) === 16) {
-            $slotFormatted .= ':00';
+        $slotTs = wo_parse_datetime_local($preferredSlot);
+        if (!is_numeric($estHours) || (float) $estHours <= 0 || (float) $estHours > 10) {
+            $estHours = 1.50;
         }
-        $slotTs = strtotime($slotFormatted);
-        if ($preferredSlot === '' || $slotTs === false) {
+        $estHrsFloat = round((float) $estHours, 2);
+
+        if ($veh) {
+            $openChk = $_db->prepare("
+                SELECT WorkOrderID, WorkOrderStatus FROM `WORK_ORDER`
+                WHERE VehicleID = ? AND WorkOrderStatus IN ('Pending','Checked In','In Diagnostics','Awaiting Approval','In Repair','Quality Check','Ready for Pickup')
+                LIMIT 1
+            ");
+            $openChk->execute([$veh->VehicleID]);
+            $existingOpen = $openChk->fetch();
+            if ($existingOpen) {
+                $_err['vehicle_id'] = "This vehicle already has an open work order ({$existingOpen->WorkOrderID} — {$existingOpen->WorkOrderStatus}).";
+            }
+        }
+
+        if ($preferredSlot === '' || $slotTs === null) {
             $_err['preferred_slot'] = 'Please choose a valid appointment date & time.';
         } elseif ($slotTs < time() - 300) {
             $_err['preferred_slot'] = 'Appointment slot cannot be in the past.';
-        }
-
-        if (!is_numeric($estHours) || (float) $estHours <= 0 || (float) $estHours > 48) {
-            $estHours = 1.50;
+        } elseif (!wo_slot_within_hours($slotTs, $estHrsFloat)) {
+            $_err['preferred_slot'] = 'Appointment must fit within workshop hours (08:00 – 18:00).';
+        } elseif (!wo_slot_has_capacity($_db, $slotTs, $estHrsFloat)) {
+            $nextFree = wo_find_next_free_slot($_db, $slotTs, $estHrsFloat);
+            $hint     = $nextFree ? ' Next available slot: ' . date('d M Y H:i', $nextFree) . '.' : '';
+            $_err['preferred_slot'] = 'Selected time slot is at full bay capacity.' . $hint;
         }
 
         if ($_err) {
@@ -121,11 +145,14 @@ if (is_post()) {
         if ($custName === '' || $custPhone === '' || $custEmail === '') {
             ajax_response('error', 'Customer Full Name, Phone Number, and Email Address are required.');
         }
+        if (!preg_match('/^(?:60|0)1[0-9]-?[0-9]{7,8}$/', $custPhone)) {
+            ajax_response('error', 'Use valid Malaysian mobile format (e.g. 012-3456789).');
+        }
         if (!filter_var($custEmail, FILTER_VALIDATE_EMAIL)) {
             ajax_response('error', 'Invalid customer email format.');
         }
-        if ($intakeMileage === '' || !ctype_digit((string) $intakeMileage) || (int) $intakeMileage < 0) {
-            ajax_response('error', 'Intake mileage must be a valid non-negative integer.');
+        if ($intakeMileage === '' || !ctype_digit((string) $intakeMileage) || (int) $intakeMileage < 0 || (int) $intakeMileage > 999999) {
+            ajax_response('error', 'Intake mileage must be digits only between 0 and 999,999 km.');
         }
         $estHrs = (is_numeric($estHours) && (float) $estHours > 0) ? round((float) $estHours, 2) : 2.00;
         $eta    = date('Y-m-d H:i:s', time() + (int) round($estHrs * 3600));
@@ -138,6 +165,16 @@ if (is_post()) {
             if (!$wo || $wo->WorkOrderStatus !== 'Pending') {
                 $_db->rollBack();
                 ajax_response('error', 'This booking has already been claimed or cancelled.');
+            }
+
+            if (!empty($wo->VehicleID)) {
+                $vmStmt = $_db->prepare("SELECT CurrentMileage FROM `VEHICLE` WHERE VehicleID = ?");
+                $vmStmt->execute([$wo->VehicleID]);
+                $curVehMileage = (int) $vmStmt->fetchColumn();
+                if ((int) $intakeMileage < $curVehMileage) {
+                    $_db->rollBack();
+                    ajax_response('error', 'Intake mileage cannot be lower than the vehicle\'s last recorded odometer (' . number_format($curVehMileage) . ' km).');
+                }
             }
 
             // Lock selected bay row to prevent double-booking
@@ -211,20 +248,43 @@ if (is_post()) {
         if ($custName === '' || $custPhone === '' || $custEmail === '' || $plate === '' || $serviceScope === '' || $bayId === '') {
             ajax_response('error', 'All walk-in intake fields and bay selection are required.');
         }
+        if (!preg_match('/^(?:60|0)1[0-9]-?[0-9]{7,8}$/', $custPhone)) {
+            ajax_response('error', 'Use valid Malaysian mobile format (e.g. 012-3456789).');
+        }
         if (!filter_var($custEmail, FILTER_VALIDATE_EMAIL)) {
             ajax_response('error', 'Invalid customer email address.');
         }
-        if ($intakeMileage === '' || !ctype_digit((string) $intakeMileage) || (int) $intakeMileage < 0) {
-            ajax_response('error', 'Intake mileage must be a non-negative integer.');
+        if (!preg_match('/^[A-Z0-9 ]{2,15}$/', $plate)) {
+            ajax_response('error', 'License plate must be 2-15 alphanumeric characters.');
+        }
+        if ($intakeMileage === '' || !ctype_digit((string) $intakeMileage) || (int) $intakeMileage < 0 || (int) $intakeMileage > 999999) {
+            ajax_response('error', 'Intake mileage must be digits only between 0 and 999,999 km.');
         }
 
         $estHrs = (is_numeric($estHours) && (float) $estHours > 0) ? round((float) $estHours, 2) : 2.00;
         $eta    = date('Y-m-d H:i:s', time() + (int) round($estHrs * 3600));
 
+        // Prevent duplicate open work order for same plate
+        $openPlateStmt = $_db->prepare("
+            SELECT WorkOrderID, WorkOrderStatus FROM `WORK_ORDER`
+            WHERE REPLACE(UPPER(LicensePlate), ' ', '') = REPLACE(?, ' ', '')
+              AND WorkOrderStatus IN ('Pending','Checked In','In Diagnostics','Awaiting Approval','In Repair','Quality Check','Ready for Pickup')
+            LIMIT 1
+        ");
+        $openPlateStmt->execute([$plate]);
+        $openPlateWo = $openPlateStmt->fetch();
+        if ($openPlateWo) {
+            ajax_response('error', "Vehicle {$plate} already has an open work order ({$openPlateWo->WorkOrderID} — {$openPlateWo->WorkOrderStatus}).");
+        }
+
         // Optional vehicle & customer match if plate already exists
-        $vehStmt = $_db->prepare("SELECT VehicleID, CustomerID FROM `VEHICLE` WHERE LicensePlate = ? LIMIT 1");
+        $vehStmt = $_db->prepare("SELECT VehicleID, CustomerID, CurrentMileage FROM `VEHICLE` WHERE REPLACE(UPPER(LicensePlate), ' ', '') = REPLACE(?, ' ', '') AND IsActive = 1 LIMIT 1");
         $vehStmt->execute([$plate]);
         $matchedVeh = $vehStmt->fetch();
+
+        if ($matchedVeh && (int) $intakeMileage < (int) $matchedVeh->CurrentMileage) {
+            ajax_response('error', 'Intake mileage cannot be lower than the vehicle\'s last recorded odometer (' . number_format((int) $matchedVeh->CurrentMileage) . ' km).');
+        }
 
         $_db->beginTransaction();
         try {
@@ -361,6 +421,19 @@ require __DIR__ . '/../_header.php';
 
     <div id="woFlash"></div>
 
+    <!-- Filter & Search Bar -->
+    <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; margin-bottom:14px;">
+        <div id="woFilterTabs" style="display:flex; flex-wrap:wrap; gap:6px;">
+            <button type="button" class="btn btn-primary btn-sm js-wo-filter" data-filter="all">All</button>
+            <button type="button" class="btn btn-glass btn-sm js-wo-filter" data-filter="Pending">Pending</button>
+            <button type="button" class="btn btn-glass btn-sm js-wo-filter" data-filter="active">Active</button>
+            <button type="button" class="btn btn-glass btn-sm js-wo-filter" data-filter="Ready for Pickup">Ready</button>
+            <button type="button" class="btn btn-glass btn-sm js-wo-filter" data-filter="Completed">Completed</button>
+            <button type="button" class="btn btn-glass btn-sm js-wo-filter" data-filter="Cancelled">Cancelled</button>
+        </div>
+        <input type="text" id="woSearchInput" class="form-input" style="max-width:280px;" placeholder="Search WO ID, plate, customer...">
+    </div>
+
     <div class="table-card">
         <div class="table-responsive">
             <table class="bays-table" id="woTable">
@@ -442,19 +515,19 @@ require __DIR__ . '/../_header.php';
             <div class="form-grid-2">
                 <div class="form-row">
                     <label class="form-label" for="claimCustName">Customer Full Name *</label>
-                    <input type="text" class="form-input" id="claimCustName" name="customer_name" required>
+                    <input type="text" class="form-input" id="claimCustName" name="customer_name" data-trim required>
                 </div>
                 <div class="form-row">
                     <label class="form-label" for="claimCustPhone">Phone Number *</label>
-                    <input type="text" class="form-input" id="claimCustPhone" name="customer_phone" required>
+                    <input type="text" class="form-input" id="claimCustPhone" name="customer_phone" data-input-guard="phone" data-trim maxlength="13" inputmode="numeric" placeholder="012-3456789" required>
                 </div>
                 <div class="form-row">
                     <label class="form-label" for="claimCustEmail">Email Address *</label>
-                    <input type="email" class="form-input" id="claimCustEmail" name="customer_email" required>
+                    <input type="email" class="form-input" id="claimCustEmail" name="customer_email" data-input-guard="email" data-trim required>
                 </div>
                 <div class="form-row">
                     <label class="form-label" for="claimMileage">Intake Mileage (km) *</label>
-                    <input type="number" min="0" class="form-input" id="claimMileage" name="intake_mileage" required>
+                    <input type="text" class="form-input" id="claimMileage" name="intake_mileage" data-input-guard="mileage" inputmode="numeric" maxlength="6" required>
                 </div>
                 <div class="form-row">
                     <label class="form-label" for="claimBaySelect">Assign Available Bay *</label>
@@ -482,26 +555,41 @@ require __DIR__ . '/../_header.php';
         </div>
         <form id="walkInForm" class="modal-body" method="post" action="/pages/work_orders/wo_index.php">
             <input type="hidden" name="action" value="walkin_intake">
+            <div class="form-row" style="margin-bottom: 12px;">
+                <label class="form-label" for="walkInQuickCustomer">Quick Auto-Fill Registered Customer (Optional)</label>
+                <select class="form-input" id="walkInQuickCustomer">
+                    <option value="">-- Type new walk-in details or select registered customer --</option>
+                    <?php foreach ($activeCustomers as $ac): ?>
+                        <option value="<?= encode($ac->UserID) ?>"
+                                data-name="<?= encode($ac->Username) ?>"
+                                data-phone="<?= encode($ac->PhoneNumber) ?>"
+                                data-email="<?= encode($ac->Email) ?>">
+                            <?= encode($ac->Username . ' (' . $ac->PhoneNumber . ' • ' . $ac->Email . ')') ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
             <div class="form-grid-2">
                 <div class="form-row">
-                    <label class="form-label" for="walkInName">Customer Full Name *</label>
-                    <input type="text" class="form-input" id="walkInName" name="customer_name" required>
-                </div>
-                <div class="form-row">
-                    <label class="form-label" for="walkInPhone">Full Phone Number *</label>
-                    <input type="text" class="form-input" id="walkInPhone" name="customer_phone" required placeholder="012-3456789">
-                </div>
-                <div class="form-row">
-                    <label class="form-label" for="walkInEmail">Email Address *</label>
-                    <input type="email" class="form-input" id="walkInEmail" name="customer_email" required>
-                </div>
-                <div class="form-row">
                     <label class="form-label" for="walkInPlate">Vehicle License Plate *</label>
-                    <input type="text" class="form-input" id="walkInPlate" name="license_plate" required data-upper placeholder="WXY 8812">
+                    <input type="text" class="form-input" id="walkInPlate" name="license_plate" required data-input-guard="plate" data-upper data-trim maxlength="15" placeholder="WXY 8812">
+                    <div class="input-hint" id="walkInPlateLookupHint">Enter plate to auto-fill registered vehicle &amp; owner.</div>
                 </div>
                 <div class="form-row">
                     <label class="form-label" for="walkInMileage">Intake Mileage (km) *</label>
-                    <input type="number" min="0" class="form-input" id="walkInMileage" name="intake_mileage" required value="0">
+                    <input type="text" class="form-input" id="walkInMileage" name="intake_mileage" required data-input-guard="mileage" inputmode="numeric" maxlength="6" value="0">
+                </div>
+                <div class="form-row">
+                    <label class="form-label" for="walkInName">Customer Full Name *</label>
+                    <input type="text" class="form-input" id="walkInName" name="customer_name" data-trim required>
+                </div>
+                <div class="form-row">
+                    <label class="form-label" for="walkInPhone">Full Phone Number *</label>
+                    <input type="text" class="form-input" id="walkInPhone" name="customer_phone" required data-input-guard="phone" data-trim maxlength="13" inputmode="numeric" placeholder="012-3456789">
+                </div>
+                <div class="form-row">
+                    <label class="form-label" for="walkInEmail">Email Address *</label>
+                    <input type="email" class="form-input" id="walkInEmail" name="customer_email" required data-input-guard="email" data-trim placeholder="customer@email.com">
                 </div>
                 <div class="form-row">
                     <label class="form-label" for="walkInBaySelect">Claim Available Bay *</label>
@@ -530,6 +618,8 @@ require __DIR__ . '/../_header.php';
     const isCustomer = <?= $isCustomer ? 'true' : 'false' ?>;
     let cachedOrders = [];
     let cachedAvailBays = [];
+    let currentFilter = 'all';
+    let searchTerm = '';
 
     function esc(str) {
         return String(str ?? '').replace(/[&<>"']/g, s => ({
@@ -561,7 +651,9 @@ require __DIR__ . '/../_header.php';
         $sel.html(opts);
     }
 
-    function postWoAction(payload) {
+    function postWoAction(payload, $btn) {
+        const origHtml = $btn ? $btn.html() : null;
+        if ($btn) $btn.prop('disabled', true).html('<i class="fa-solid fa-spinner fa-spin"></i> Saving...');
         return $.ajax({
             url: '/pages/work_orders/wo_index.php',
             method: 'POST',
@@ -575,19 +667,41 @@ require __DIR__ . '/../_header.php';
             } else {
                 showFlash('error', res.message || 'Operation failed.');
             }
-        }).fail(() => showFlash('error', 'Network error while processing request.'));
+        }).fail(() => showFlash('error', 'Network error while processing request.'))
+          .always(() => {
+              if ($btn) $btn.prop('disabled', false).html(origHtml);
+          });
+    }
+
+    function applyFilterAndRender() {
+        const activeList = ['Checked In', 'In Diagnostics', 'Awaiting Approval', 'In Repair', 'Quality Check'];
+        const q = searchTerm.toLowerCase();
+        const filtered = cachedOrders.filter(o => {
+            if (currentFilter === 'active' && !activeList.includes(o.WorkOrderStatus)) return false;
+            if (currentFilter !== 'all' && currentFilter !== 'active' && o.WorkOrderStatus !== currentFilter) return false;
+            if (q) {
+                const hay = `${o.WorkOrderID} ${o.LicensePlate} ${o.CustomerName} ${o.ServiceScope}`.toLowerCase();
+                if (!hay.includes(q)) return false;
+            }
+            return true;
+        });
+        renderOrders(filtered);
     }
 
     function renderOrders(orders) {
         if (!orders || !orders.length) {
-            $('#woTableBody').html('<tr><td colspan="7" class="table-empty">No work orders or bookings found.</td></tr>');
+            $('#woTableBody').html('<tr><td colspan="7" class="table-empty">No matching work orders or bookings found.</td></tr>');
             return;
         }
 
         const html = orders.map(o => {
             const vehTitle = o.Make ? `${o.Make} ${o.Model}` : 'Walk-In / Unlinked';
-            const bayText = o.BayID ? `<span class="bay-chip">${esc(o.BayID)}</span> ${esc(o.BayName || '')}` : (o.SuggestedBay ? `<span class="text-muted">Suggested: ${esc(o.SuggestedBay)}</span>` : '<span class="text-muted">Unassigned</span>');
-            const techText = o.TechName ? `Tech: <strong>${esc(o.TechName)}</strong>` : '<span class="text-muted">Awaiting technician</span>';
+            const bayText = o.BayID
+                ? `<span class="bay-chip">${esc(o.BayID)}</span> ${esc(o.BayName || '')}`
+                : (o.SuggestedBay ? `<span class="text-muted">Suggested: ${esc(o.SuggestedBay)}</span>` : '<span class="text-muted">Unassigned</span>');
+            const techText = o.TechName
+                ? `Tech: <strong>${esc(o.TechName)}</strong>`
+                : (o.SuggestedTech ? `<span class="text-muted">Best Tech: ${esc(o.SuggestedTech)}</span>` : '<span class="text-muted">Awaiting technician</span>');
             const hrsText = isCustomer
                 ? (o.EstimatedCompletionTime ? `ETA: ${esc(o.EstimatedCompletionTime)}` : `Slot: ${esc(o.PreferredSlot || 'TBD')}`)
                 : `${Number(o.TotalLoggedHours || 0).toFixed(2)}h logged` + (o.EstimatedCompletionTime ? `<div class="text-muted" style="font-size:0.75rem;">ETA: ${esc(o.EstimatedCompletionTime)}</div>` : '');
@@ -645,9 +759,21 @@ require __DIR__ . '/../_header.php';
             cachedOrders = res.orders || [];
             cachedAvailBays = res.availableBays || [];
             $('#woLastUpdated').text('Live • Updated ' + res.updatedAt);
-            renderOrders(cachedOrders);
+            applyFilterAndRender();
         });
     }
+
+    $('.js-wo-filter').on('click', function () {
+        currentFilter = $(this).data('filter');
+        $('.js-wo-filter').removeClass('btn-primary').addClass('btn-glass');
+        $(this).removeClass('btn-glass').addClass('btn-primary');
+        applyFilterAndRender();
+    });
+
+    $('#woSearchInput').on('input', function () {
+        searchTerm = $(this).val().trim();
+        applyFilterAndRender();
+    });
 
     $('#refreshWoBtn').on('click', fetchOrders);
 
@@ -657,7 +783,45 @@ require __DIR__ . '/../_header.php';
 
     $('#openWalkInBtn').on('click', function () {
         populateBaySelect($('#walkInBaySelect'), '');
+        $('#walkInPlateLookupHint').text('Enter plate to auto-fill registered vehicle & owner.').css('color', '');
         $('#walkInModal').prop('hidden', false);
+    });
+
+    $('#walkInQuickCustomer').on('change', function () {
+        const $opt = $(this).find('option:selected');
+        if (!$opt.val()) return;
+        $('#walkInName').val($opt.data('name') || '');
+        $('#walkInPhone').val($opt.data('phone') || '').trigger('input');
+        $('#walkInEmail').val($opt.data('email') || '');
+    });
+
+    let plateLookupTimer = null;
+    $('#walkInPlate').on('input blur', function () {
+        const plate = $(this).val().trim();
+        clearTimeout(plateLookupTimer);
+        if (plate.length < 3) {
+            $('#walkInPlateLookupHint').text('Enter plate to auto-fill registered vehicle & owner.').css('color', '');
+            return;
+        }
+        plateLookupTimer = setTimeout(() => {
+            $.getJSON('/api/work_orders/live.php?lookup_plate=' + encodeURIComponent(plate), function (res) {
+                if (res.status === 'success' && res.found && res.vehicle) {
+                    const v = res.vehicle;
+                    $('#walkInName').val(v.CustomerName || '');
+                    $('#walkInPhone').val(v.CustomerPhone || '').trigger('input');
+                    $('#walkInEmail').val(v.CustomerEmail || '');
+                    $('#walkInMileage').val(v.CurrentMileage ?? 0);
+                    $('#walkInQuickCustomer').val(v.CustomerID || '');
+                    $('#walkInPlateLookupHint')
+                        .text(`Matched: ${v.Make} ${v.Model} (${v.Year}) • Owner: ${v.CustomerName}`)
+                        .css('color', '#4ade80');
+                } else {
+                    $('#walkInPlateLookupHint')
+                        .text('New / unregistered plate — enter customer details manually.')
+                        .css('color', '');
+                }
+            });
+        }, 280);
     });
 
     $(document).on('click', '.js-claim-wo', function () {
@@ -678,12 +842,12 @@ require __DIR__ . '/../_header.php';
     $(document).on('click', '.js-cancel-wo', function () {
         const id = $(this).data('id');
         if (!confirm('Cancel booking ' + id + ' and release any draft/reserved bay slot?')) return;
-        postWoAction({ action: 'cancel_booking', work_order_id: id });
+        postWoAction({ action: 'cancel_booking', work_order_id: id }, $(this));
     });
 
     $('#bookServiceForm').on('submit', function (e) {
         e.preventDefault();
-        postWoAction($(this).serialize()).done(res => {
+        postWoAction($(this).serialize(), $(this).find('button[type=submit]')).done(res => {
             if (res.status === 'success') {
                 $('#bookServiceModal').prop('hidden', true);
                 $('#bookServiceForm')[0].reset();
@@ -693,7 +857,7 @@ require __DIR__ . '/../_header.php';
 
     $('#claimBookingForm').on('submit', function (e) {
         e.preventDefault();
-        postWoAction($(this).serialize()).done(res => {
+        postWoAction($(this).serialize(), $(this).find('button[type=submit]')).done(res => {
             if (res.status === 'success') {
                 $('#claimBookingModal').prop('hidden', true);
             }
@@ -702,7 +866,7 @@ require __DIR__ . '/../_header.php';
 
     $('#walkInForm').on('submit', function (e) {
         e.preventDefault();
-        postWoAction($(this).serialize()).done(res => {
+        postWoAction($(this).serialize(), $(this).find('button[type=submit]')).done(res => {
             if (res.status === 'success') {
                 $('#walkInModal').prop('hidden', true);
                 $('#walkInForm')[0].reset();
@@ -711,7 +875,8 @@ require __DIR__ . '/../_header.php';
     });
 
     fetchOrders();
-    setInterval(fetchOrders, 8000);
+    setInterval(() => { if (!document.hidden) fetchOrders(); }, 8000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) fetchOrders(); });
 })();
 </script>
 
