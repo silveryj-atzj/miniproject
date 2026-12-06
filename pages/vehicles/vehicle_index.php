@@ -219,9 +219,22 @@ require __DIR__ . '/../_header.php';
                             <?php else: ?>
                                 <?php foreach ($vehicles as $v): ?>
                                     <?php
-                                        $dueStatus = $v->DueStatus;
-                                        if ($dueStatus && ($today > $v->NextDueDate || (int) $v->CurrentMileage >= (int) $v->NextDueMileage)) {
-                                            $dueStatus = 'Overdue';
+                                        $dueStatus     = $v->DueStatus;
+                                        $countdownText = '';
+                                        $cdClass       = 'text-muted';
+                                        if ($dueStatus) {
+                                            $dueTs    = strtotime((string) $v->NextDueDate);
+                                            $diffDays = (int) floor(($dueTs - $todayTs) / 86400);
+                                            $diffKm   = (int) $v->NextDueMileage - (int) $v->CurrentMileage;
+                                            if ($diffDays < 0 || $diffKm <= 0) {
+                                                $dueStatus = 'Overdue';
+                                                $cdClass   = 'countdown-overdue';
+                                            } elseif ($diffDays <= 14 || $diffKm <= 500) {
+                                                $cdClass = 'countdown-soon';
+                                            }
+                                            $dayPart = $diffDays >= 0 ? "{$diffDays}d left" : abs($diffDays) . "d overdue";
+                                            $kmPart  = $diffKm > 0 ? number_format($diffKm) . " km left" : number_format(abs($diffKm)) . " km over";
+                                            $countdownText = "{$dayPart} • {$kmPart}";
                                         }
                                     ?>
                                     <tr>
@@ -240,6 +253,9 @@ require __DIR__ . '/../_header.php';
                                                 </span>
                                                 <div class="text-muted" style="font-size: 0.76rem; margin-top: 4px;">
                                                     <?= encode($v->NextDueDate) ?> &bull; <?= number_format((int) $v->NextDueMileage) ?> km
+                                                </div>
+                                                <div class="due-countdown-mini <?= $cdClass ?>">
+                                                    <?= encode($countdownText) ?>
                                                 </div>
                                             <?php endif; ?>
                                         </td>
@@ -294,8 +310,9 @@ require __DIR__ . '/../_header.php';
 
             <div class="form-row">
                 <label class="form-label" for="vin">VIN (17 Characters)</label>
-                <input type="text" id="vin" name="vin" class="form-input" maxlength="17" data-upper data-trim
+                <input type="text" id="vin" name="vin" class="form-input" maxlength="17" data-upper data-trim data-vin-decode
                        value="<?= encode($vin) ?>" placeholder="e.g. 1HGCM82633A004352" required>
+                <div class="vin-decode-box" hidden></div>
                 <?php err('vin'); ?>
             </div>
 

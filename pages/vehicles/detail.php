@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../_base.php';
+require_once __DIR__ . '/../_mailer.php';
 auth();
 
 $vehicleId  = get('id', '');
@@ -111,6 +112,67 @@ function build_due_payload(PDO $db, string $vehicleId, int $currentMileage): arr
         'kmText'         => $kmText,
         'updatedByName'  => $activeDue->UpdatedByName ?? null,
     ];
+}
+
+function build_mileage_series(PDO $db, string $vehicleId, int $currentMileage): array
+{
+    $points = [];
+
+    $hStmt = $db->prepare("
+        SELECT HistoryID, ServiceDate, RecordedMileage
+        FROM `SERVICE_HISTORY`
+        WHERE VehicleID = ? AND IsVoided = 0
+        ORDER BY ServiceDate ASC, HistoryID ASC
+    ");
+    $hStmt->execute([$vehicleId]);
+    foreach ($hStmt->fetchAll() as $h) {
+        $points[] = [
+            'date'    => (string) $h->ServiceDate,
+            'mileage' => (int) $h->RecordedMileage,
+            'label'   => 'Service ' . $h->HistoryID,
+            'ts'      => (int) strtotime((string) $h->ServiceDate),
+        ];
+    }
+
+    $aStmt = $db->prepare("
+        SELECT AuditID, NewMileage, UpdatedAt
+        FROM `ODOMETER_AUDIT_LOG`
+        WHERE VehicleID = ?
+        ORDER BY UpdatedAt ASC, AuditID ASC
+    ");
+    $aStmt->execute([$vehicleId]);
+    foreach ($aStmt->fetchAll() as $a) {
+        $d = substr((string) $a->UpdatedAt, 0, 10);
+        $points[] = [
+            'date'    => $d,
+            'mileage' => (int) $a->NewMileage,
+            'label'   => 'Odometer Audit #' . $a->AuditID,
+            'ts'      => (int) strtotime((string) $a->UpdatedAt),
+        ];
+    }
+
+    usort($points, static function ($a, $b) {
+        if ($a['ts'] !== $b['ts']) {
+            return $a['ts'] <=> $b['ts'];
+        }
+        return $a['mileage'] <=> $b['mileage'];
+    });
+
+    $last = $points ? $points[count($points) - 1] : null;
+    if (!$last || $last['mileage'] !== $currentMileage) {
+        $points[] = [
+            'date'    => date('Y-m-d'),
+            'mileage' => $currentMileage,
+            'label'   => 'Current Odometer',
+            'ts'      => time(),
+        ];
+    }
+
+    return array_map(static fn($p) => [
+        'date'    => $p['date'],
+        'mileage' => $p['mileage'],
+        'label'   => $p['label'],
+    ], $points);
 }
 
 
@@ -280,7 +342,8 @@ if (is_post()) {
                             'updatedBy'  => $_user->UserID,
                             'updatedAt'  => $auditTime,
                         ],
-                        'due' => build_due_payload($_db, $vehicleId, $newKm),
+                        'due'           => build_due_payload($_db, $vehicleId, $newKm),
+                        'mileageSeries' => build_mileage_series($_db, $vehicleId, $newKm),
                     ]);
                 }
 
@@ -418,6 +481,7 @@ if (is_post()) {
                     ajax_response('success', $msg, [
                         'currentMileage' => $latestMileage,
                         'due'            => build_due_payload($_db, $vehicleId, $latestMileage),
+                        'mileageSeries'  => build_mileage_series($_db, $vehicleId, $latestMileage),
                         'isAdmin'        => is_admin(),
                         'history'        => [
                             'historyId'        => $historyId,
@@ -533,7 +597,10 @@ if (is_post()) {
             }
 
             if (is_ajax()) {
-                ajax_response('success', "Service record {$historyId} has been voided.", ['historyId' => $historyId]);
+                ajax_response('success', "Service record {$historyId} has been voided.", [
+                    'historyId'     => $historyId,
+                    'mileageSeries' => build_mileage_series($_db, $vehicleId, (int) $vehicle->CurrentMileage),
+                ]);
             }
 
             temp('success', "Service record {$historyId} has been voided.");
@@ -548,12 +615,67 @@ if (is_post()) {
     }
 
     
-    elseif ($action === 'archive_vehicle' && is_admin()) {
+    elseif ($action === 'send_due_reminder' && $isStaff) {
+        if ((int) $vehicle->IsActive === 0) {
+            if (is_ajax()) {
+                ajax_response('error', 'Cannot send reminder for an archived vehicle.');
+            }
+            temp('error', 'Cannot send reminder for an archived vehicle.');
+            redirect('/pages/vehicles/detail.php?id=' . urlencode($vehicleId));
+        }
+
+        $dueSnapshot = build_due_payload($_db, $vehicleId, (int) $vehicle->CurrentMileage);
+        if (empty($dueSnapshot['hasDue'])) {
+            if (is_ajax()) {
+                ajax_response('error', 'No active service due schedule exists for this vehicle.');
+            }
+            temp('error', 'No active service due schedule exists for this vehicle.');
+            redirect('/pages/vehicles/detail.php?id=' . urlencode($vehicleId));
+        }
+
+        $mailErr = null;
+        $sent    = send_service_due_reminder_email(
+            $vehicle->OwnerEmail,
+            $vehicle->OwnerName,
+            [
+                'plate'          => $vehicle->LicensePlate,
+                'label'          => trim($vehicle->Make . ' ' . $vehicle->Model . ' (' . $vehicle->Year . ')'),
+                'nextDueDate'    => $dueSnapshot['nextDueDate'],
+                'nextDueMileage' => $dueSnapshot['nextDueMileage'],
+                'currentMileage' => (int) $vehicle->CurrentMileage,
+                'status'         => $dueSnapshot['status'],
+                'countdownText'  => $dueSnapshot['daysText'] . ' / ' . $dueSnapshot['kmText'],
+            ],
+            $mailErr
+        );
+
+        if (!$sent) {
+            $errMsg = 'Failed to send reminder email: ' . ($mailErr ?: 'SMTP error.');
+            if (is_ajax()) {
+                ajax_response('error', $errMsg);
+            }
+            temp('error', $errMsg);
+            redirect('/pages/vehicles/detail.php?id=' . urlencode($vehicleId));
+        }
+
+        $okMsg = 'Service due reminder email sent to ' . $vehicle->OwnerEmail . '.';
+        if (is_ajax()) {
+            ajax_response('success', $okMsg);
+        }
+        temp('success', $okMsg);
+        redirect('/pages/vehicles/detail.php?id=' . urlencode($vehicleId));
+    } elseif ($action === 'archive_vehicle' && is_admin()) {
         $_db->prepare("UPDATE `VEHICLE` SET IsActive = 0 WHERE VehicleID = ?")
             ->execute([$vehicleId]);
 
         temp('success', 'Vehicle profile archived.');
         redirect('/pages/vehicles/vehicle_index.php');
+    } elseif ($action === 'restore_vehicle' && is_admin()) {
+        $_db->prepare("UPDATE `VEHICLE` SET IsActive = 1 WHERE VehicleID = ?")
+            ->execute([$vehicleId]);
+
+        temp('success', 'Vehicle profile restored.');
+        redirect('/pages/vehicles/detail.php?id=' . urlencode($vehicleId));
     } else {
         if (is_ajax()) {
             ajax_response('error', 'Invalid or unauthorized action.');
@@ -583,6 +705,8 @@ $histories = $histStmt->fetchAll();
 $auditStmt = $_db->prepare("SELECT * FROM `ODOMETER_AUDIT_LOG` WHERE VehicleID = ? ORDER BY UpdatedAt DESC, AuditID DESC");
 $auditStmt->execute([$vehicleId]);
 $auditLogs = $auditStmt->fetchAll();
+
+$mileageSeries = build_mileage_series($_db, $vehicleId, (int) $vehicle->CurrentMileage);
 
 $_title      = $vehicle->LicensePlate . ' — Vehicle Detail';
 $_activePage = 'vehicles';
@@ -624,12 +748,19 @@ require __DIR__ . '/../_header.php';
     
     <div class="detail-grid">
         <section class="card-panel">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px;">
                 <h2 class="section-title" style="font-size: 1.35rem;">Automated Service Due</h2>
-                <span id="dueStatusBadge"
-                      class="status-pill <?= $dueComputedStatus === 'Overdue' ? 'status-open-job' : 'status-available' ?>"<?= $dueComputedStatus ? '' : ' hidden' ?>>
-                    <?= encode($dueComputedStatus ?? '') ?>
-                </span>
+                <div style="display: flex; align-items: center; gap: 8px;">
+                    <span id="dueStatusBadge"
+                          class="status-pill <?= $dueComputedStatus === 'Overdue' ? 'status-open-job' : 'status-available' ?>"<?= $dueComputedStatus ? '' : ' hidden' ?>>
+                        <?= encode($dueComputedStatus ?? '') ?>
+                    </span>
+                    <?php if ($isStaff && (int) $vehicle->IsActive === 1): ?>
+                        <button type="button" id="sendDueReminderBtn" class="btn btn-glass btn-sm"<?= $dueData['hasDue'] ? '' : ' hidden' ?>>
+                            <i class="fa-solid fa-envelope"></i> Email Reminder
+                        </button>
+                    <?php endif; ?>
+                </div>
             </div>
 
             <div id="dueSummaryContent">
@@ -752,8 +883,9 @@ require __DIR__ . '/../_header.php';
                     </div>
                     <div class="form-row">
                         <label class="form-label" for="vin">VIN</label>
-                        <input type="text" id="vin" name="vin" class="form-input" maxlength="17" data-upper data-trim
+                        <input type="text" id="vin" name="vin" class="form-input" maxlength="17" data-upper data-trim data-vin-decode
                                value="<?= encode($formVin) ?>" required>
+                        <div class="vin-decode-box" hidden></div>
                         <?php err('vin'); ?>
                     </div>
                     <div class="form-grid-2">
@@ -842,6 +974,18 @@ require __DIR__ . '/../_header.php';
     <?php endif; ?>
 
     
+    <section class="card-panel">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px;">
+            <div>
+                <h2 class="section-title" style="font-size: 1.4rem;">Historical Mileage Trend</h2>
+                <p class="input-hint" id="mileageTrendSummary">Chronological odometer progression across service visits and audit logs.</p>
+            </div>
+        </div>
+        <div id="mileageTrendChart"
+             class="mileage-chart-wrap"
+             data-series='<?= encode(json_encode($mileageSeries, JSON_HEX_APOS | JSON_HEX_TAG)) ?>'></div>
+    </section>
+
     <section class="card-panel">
         <h2 class="section-title" style="font-size: 1.4rem; margin-bottom: 14px;">Chronological Service History</h2>
         <div class="table-card">

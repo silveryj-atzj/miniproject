@@ -798,6 +798,8 @@ $(() => {
             `);
         }
 
+        $('#sendDueReminderBtn').prop('hidden', !(due.hasDue && due.status));
+
         $('#overrideScheduleId').val(due.scheduleId || '');
         const $dueDateInput = $('#next_due_date');
         const minDate       = $dueDateInput.attr('min') || '';
@@ -881,6 +883,9 @@ $(() => {
                 if (res.status === 'success') {
                     syncMileageUI(res.currentMileage);
                     renderServiceDue(res.due);
+                    if (res.mileageSeries) {
+                        renderMileageTrendChart(res.mileageSeries);
+                    }
                     $('#reason').val('');
 
                     if (res.auditLog) {
@@ -972,6 +977,9 @@ $(() => {
                     }
                     syncMileageUI(res.currentMileage);
                     renderServiceDue(res.due);
+                    if (res.mileageSeries) {
+                        renderMileageTrendChart(res.mileageSeries);
+                    }
 
                     if (res.history) {
                         const h = res.history;
@@ -1045,6 +1053,9 @@ $(() => {
                     .addClass('status-danger')
                     .text('Voided');
                 $form.closest('td').html('<span class="text-muted">Voided</span>');
+                if (res.mileageSeries) {
+                    renderMileageTrendChart(res.mileageSeries);
+                }
                 showAjaxNotification('success', res.message || 'Service record voided.');
             } else {
                 setButtonLoading($btn, false);
@@ -1055,6 +1066,137 @@ $(() => {
             handleAjaxNetworkFail(xhr, 'Network error while voiding service record.');
         });
     });
+
+    // 6. Send Service Due Reminder Email
+    const $reminderBtn = $('#sendDueReminderBtn');
+    if ($reminderBtn.length) {
+        $reminderBtn.on('click', function () {
+            setButtonLoading($reminderBtn, true, 'Sending...');
+            $.ajax({
+                url: endpointUrl,
+                method: 'POST',
+                data: { action: 'send_due_reminder' },
+                dataType: 'json',
+            }).done((res) => {
+                if (res.status === 'success') {
+                    showAjaxNotification('success', res.message || 'Reminder email sent.');
+                } else {
+                    handleAjaxResponseError(res, null, 'Failed to send reminder email.');
+                }
+            }).fail((xhr) => {
+                handleAjaxNetworkFail(xhr, 'Network error while sending reminder email.');
+            }).always(() => {
+                setButtonLoading($reminderBtn, false);
+            });
+        });
+    }
+
+    // 7. Historical Mileage Trend SVG Chart
+    function renderMileageTrendChart(series) {
+        const $wrap    = $('#mileageTrendChart');
+        const $summary = $('#mileageTrendSummary');
+        if (!$wrap.length) return;
+
+        const pts = Array.isArray(series) ? series : [];
+        if (!pts.length) {
+            $summary.text('No mileage points logged yet.');
+            $wrap.html('<div class="table-empty" style="padding: 28px 16px;">No mileage history available to plot yet.</div>');
+            return;
+        }
+
+        const miles   = pts.map((p) => Number(p.mileage || 0));
+        const minKm   = Math.min(...miles);
+        const maxKm   = Math.max(...miles);
+        const firstKm = miles[0];
+        const lastKm  = miles[miles.length - 1];
+        const spanKm  = Math.max(0, lastKm - firstKm);
+
+        let avgTxt = '';
+        if (pts.length >= 2) {
+            const d1   = new Date(pts[0].date);
+            const d2   = new Date(pts[pts.length - 1].date);
+            const days = Math.max(1, Math.round((d2 - d1) / 86400000));
+            const perMonth = Math.round((spanKm / days) * 30);
+            avgTxt = ` • Avg ~${perMonth.toLocaleString()} km/month`;
+        }
+        $summary.text(`${pts.length} checkpoint(s) • Range: ${minKm.toLocaleString()}–${maxKm.toLocaleString()} km${avgTxt}`);
+
+        const w      = 760;
+        const h      = 230;
+        const padL   = 68;
+        const padR   = 26;
+        const padT   = 24;
+        const padB   = 42;
+        const plotW  = w - padL - padR;
+        const plotH  = h - padT - padB;
+        const yRange = Math.max(1000, maxKm - minKm);
+        const yMin   = Math.max(0, minKm - Math.round(yRange * 0.12));
+        const yMax   = maxKm + Math.round(yRange * 0.12);
+        const ySpan  = Math.max(1, yMax - yMin);
+
+        const coords = pts.map((p, idx) => {
+            const x = pts.length === 1
+                ? padL + plotW / 2
+                : padL + (idx / (pts.length - 1)) * plotW;
+            const y = padT + plotH - (((Number(p.mileage) - yMin) / ySpan) * plotH);
+            return { x, y, ...p };
+        });
+
+        const gridLines = [];
+        for (let i = 0; i <= 4; i++) {
+            const ratio = i / 4;
+            const gy    = padT + plotH - (ratio * plotH);
+            const val   = Math.round(yMin + ratio * ySpan);
+            gridLines.push(
+                `<line x1="${padL}" y1="${gy.toFixed(1)}" x2="${w - padR}" y2="${gy.toFixed(1)}" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>` +
+                `<text x="${padL - 8}" y="${(gy + 4).toFixed(1)}" fill="#888888" font-size="11" text-anchor="end">${val.toLocaleString()}</text>`
+            );
+        }
+
+        const linePts = coords.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
+        const areaPts = `${coords[0].x.toFixed(1)},${padT + plotH} ${linePts} ${coords[coords.length - 1].x.toFixed(1)},${padT + plotH}`;
+
+        const dotsHtml = coords.map((c, idx) => {
+            const tip = `${escapeHtml(c.date)} • ${Number(c.mileage).toLocaleString()} km (${escapeHtml(c.label)})`;
+            const showDate = pts.length <= 6 || idx === 0 || idx === pts.length - 1 || idx % Math.ceil(pts.length / 5) === 0;
+            const dateLabel = showDate
+                ? `<text x="${c.x.toFixed(1)}" y="${h - 14}" fill="#9ca3af" font-size="10.5" text-anchor="middle">${escapeHtml(c.date)}</text>`
+                : '';
+            return `
+                ${dateLabel}
+                <circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="5" fill="#ffee00" stroke="#0d0d0d" stroke-width="2" class="mileage-point">
+                    <title>${tip}</title>
+                </circle>
+            `;
+        }).join('');
+
+        const svg = `
+            <svg viewBox="0 0 ${w} ${h}" class="mileage-chart-svg" role="img" aria-label="Historical mileage trend chart">
+                <defs>
+                    <linearGradient id="mileageAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stop-color="#ffbc0d" stop-opacity="0.34"/>
+                        <stop offset="100%" stop-color="#ffbc0d" stop-opacity="0.02"/>
+                    </linearGradient>
+                </defs>
+                ${gridLines.join('')}
+                ${coords.length > 1 ? `<polygon points="${areaPts}" fill="url(#mileageAreaGrad)"/>` : ''}
+                ${coords.length > 1 ? `<polyline points="${linePts}" fill="none" stroke="#ffbc0d" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>` : ''}
+                ${dotsHtml}
+            </svg>
+        `;
+
+        $wrap.html(svg);
+    }
+
+    const $initialChart = $('#mileageTrendChart');
+    if ($initialChart.length) {
+        try {
+            const raw = $initialChart.attr('data-series');
+            renderMileageTrendChart(raw ? JSON.parse(raw) : []);
+        } catch (err) {
+            renderMileageTrendChart([]);
+        }
+    }
 });
 
 

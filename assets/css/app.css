@@ -1929,3 +1929,51 @@ textarea {
 .import-error-list li + li {
     margin-top: 6px;
 }
+
+.vin-decode-box {
+    margin-top: 8px;
+    padding: 8px 12px;
+    border-radius: var(--radius-sm);
+    background-color: rgba(255, 188, 13, 0.08);
+    border: 1px solid rgba(255, 188, 13, 0.35);
+    font-size: 0.8rem;
+    color: var(--text-primary);
+}
+
+.vin-decode-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.vin-decode-inner i {
+    color: var(--accent-cyan);
+    margin-right: 4px;
+}
+
+.mileage-chart-wrap {
+    width: 100%;
+    overflow-x: auto;
+    background-color: #101010;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    padding: 12px 10px 6px;
+}
+
+.mileage-chart-svg {
+    width: 100%;
+    min-width: 520px;
+    height: auto;
+    display: block;
+}
+
+.mileage-point {
+    cursor: pointer;
+    transition: r 0.15s ease;
+}
+
+.mileage-point:hover {
+    r: 7;
+}
