@@ -122,7 +122,7 @@ CREATE TABLE `invoice` (
   `TaxAmount` decimal(10,2) NOT NULL DEFAULT 0.00,
   `GrandTotal` decimal(10,2) NOT NULL DEFAULT 0.00,
   `PaymentStatus` enum('Draft','Unpaid','Paid') NOT NULL DEFAULT 'Draft',
-  `PaymentMethod` varchar(40) DEFAULT NULL,
+  `PaymentMethod` varchar(80) DEFAULT NULL,
   `PaymentRef` varchar(60) DEFAULT NULL,
   `PdfReceiptUrl` varchar(255) DEFAULT NULL,
   `IssuedAt` datetime NOT NULL DEFAULT current_timestamp(),
@@ -142,6 +142,7 @@ INSERT INTO `invoice` (`InvoiceID`, `WorkOrderID`, `CustomerID`, `SubtotalParts`
 -- Table structure for table `invoice_line_item`
 --
 
+DROP TABLE IF EXISTS `payment_transaction`;
 DROP TABLE IF EXISTS `invoice_line_item`;
 CREATE TABLE `invoice_line_item` (
   `LineItemID` int(11) NOT NULL,
@@ -153,6 +154,33 @@ CREATE TABLE `invoice_line_item` (
   `UnitPrice` decimal(10,2) NOT NULL DEFAULT 0.00,
   `LineTotal` decimal(10,2) NOT NULL DEFAULT 0.00,
   `IsVoided` tinyint(1) NOT NULL DEFAULT 0
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `payment_transaction`
+--
+
+CREATE TABLE `payment_transaction` (
+  `TransactionID` varchar(6) NOT NULL,
+  `InvoiceID` varchar(6) NOT NULL,
+  `WorkOrderID` varchar(6) NOT NULL,
+  `UserID` varchar(5) NOT NULL,
+  `PaymentMethod` varchar(40) NOT NULL,
+  `GatewayProvider` varchar(30) NOT NULL DEFAULT 'Sandbox',
+  `GatewayRef` varchar(80) NOT NULL,
+  `PublicToken` varchar(64) NOT NULL,
+  `Amount` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `Currency` varchar(5) NOT NULL DEFAULT 'MYR',
+  `Status` enum('Pending','RequiresAction','Succeeded','Failed','Expired') NOT NULL DEFAULT 'Pending',
+  `MaskedMeta` varchar(120) DEFAULT NULL,
+  `QrPayload` text DEFAULT NULL,
+  `OtpHash` varchar(255) DEFAULT NULL,
+  `OtpAttempts` tinyint(3) NOT NULL DEFAULT 0,
+  `ExpiresAt` datetime NOT NULL,
+  `CompletedAt` datetime DEFAULT NULL,
+  `CreatedAt` datetime NOT NULL DEFAULT current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
@@ -630,6 +658,15 @@ ALTER TABLE `invoice_line_item`
   ADD KEY `idx_line_req` (`RequisitionID`);
 
 --
+-- Indexes for table `payment_transaction`
+--
+ALTER TABLE `payment_transaction`
+  ADD PRIMARY KEY (`TransactionID`),
+  ADD UNIQUE KEY `uq_paytx_token` (`PublicToken`),
+  ADD KEY `idx_paytx_invoice` (`InvoiceID`),
+  ADD KEY `idx_paytx_status` (`Status`);
+
+--
 -- Indexes for table `notification_log`
 --
 ALTER TABLE `notification_log`
@@ -816,6 +853,14 @@ ALTER TABLE `invoice`
 ALTER TABLE `invoice_line_item`
   ADD CONSTRAINT `fk_line_invoice` FOREIGN KEY (`InvoiceID`) REFERENCES `invoice` (`InvoiceID`) ON DELETE CASCADE ON UPDATE CASCADE,
   ADD CONSTRAINT `fk_line_req` FOREIGN KEY (`RequisitionID`) REFERENCES `parts_requisition` (`RequisitionID`) ON DELETE SET NULL ON UPDATE CASCADE;
+
+--
+-- Constraints for table `payment_transaction`
+--
+ALTER TABLE `payment_transaction`
+  ADD CONSTRAINT `fk_paytx_invoice` FOREIGN KEY (`InvoiceID`) REFERENCES `invoice` (`InvoiceID`) ON DELETE CASCADE ON UPDATE CASCADE,
+  ADD CONSTRAINT `fk_paytx_wo` FOREIGN KEY (`WorkOrderID`) REFERENCES `work_order` (`WorkOrderID`) ON DELETE CASCADE ON UPDATE CASCADE,
+  ADD CONSTRAINT `fk_paytx_user` FOREIGN KEY (`UserID`) REFERENCES `user` (`UserID`) ON UPDATE CASCADE;
 
 --
 -- Constraints for table `notification_log`

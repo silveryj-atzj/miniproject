@@ -159,8 +159,12 @@ function generate_invoice_pdf_receipt(PDO $db, string $invoiceId): array
     $addText(315, $y, 'Issued: ' . $inv->IssuedAt, 'F1', 9.5, [0.25, 0.25, 0.25]);
 
     $y -= 14;
-    $addText(40, $y, 'Payment Method: ' . ($inv->PaymentMethod ?: 'N/A'), 'F1', 9.5, [0.25, 0.25, 0.25]);
-    $addText(315, $y, 'Settled At: ' . ($inv->SettledAt ?: 'Pending'), 'F1', 9.5, [0.25, 0.25, 0.25]);
+    $pmText = 'Payment Method: ' . ($inv->PaymentMethod ?: 'N/A');
+    if (strlen($pmText) > 52) {
+        $pmText = substr($pmText, 0, 49) . '...';
+    }
+    $addText(40, $y, $pmText, 'F1', 9.0, [0.25, 0.25, 0.25]);
+    $addText(315, $y, 'Settled At: ' . ($inv->SettledAt ?: 'Pending'), 'F1', 9.0, [0.25, 0.25, 0.25]);
 
     if (!empty($inv->PaymentRef)) {
         $y -= 14;

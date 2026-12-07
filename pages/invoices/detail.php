@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__ . '/../_base.php';
+require_once __DIR__ . '/../_payment_gateway.php';
 auth('Technician', 'Admin', 'Customer');
 
 $isCustomer = strcasecmp($_user->Role, 'Customer') === 0;
@@ -39,6 +39,25 @@ $linesStmt = $_db->prepare("
 ");
 $linesStmt->execute([$invoiceId]);
 $lineItems = $linesStmt->fetchAll();
+
+// Load payment gateway transactions log for this invoice
+$payTransactions = [];
+try {
+    $txStmt = $_db->prepare("
+        SELECT TransactionID, PaymentMethod, GatewayProvider, GatewayRef, Amount, Status, MaskedMeta, ExpiresAt, CompletedAt, CreatedAt
+        FROM `payment_transaction`
+        WHERE InvoiceID = ?
+        ORDER BY CreatedAt DESC, TransactionID DESC
+        LIMIT 10
+    ");
+    $txStmt->execute([$invoiceId]);
+    $payTransactions = $txStmt->fetchAll();
+} catch (Throwable $ignore) {
+    $payTransactions = [];
+}
+
+$fpxBanks   = fpx_banks_list();
+$paymentCfg = get_payment_config();
 
 $isDraft  = ($invoice->PaymentStatus === 'Draft');
 $isUnpaid = ($invoice->PaymentStatus === 'Unpaid');
@@ -277,52 +296,337 @@ require __DIR__ . '/../_header.php';
                 </div>
             </div>
         </section>
+
+        <?php if ($payTransactions): ?>
+        <!-- Payment Gateway Transaction History -->
+        <section class="card-panel">
+            <h2 class="section-title" style="font-size: 1.3rem; margin-bottom: 14px;">
+                <i class="fa-solid fa-shield-halved text-cyan"></i> Payment Gateway Transaction Log
+            </h2>
+            <div class="table-card">
+                <div class="table-responsive">
+                    <table class="bays-table" style="min-width: 720px;">
+                        <thead>
+                            <tr>
+                                <th>Tx ID</th>
+                                <th>Method &amp; Masked Detail</th>
+                                <th>Provider / Ref</th>
+                                <th>Amount</th>
+                                <th>Status</th>
+                                <th>Timestamp</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php foreach ($payTransactions as $ptx): ?>
+                                <?php
+                                    $txCls = $ptx->Status === 'Succeeded'
+                                        ? 'status-available'
+                                        : (in_array($ptx->Status, ['Failed', 'Expired'], true) ? 'status-danger' : 'status-open-job');
+                                ?>
+                                <tr>
+                                    <td><span class="bay-chip"><?= encode($ptx->TransactionID) ?></span></td>
+                                    <td>
+                                        <strong><?= encode($ptx->PaymentMethod) ?></strong>
+                                        <?php if ($ptx->MaskedMeta): ?>
+                                            <div class="text-muted" style="font-size: 0.76rem; margin-top: 2px;"><?= encode($ptx->MaskedMeta) ?></div>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td>
+                                        <span class="plate-tag"><?= encode($ptx->GatewayProvider) ?></span>
+                                        <div class="text-muted" style="font-family: monospace; font-size: 0.74rem; margin-top: 3px;"><?= encode($ptx->GatewayRef) ?></div>
+                                    </td>
+                                    <td><strong>RM <?= number_format((float) $ptx->Amount, 2) ?></strong></td>
+                                    <td><span class="status-pill <?= $txCls ?>"><?= encode($ptx->Status) ?></span></td>
+                                    <td class="text-muted" style="font-size: 0.8rem;"><?= encode($ptx->CompletedAt ?: $ptx->CreatedAt) ?></td>
+                                </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+        <?php endif; ?>
     </div>
 </div>
 
 <?php if ($canSettle): ?>
-<!-- Payment Settlement / Online Checkout Modal -->
+<!-- Real-World Multi-Method Payment Gateway Modal -->
 <div class="modal-backdrop" id="settlePaymentModal" hidden>
-    <div class="modal-dialog" style="max-width: 480px;" role="dialog" aria-modal="true" aria-labelledby="settleModalTitle">
+    <div class="modal-dialog pay-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="settleModalTitle">
         <div class="modal-header">
-            <h2 class="modal-title" id="settleModalTitle">SETTLE INVOICE PAYMENT</h2>
+            <div>
+                <h2 class="modal-title" id="settleModalTitle">PISTONPRO SECURE CHECKOUT</h2>
+                <div class="text-muted" style="font-size: 0.76rem; margin-top: 2px;">
+                    <i class="fa-solid fa-lock text-cyan"></i>
+                    256-bit Encrypted Payment Gateway &bull; Mode: <strong><?= encode(strtoupper((string) ($paymentCfg['mode'] ?? 'sandbox'))) ?></strong>
+                </div>
+            </div>
             <button type="button" class="modal-close" data-close-modal="settlePaymentModal" aria-label="Close modal">&times;</button>
         </div>
-        <form id="settlePaymentForm" class="modal-body">
-            <input type="hidden" name="invoice_id" value="<?= encode($invoice->InvoiceID) ?>">
 
-            <div class="inspect-summary" style="grid-template-columns: 1fr 1fr;">
+        <div class="modal-body" id="paymentGatewayRoot"
+             data-invoice-id="<?= encode($invoice->InvoiceID) ?>"
+             data-amount="<?= number_format((float) $invoice->GrandTotal, 2, '.', '') ?>"
+             data-customer-email="<?= encode($invoice->CustomerEmail) ?>">
+
+            <div class="inspect-summary" style="grid-template-columns: 1fr 1fr; margin-bottom: 16px;">
                 <div><span>Invoice / Vehicle</span><strong><?= encode($invoice->InvoiceID) ?> &bull; <?= encode($invoice->LicensePlate) ?></strong></div>
-                <div><span>Payable Total (incl. 8% SST)</span><strong class="text-cyan" style="font-size: 1.1rem;">RM <?= number_format((float) $invoice->GrandTotal, 2) ?></strong></div>
+                <div><span>Payable Total (incl. 8% SST)</span><strong class="text-cyan" style="font-size: 1.15rem;">RM <?= number_format((float) $invoice->GrandTotal, 2) ?></strong></div>
             </div>
 
-            <div class="form-row">
-                <label class="form-label" for="paymentMethodSelect">Select Payment Method *</label>
-                <select id="paymentMethodSelect" name="payment_method" class="form-input" required>
-                    <option value="Touch 'n Go eWallet">Touch 'n Go eWallet</option>
-                    <option value="Credit / Debit Card">Credit / Debit Card (Visa / Mastercard)</option>
-                    <option value="FPX Bank Transfer">FPX Online Banking</option>
-                    <?php if ($isStaff): ?>
-                        <option value="Cash">Cash (Workshop Counter)</option>
-                    <?php endif; ?>
-                </select>
-            </div>
-
-            <p class="text-muted" style="font-size: 0.8rem; margin-bottom: 12px;">
-                <i class="fa-solid fa-envelope-circle-check text-cyan"></i>
-                Upon confirmation, your official PDF receipt will be generated immediately for download and a copy will be emailed to <strong><?= encode($invoice->CustomerEmail) ?></strong>.
-            </p>
-
-            <div class="modal-footer">
-                <button type="button" class="btn btn-glass btn-sm" data-close-modal="settlePaymentModal">Cancel</button>
-                <button type="submit" class="btn btn-primary btn-sm" id="confirmSettleBtn">
-                    <i class="fa-solid fa-lock"></i> Confirm Payment (RM <?= number_format((float) $invoice->GrandTotal, 2) ?>)
+            <!-- Payment Method Selector Tabs -->
+            <div class="pay-method-tabs" role="tablist" aria-label="Payment Methods">
+                <button type="button" class="pay-method-tab active" data-pay-tab="tng_qr">
+                    <i class="fa-solid fa-qrcode"></i>
+                    <span>Touch 'n Go eWallet</span>
                 </button>
+                <button type="button" class="pay-method-tab" data-pay-tab="card">
+                    <i class="fa-solid fa-credit-card"></i>
+                    <span>Credit / Debit Card</span>
+                </button>
+                <button type="button" class="pay-method-tab" data-pay-tab="fpx">
+                    <i class="fa-solid fa-building-columns"></i>
+                    <span>FPX Online Banking</span>
+                </button>
+                <?php if ($isStaff): ?>
+                    <button type="button" class="pay-method-tab" data-pay-tab="cash">
+                        <i class="fa-solid fa-money-bill-wave"></i>
+                        <span>Cash (Counter)</span>
+                    </button>
+                <?php endif; ?>
             </div>
-        </form>
+
+            <!-- PANEL 1: Touch 'n Go eWallet (5-Min Expiring Dynamic QR) -->
+            <div class="pay-panel" id="payPanel_tng_qr">
+                <div id="tngInitView">
+                    <div class="pay-tng-banner">
+                        <div class="pay-tng-badge">DUITNOW QR &bull; TOUCH 'N GO eWALLET</div>
+                        <p style="margin: 8px 0 0; font-size: 0.85rem; color: #dbeafe;">
+                            Generate a dynamic Touch 'n Go eWallet QR code valid for <strong>5 minutes</strong>. Scan with your phone or open the mobile approval page to pay <strong>RM <?= number_format((float) $invoice->GrandTotal, 2) ?></strong>.
+                        </p>
+                    </div>
+                    <button type="button" class="btn btn-primary" id="generateTngQrBtn" style="width: 100%; margin-top: 14px;">
+                        <i class="fa-solid fa-qrcode"></i> Generate Touch 'n Go QR (5:00 Valid)
+                    </button>
+                </div>
+
+                <div id="tngQrView" hidden>
+                    <div class="pay-qr-card">
+                        <div class="pay-qr-header">
+                            <span class="pay-tng-badge">TOUCH 'N GO eWALLET QR</span>
+                            <span class="pay-timer-pill" id="tngCountdownBadge">
+                                <i class="fa-regular fa-clock"></i> <strong id="tngCountdownClock">05:00</strong>
+                            </span>
+                        </div>
+
+                        <div class="pay-qr-progress-track">
+                            <div class="pay-qr-progress-bar" id="tngProgressBar" style="width: 100%;"></div>
+                        </div>
+
+                        <div class="pay-qr-stage" id="tngQrStage">
+                            <div id="tngQrCanvas" class="pay-qr-box" aria-label="Touch n Go eWallet QR Code"></div>
+                            <div id="tngExpiredOverlay" class="pay-qr-expired" hidden>
+                                <i class="fa-solid fa-hourglass-end" style="font-size: 1.8rem; color: #ff4444;"></i>
+                                <strong>QR Code Expired</strong>
+                                <span style="font-size: 0.8rem;">5-minute payment window elapsed</span>
+                                <button type="button" class="btn btn-primary btn-sm" id="regenTngQrBtn" style="margin-top: 8px;">
+                                    <i class="fa-solid fa-rotate-right"></i> Generate New QR (5:00)
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="pay-qr-meta">
+                            <div><span>Merchant</span><strong><?= encode((string) ($paymentCfg['merchant_name'] ?? 'PistonPro Automotive Sdn Bhd')) ?></strong></div>
+                            <div><span>Amount</span><strong class="text-cyan">RM <?= number_format((float) $invoice->GrandTotal, 2) ?></strong></div>
+                            <div><span>Reference</span><strong id="tngRefLabel" style="font-family: monospace;">—</strong></div>
+                            <div><span>Status</span><strong id="tngPollStatus" style="color: #ffbc0d;">Waiting for scan...</strong></div>
+                        </div>
+
+                        <div class="pay-sandbox-actions" id="tngSandboxActions">
+                            <a href="#" target="_blank" id="tngMobileOpenLink" class="btn btn-glass btn-sm">
+                                <i class="fa-solid fa-mobile-screen-button"></i> Open Mobile TNG Screen
+                            </a>
+                            <button type="button" class="btn btn-primary btn-sm" id="tngSimulateApproveBtn">
+                                <i class="fa-solid fa-check"></i> Confirm TNG Payment
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- PANEL 2: Credit / Debit Card (Luhn + Expiry + CVV + 3-D Secure OTP) -->
+            <div class="pay-panel" id="payPanel_card" hidden>
+                <form id="cardDetailsForm" novalidate>
+                    <div class="pay-card-header-bar">
+                        <span class="text-muted" style="font-size: 0.78rem;">Accepted: <strong>Visa</strong>, <strong>Mastercard</strong>, <strong>Amex</strong> (PCI-DSS Masked)</span>
+                        <button type="button" class="btn btn-glass btn-sm" id="fillTestCardBtn" style="padding: 4px 9px; font-size: 0.74rem;">
+                            <i class="fa-solid fa-wand-magic-sparkles"></i> Fill Test Visa
+                        </button>
+                    </div>
+
+                    <div class="form-row">
+                        <label class="form-label" for="cardHolderName">Cardholder Name *</label>
+                        <input type="text" id="cardHolderName" name="card_name" class="form-input" placeholder="e.g. JOHN DOE" autocomplete="cc-name" required>
+                    </div>
+
+                    <div class="form-row">
+                        <label class="form-label" for="cardNumberInput">
+                            Card Number *
+                            <span id="cardBrandBadge" class="pay-brand-badge">Card</span>
+                        </label>
+                        <input type="text" id="cardNumberInput" name="card_number" class="form-input" inputmode="numeric" maxlength="23"
+                               placeholder="4242 4242 4242 4242" autocomplete="cc-number" style="font-family: monospace; letter-spacing: 0.08em;" required>
+                        <div class="input-hint" id="cardLuhnHint">Enter 16-digit Visa/Mastercard or 15-digit Amex number.</div>
+                    </div>
+
+                    <div class="form-grid-2">
+                        <div class="form-row">
+                            <label class="form-label" for="cardExpiryInput">Expiry Date (MM/YY) *</label>
+                            <input type="text" id="cardExpiryInput" name="card_expiry" class="form-input" inputmode="numeric" maxlength="5"
+                                   placeholder="12/28" autocomplete="cc-exp" required>
+                        </div>
+                        <div class="form-row">
+                            <label class="form-label" for="cardCvvInput">CVV / CVC *</label>
+                            <input type="password" id="cardCvvInput" name="card_cvv" class="form-input" inputmode="numeric" maxlength="4"
+                                   placeholder="•••" autocomplete="cc-csc" required>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary" id="cardSubmitBtn" style="width: 100%;">
+                        <i class="fa-solid fa-shield-halved"></i> Continue to 3-D Secure Verification (RM <?= number_format((float) $invoice->GrandTotal, 2) ?>)
+                    </button>
+                </form>
+
+                <!-- Step 2: 3-D Secure Bank OTP Challenge -->
+                <form id="cardOtpForm" hidden novalidate>
+                    <input type="hidden" id="cardTxId" name="tx_id">
+                    <div class="pay-3ds-box">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                            <strong style="color: var(--accent-gold);"><i class="fa-solid fa-shield-halved"></i> 3-D Secure Bank Verification</strong>
+                            <span class="pay-timer-pill"><strong id="cardOtpClock">03:00</strong></span>
+                        </div>
+                        <p class="text-muted" id="cardOtpDesc" style="font-size: 0.84rem; margin: 0 0 10px;"></p>
+                        <div class="pay-sandbox-code" id="cardSandboxOtpHint" hidden></div>
+
+                        <div class="form-row" style="margin-top: 12px;">
+                            <label class="form-label" for="cardOtpInput">6-Digit Bank OTP Code *</label>
+                            <input type="text" id="cardOtpInput" name="otp_code" class="form-input" inputmode="numeric" maxlength="6"
+                                   placeholder="Enter 6-digit OTP" style="text-align: center; font-size: 1.25rem; letter-spacing: 0.35em; font-weight: 800;" required>
+                        </div>
+
+                        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                            <button type="submit" class="btn btn-primary btn-sm" id="cardOtpVerifyBtn" style="flex: 1;">
+                                <i class="fa-solid fa-lock"></i> Authorize RM <?= number_format((float) $invoice->GrandTotal, 2) ?>
+                            </button>
+                            <button type="button" class="btn btn-danger btn-sm" id="cardDeclineTestBtn" title="Simulate Bank Decline">
+                                Decline
+                            </button>
+                            <button type="button" class="btn btn-glass btn-sm" id="cardBackBtn">
+                                &larr; Change Card
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+
+            <!-- PANEL 3: FPX Online Banking (Malaysian Banks + Bank TAC Auth) -->
+            <div class="pay-panel" id="payPanel_fpx" hidden>
+                <form id="fpxInitForm" novalidate>
+                    <div class="form-row">
+                        <label class="form-label" for="fpxBankSelect">Select Participating Malaysian Bank *</label>
+                        <select id="fpxBankSelect" name="fpx_bank" class="form-input" required>
+                            <option value="">-- Choose FPX Bank --</option>
+                            <?php foreach ($fpxBanks as $code => $bName): ?>
+                                <option value="<?= encode($code) ?>"><?= encode($bName) ?> (<?= encode($code) ?>)</option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="form-row">
+                        <label class="form-label" for="fpxAccountType">Account Type</label>
+                        <select id="fpxAccountType" name="fpx_account_type" class="form-input">
+                            <option value="B2C">Individual / Personal Banking (FPX B2C)</option>
+                            <option value="B2B">Corporate Banking (FPX B2B)</option>
+                        </select>
+                    </div>
+                    <p class="text-muted" style="font-size: 0.78rem; margin-bottom: 14px;">
+                        <i class="fa-solid fa-circle-info text-cyan"></i>
+                        FPX session stays active for <strong>5 minutes</strong>. No additional gateway surcharge.
+                    </p>
+                    <button type="submit" class="btn btn-primary" id="fpxConnectBtn" style="width: 100%;">
+                        <i class="fa-solid fa-building-columns"></i> Connect to FPX Bank Portal &rarr;
+                    </button>
+                </form>
+
+                <!-- Step 2: FPX Bank Authorization Portal -->
+                <form id="fpxAuthForm" hidden novalidate>
+                    <input type="hidden" id="fpxTxId" name="tx_id">
+                    <div class="pay-3ds-box">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                            <strong style="color: var(--accent-gold);"><i class="fa-solid fa-building-columns"></i> <span id="fpxBankTitle">FPX Bank Portal</span></strong>
+                            <span class="pay-timer-pill"><strong id="fpxClock">05:00</strong></span>
+                        </div>
+                        <div class="text-muted" id="fpxMetaLine" style="font-size: 0.82rem; margin-bottom: 10px;"></div>
+                        <div class="pay-sandbox-code" id="fpxSandboxTacHint" hidden></div>
+
+                        <div class="form-row" style="margin-top: 10px;">
+                            <label class="form-label" for="fpxUsernameInput">Online Banking Username *</label>
+                            <input type="text" id="fpxUsernameInput" name="fpx_username" class="form-input" placeholder="e.g. john_m2u" required>
+                        </div>
+                        <div class="form-row">
+                            <label class="form-label" for="fpxTacInput">6-Digit Bank TAC *</label>
+                            <input type="text" id="fpxTacInput" name="tac_code" class="form-input" inputmode="numeric" maxlength="6"
+                                   placeholder="Enter 6-digit TAC" style="text-align: center; font-size: 1.2rem; letter-spacing: 0.3em; font-weight: 800;" required>
+                        </div>
+
+                        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                            <button type="submit" class="btn btn-primary btn-sm" id="fpxAuthorizeBtn" style="flex: 1;">
+                                <i class="fa-solid fa-check-double"></i> Approve FPX Transfer
+                            </button>
+                            <button type="button" class="btn btn-danger btn-sm" id="fpxDeclineTestBtn">
+                                Cancel / Fail
+                            </button>
+                            <button type="button" class="btn btn-glass btn-sm" id="fpxBackBtn">
+                                &larr; Switch Bank
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+
+            <?php if ($isStaff): ?>
+            <!-- PANEL 4: Workshop Counter Cash (Staff Only) -->
+            <div class="pay-panel" id="payPanel_cash" hidden>
+                <form id="cashSettleForm" novalidate>
+                    <div class="form-row">
+                        <label class="form-label" for="cashTenderedInput">Cash Received from Customer (RM) *</label>
+                        <input type="number" step="0.01" min="<?= number_format((float) $invoice->GrandTotal, 2, '.', '') ?>"
+                               id="cashTenderedInput" name="cash_tendered" class="form-input"
+                               value="<?= number_format((float) $invoice->GrandTotal, 2, '.', '') ?>" required>
+                    </div>
+                    <div class="inspect-summary" style="grid-template-columns: 1fr 1fr; margin-bottom: 14px;">
+                        <div><span>Invoice Total</span><strong>RM <?= number_format((float) $invoice->GrandTotal, 2) ?></strong></div>
+                        <div><span>Change Due</span><strong id="cashChangeDue" style="color: #4ade80; font-size: 1.15rem;">RM 0.00</strong></div>
+                    </div>
+                    <div class="form-row">
+                        <label class="form-label" for="cashNoteInput">Counter Note (Optional)</label>
+                        <input type="text" id="cashNoteInput" name="cash_note" class="form-input" placeholder="e.g. Received at Front Counter">
+                    </div>
+                    <button type="submit" class="btn btn-primary" id="cashConfirmBtn" style="width: 100%;">
+                        <i class="fa-solid fa-cash-register"></i> Record Cash Settlement &amp; Issue PDF Receipt
+                    </button>
+                </form>
+            </div>
+            <?php endif; ?>
+
+            <p class="text-muted" style="font-size: 0.78rem; margin: 16px 0 0; padding-top: 12px; border-top: 1px solid var(--border-subtle);">
+                <i class="fa-solid fa-envelope-circle-check text-cyan"></i>
+                Upon verified settlement, your tamper-proof PDF receipt is generated immediately for download and a copy is automatically emailed to <strong><?= encode($invoice->CustomerEmail) ?></strong>.
+            </p>
+        </div>
     </div>
 </div>
 <?php endif; ?>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="/assets/js/invoices.js"></script>
 <?php require __DIR__ . '/../_footer.php'; ?>

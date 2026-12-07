@@ -276,7 +276,7 @@ ensure_inspection_schema_v3($_db);
 
 function ensure_module4_schema(PDO $db): void
 {
-    if (!empty($_SESSION['_module4_schema_v2'])) {
+    if (!empty($_SESSION['_module4_schema_v3'])) {
         return;
     }
 
@@ -403,7 +403,47 @@ function ensure_module4_schema(PDO $db): void
         } catch (Throwable $ignore) {
         }
 
-        $_SESSION['_module4_schema_v2'] = true;
+        // Expand invoice.PaymentMethod length so masked card/bank details fit cleanly (e.g. "Credit / Debit Card (Visa **** 4242)")
+        try {
+            $db->exec("ALTER TABLE `invoice` MODIFY `PaymentMethod` varchar(80) DEFAULT NULL");
+        } catch (Throwable $ignore) {
+        }
+
+        // Create payment_transaction table for real-world payment intents, 5-min QR expiry, 3DS OTP & FPX sessions
+        $hasTx = (bool) $db->query("SHOW TABLES LIKE 'payment_transaction'")->fetchColumn();
+        if (!$hasTx) {
+            $db->exec("
+                CREATE TABLE `payment_transaction` (
+                  `TransactionID` varchar(6) NOT NULL,
+                  `InvoiceID` varchar(6) NOT NULL,
+                  `WorkOrderID` varchar(6) NOT NULL,
+                  `UserID` varchar(5) NOT NULL,
+                  `PaymentMethod` varchar(40) NOT NULL,
+                  `GatewayProvider` varchar(30) NOT NULL DEFAULT 'Sandbox',
+                  `GatewayRef` varchar(80) NOT NULL,
+                  `PublicToken` varchar(64) NOT NULL,
+                  `Amount` decimal(10,2) NOT NULL DEFAULT 0.00,
+                  `Currency` varchar(5) NOT NULL DEFAULT 'MYR',
+                  `Status` enum('Pending','RequiresAction','Succeeded','Failed','Expired') NOT NULL DEFAULT 'Pending',
+                  `MaskedMeta` varchar(120) DEFAULT NULL,
+                  `QrPayload` text DEFAULT NULL,
+                  `OtpHash` varchar(255) DEFAULT NULL,
+                  `OtpAttempts` tinyint(3) NOT NULL DEFAULT 0,
+                  `ExpiresAt` datetime NOT NULL,
+                  `CompletedAt` datetime DEFAULT NULL,
+                  `CreatedAt` datetime NOT NULL DEFAULT current_timestamp(),
+                  PRIMARY KEY (`TransactionID`),
+                  UNIQUE KEY `uq_paytx_token` (`PublicToken`),
+                  KEY `idx_paytx_invoice` (`InvoiceID`),
+                  KEY `idx_paytx_status` (`Status`),
+                  CONSTRAINT `fk_paytx_invoice` FOREIGN KEY (`InvoiceID`) REFERENCES `invoice` (`InvoiceID`) ON DELETE CASCADE ON UPDATE CASCADE,
+                  CONSTRAINT `fk_paytx_wo` FOREIGN KEY (`WorkOrderID`) REFERENCES `work_order` (`WorkOrderID`) ON DELETE CASCADE ON UPDATE CASCADE,
+                  CONSTRAINT `fk_paytx_user` FOREIGN KEY (`UserID`) REFERENCES `user` (`UserID`) ON UPDATE CASCADE
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+            ");
+        }
+
+        $_SESSION['_module4_schema_v3'] = true;
     } catch (Throwable $e) {
         // Ignore gracefully on initial bootstrap
     }
@@ -577,6 +617,7 @@ function generate_id(string $table): string
         'SPARE_PART'           => ['pk' => 'PartID',        'prefix' => 'P',  'pad' => 4],
         'PARTS_REQUISITION'    => ['pk' => 'RequisitionID', 'prefix' => 'PR', 'pad' => 4],
         'INVOICE'              => ['pk' => 'InvoiceID',     'prefix' => 'IV', 'pad' => 4],
+        'PAYMENT_TRANSACTION'  => ['pk' => 'TransactionID', 'prefix' => 'TX', 'pad' => 4],
     ];
 
     $pk     = $map[$table]['pk'];
