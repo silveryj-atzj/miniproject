@@ -234,8 +234,14 @@ if (is_post()) {
             $_err['vin'] = 'This VIN is already used by another vehicle.';
         }
 
-        if ($make === '' || strlen($make) > 50) $_err['make'] = 'Make is required (max 50 chars).';
-        if ($model === '' || strlen($model) > 50) $_err['model'] = 'Model is required (max 50 chars).';
+        $catalog           = vehicle_catalog();
+        $isLegacyUnchanged = ($make === $vehicle->Make && $model === $vehicle->Model);
+        if ($make === '' || strlen($make) > 50 || (!$isLegacyUnchanged && !isset($catalog[$make]))) {
+            $_err['make'] = 'Please select a valid brand from the catalog.';
+        }
+        if ($model === '' || strlen($model) > 50 || (!$isLegacyUnchanged && !isset($_err['make']) && !isset($catalog[$make][$model]))) {
+            $_err['model'] = 'Please select a valid model for the selected brand.';
+        }
 
         [$minYear, $maxYear, $isModelSpecific] = vehicle_year_bounds($make, $model);
         if (!ctype_digit($year) || (int) $year < $minYear || (int) $year > $maxYear) {

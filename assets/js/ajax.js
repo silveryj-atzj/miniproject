@@ -479,8 +479,10 @@ $(() => {
         }).done((res) => {
             if (res.status === 'success') {
                 $form[0].reset();
-                $form.find('select[data-vehicle-make]').trigger('change');
-                $form.find('.vin-decode-box').prop('hidden', true).empty();
+                $form.find('.password-field input').attr('type', 'password');
+                $form.find('.password-toggle-btn')
+                    .attr('aria-label', 'Show password')
+                    .find('i').removeClass('fa-eye-slash').addClass('fa-eye');
                 clearFormHints($form);
                 showAjaxNotification('success', res.message || 'Technician created.');
                 if (typeof window.refreshAdminUsersTable === 'function') {
@@ -923,6 +925,9 @@ $(() => {
                         $('#vehicleTitleHeading').text(`${res.vehicle.plate} \u2022 ${res.vehicle.make} ${res.vehicle.model}`);
                         $('#vehicleVinText').text(res.vehicle.vin);
                         $('#vehicleOwnerText').text(res.vehicle.ownerName);
+                        if (res.vehicle.year) {
+                            $('#service_date').attr('min', `${res.vehicle.year}-01-01`);
+                        }
                         document.title = `${res.vehicle.plate} \u2014 Vehicle Detail`;
                     }
                     showAjaxNotification('success', res.message || 'Vehicle updated.');

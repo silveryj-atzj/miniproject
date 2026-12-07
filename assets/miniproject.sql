@@ -8,6 +8,7 @@
 -- PHP Version: 8.2.12
 
 SET SQL_MODE = "NO_AUTO_VALUE_ON_ZERO";
+SET FOREIGN_KEY_CHECKS = 0;
 START TRANSACTION;
 SET time_zone = "+00:00";
 
@@ -216,38 +217,28 @@ INSERT INTO `notification_log` (`NotificationID`, `WorkOrderID`, `Channel`, `Rec
 (1, 'WO0001', 'Portal', 'customer@test.com', 'Checked In', 'Work Order WO0001 has been checked into Bay 01 by tech_alex.', 'Sent', '2026-12-06 10:15:00'),
 (2, 'WO0003', 'Portal', 'pfun2681@gmail.com', 'Booking Requested', 'Your service booking WO0003 for WWW 1111 (DSDS) has been queued.', 'Sent', '2026-12-07 02:48:47'),
 (3, 'WO0003', 'Email', 'pfun2681@gmail.com', 'Booking Requested', 'Your service booking WO0003 for WWW 1111 (DSDS) has been queued.', 'Sent', '2026-12-07 02:48:52'),
-(4, 'WO0003', 'WhatsApp/SMS', '012-3456788', 'Booking Requested', 'Your service booking WO0003 for WWW 1111 (DSDS) has been queued.', 'Dispatched', '2026-12-07 02:48:52'),
 (5, 'WO0004', 'Portal', 'tech@test.com', 'Inspection Approved', 'Customer 111 approved 2 subsystem item(s) on Inspection IN0003 (WWW 1111). Work Order WO0004 created in Pending queue for Claim & Lock Bay.', 'Sent', '2026-12-07 02:52:49'),
 (6, 'WO0004', 'Portal', 'pfun2681@gmail.com', 'Booking Accepted & Checked In', 'Technician tech_alex has accepted work order WO0004 (WWW 1111) at B002. Estimated completion: 2026-12-07 03:22:59.', 'Sent', '2026-12-07 02:52:59'),
 (7, 'WO0004', 'Email', 'pfun2681@gmail.com', 'Booking Accepted & Checked In', 'Technician tech_alex has accepted work order WO0004 (WWW 1111) at B002. Estimated completion: 2026-12-07 03:22:59.', 'Sent', '2026-12-07 02:53:04'),
-(8, 'WO0004', 'WhatsApp/SMS', '012-3456788', 'Booking Accepted & Checked In', 'Technician tech_alex has accepted work order WO0004 (WWW 1111) at B002. Estimated completion: 2026-12-07 03:22:59.', 'Dispatched', '2026-12-07 02:53:04'),
 (9, 'WO0004', 'Portal', 'pfun2681@gmail.com', 'Awaiting Approval', 'Diagnostic findings for WO0004 (WWW 1111) are ready. Please review and approve the repair on your Tracking Portal.', 'Sent', '2026-12-07 02:53:13'),
 (10, 'WO0004', 'Email', 'pfun2681@gmail.com', 'Awaiting Approval', 'Diagnostic findings for WO0004 (WWW 1111) are ready. Please review and approve the repair on your Tracking Portal.', 'Sent', '2026-12-07 02:53:18'),
-(11, 'WO0004', 'WhatsApp/SMS', '012-3456788', 'Awaiting Approval', 'Diagnostic findings for WO0004 (WWW 1111) are ready. Please review and approve the repair on your Tracking Portal.', 'Dispatched', '2026-12-07 02:53:18'),
 (12, 'WO0004', 'Portal', 'pfun2681@gmail.com', 'Quality Check', 'Repairs on WWW 1111 (WO0004) are complete and undergoing final Quality Control inspection.', 'Sent', '2026-12-07 02:54:06'),
 (13, 'WO0004', 'Email', 'pfun2681@gmail.com', 'Quality Check', 'Repairs on WWW 1111 (WO0004) are complete and undergoing final Quality Control inspection.', 'Sent', '2026-12-07 02:54:10'),
-(14, 'WO0004', 'WhatsApp/SMS', '012-3456788', 'Quality Check', 'Repairs on WWW 1111 (WO0004) are complete and undergoing final Quality Control inspection.', 'Dispatched', '2026-12-07 02:54:10'),
 (15, 'WO0004', 'Portal', 'pfun2681@gmail.com', 'Ready for Pickup', 'Great news! Your vehicle WWW 1111 (WO0004) passed Quality Control and is Ready for Pickup. Invoice IV0001 (RM 32.40 incl. 8% SST) has been issued — please settle your bill in the Invoices portal prior to pickup.', 'Sent', '2026-12-07 02:55:02'),
 (16, 'WO0004', 'Email', 'pfun2681@gmail.com', 'Ready for Pickup', 'Great news! Your vehicle WWW 1111 (WO0004) passed Quality Control and is Ready for Pickup. Invoice IV0001 (RM 32.40 incl. 8% SST) has been issued — please settle your bill in the Invoices portal prior to pickup.', 'Sent', '2026-12-07 02:55:07'),
-(17, 'WO0004', 'WhatsApp/SMS', '012-3456788', 'Ready for Pickup', 'Great news! Your vehicle WWW 1111 (WO0004) passed Quality Control and is Ready for Pickup. Invoice IV0001 (RM 32.40 incl. 8% SST) has been issued — please settle your bill in the Invoices portal prior to pickup.', 'Dispatched', '2026-12-07 02:55:07'),
 (18, 'WO0004', 'Portal', 'pfun2681@gmail.com', 'Payment Settled', 'Payment of RM 32.40 received for Invoice IV0001 (WWW 1111) via Touch \'n Go eWallet (Ref: PAY-20261207025605-0DEB). PDF receipt generated and emailed.', 'Sent', '2026-12-07 02:56:11'),
 (19, 'WO0004', 'Email', 'pfun2681@gmail.com', 'PDF Receipt Emailed', 'Payment of RM 32.40 received for Invoice IV0001 (WWW 1111) via Touch \'n Go eWallet (Ref: PAY-20261207025605-0DEB). PDF receipt generated and emailed.', 'Sent', '2026-12-07 02:56:11'),
 (20, 'WO0004', 'Portal', 'pfun2681@gmail.com', 'Completed', 'Work Order WO0004 (WWW 1111) is completed and your digital service history has been updated.', 'Sent', '2026-12-07 03:13:04'),
 (21, 'WO0004', 'Email', 'pfun2681@gmail.com', 'Completed', 'Work Order WO0004 (WWW 1111) is completed and your digital service history has been updated.', 'Sent', '2026-12-07 03:13:10'),
-(22, 'WO0004', 'WhatsApp/SMS', '012-3456788', 'Completed', 'Work Order WO0004 (WWW 1111) is completed and your digital service history has been updated.', 'Dispatched', '2026-12-07 03:13:10'),
 (23, 'WO0005', 'Portal', 'pfun2681@gmail.com', 'Booking Requested', 'Your service booking WO0005 for WWW 1111 (rere) has been queued.', 'Sent', '2026-12-07 03:13:27'),
 (24, 'WO0005', 'Email', 'pfun2681@gmail.com', 'Booking Requested', 'Your service booking WO0005 for WWW 1111 (rere) has been queued.', 'Sent', '2026-12-07 03:13:33'),
-(25, 'WO0005', 'WhatsApp/SMS', '012-3456788', 'Booking Requested', 'Your service booking WO0005 for WWW 1111 (rere) has been queued.', 'Dispatched', '2026-12-07 03:13:33'),
 (26, 'WO0005', 'Portal', 'pfun2681@gmail.com', 'Booking Accepted & Checked In', 'Technician tech_alex has accepted work order WO0005 (WWW 1111) at B002. Estimated completion: 2026-12-07 04:51:33.', 'Sent', '2026-12-07 03:21:33'),
 (27, 'WO0005', 'Email', 'pfun2681@gmail.com', 'Booking Accepted & Checked In', 'Technician tech_alex has accepted work order WO0005 (WWW 1111) at B002. Estimated completion: 2026-12-07 04:51:33.', 'Sent', '2026-12-07 03:21:39'),
-(28, 'WO0005', 'WhatsApp/SMS', '012-3456788', 'Booking Accepted & Checked In', 'Technician tech_alex has accepted work order WO0005 (WWW 1111) at B002. Estimated completion: 2026-12-07 04:51:33.', 'Dispatched', '2026-12-07 03:21:39'),
 (29, 'WO0005', 'Portal', 'pfun2681@gmail.com', 'Awaiting Approval', 'Diagnostic Inspection IN0004 for WWW 1111 (WO0005) is ready. Please review and approve or reject the recommended repairs in Inspections.', 'Sent', '2026-12-07 03:23:43'),
 (30, 'WO0005', 'Email', 'pfun2681@gmail.com', 'Awaiting Approval', 'Diagnostic Inspection IN0004 for WWW 1111 (WO0005) is ready. Please review and approve or reject the recommended repairs in Inspections.', 'Sent', '2026-12-07 03:23:48'),
-(31, 'WO0005', 'WhatsApp/SMS', '012-3456788', 'Awaiting Approval', 'Diagnostic Inspection IN0004 for WWW 1111 (WO0005) is ready. Please review and approve or reject the recommended repairs in Inspections.', 'Dispatched', '2026-12-07 03:23:48'),
 (32, 'WO0005', 'Portal', 'tech@test.com', 'Inspection Rejected', 'Customer 111 rejected Inspection IN0004 (WWW 1111). Work Order WO0005 reverted to In Diagnostics for revision.', 'Sent', '2026-12-07 03:24:09'),
 (33, 'WO0005', 'Portal', 'pfun2681@gmail.com', 'Awaiting Approval', 'Diagnostic Inspection IN0004 for WWW 1111 (WO0005) is ready. Please review and approve or reject the recommended repairs in Inspections.', 'Sent', '2026-12-07 03:24:24'),
 (34, 'WO0005', 'Email', 'pfun2681@gmail.com', 'Awaiting Approval', 'Diagnostic Inspection IN0004 for WWW 1111 (WO0005) is ready. Please review and approve or reject the recommended repairs in Inspections.', 'Sent', '2026-12-07 03:24:30'),
-(35, 'WO0005', 'WhatsApp/SMS', '012-3456788', 'Awaiting Approval', 'Diagnostic Inspection IN0004 for WWW 1111 (WO0005) is ready. Please review and approve or reject the recommended repairs in Inspections.', 'Dispatched', '2026-12-07 03:24:30'),
 (36, 'WO0005', 'Portal', 'tech@test.com', 'Inspection Approved', 'Customer 111 approved 2 subsystem item(s) on Inspection IN0004 (WWW 1111). Work Order WO0005 automatically advanced to In Repair.', 'Sent', '2026-12-07 03:24:53');
 
 -- --------------------------------------------------------
@@ -267,10 +258,11 @@ CREATE TABLE `odometer_audit_log` (
   `VehicleID` varchar(5) NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- --------------------------------------------------------
+INSERT INTO `odometer_audit_log` (`AuditID`, `OldMileage`, `NewMileage`, `Reason`, `UpdatedBy`, `UpdatedAt`, `VehicleID`) VALUES
+(1, 14800, 15200, 'Synced odometer reading after road test & M4 diagnostic intake check', 'U0015', '2026-12-05 14:20:00', 'V0006'),
+(2, 28100, 28500, 'Corrected intake odometer typo upon 30k service pre-check', 'U0016', '2026-12-06 09:45:00', 'V0010');
 
---
--- Table structure for table `otp_token`
+-- --------------------------------------------------------
 --
 
 DROP TABLE IF EXISTS `otp_token`;
@@ -403,7 +395,18 @@ CREATE TABLE `service_due_schedule` (
 INSERT INTO `service_due_schedule` (`ScheduleID`, `NextDueDate`, `NextDueMileage`, `Status`, `VehicleID`, `UpdatedByTechID`) VALUES
 ('SD0001', '2027-04-03', 17500, 'Upcoming', 'V0001', NULL),
 ('SD0002', '2026-11-23', 23000, 'Overdue', 'V0002', NULL),
-('SD0003', '2027-06-07', 5022, 'Upcoming', 'V0003', 'U0002');
+('SD0003', '2027-06-07', 5022, 'Upcoming', 'V0003', 'U0002'),
+('SD0004', '2027-05-12', 11800, 'Upcoming', 'V0004', 'U0015'),
+('SD0005', '2027-06-01', 8400, 'Upcoming', 'V0005', NULL),
+('SD0006', '2026-11-28', 15000, 'Overdue', 'V0006', 'U0015'),
+('SD0007', '2027-04-18', 16800, 'Upcoming', 'V0007', 'U0016'),
+('SD0008', '2027-05-25', 14600, 'Upcoming', 'V0008', NULL),
+('SD0009', '2027-03-30', 26400, 'Upcoming', 'V0009', 'U0017'),
+('SD0010', '2026-12-01', 28000, 'Overdue', 'V0010', 'U0016'),
+('SD0011', '2027-04-09', 42200, 'Upcoming', 'V0011', 'U0002'),
+('SD0012', '2027-03-15', 36800, 'Upcoming', 'V0012', 'U0017'),
+('SD0013', '2026-11-15', 42000, 'Overdue', 'V0013', NULL),
+('SD0014', '2027-05-20', 19900, 'Upcoming', 'V0014', 'U0015');
 
 -- --------------------------------------------------------
 
@@ -430,7 +433,15 @@ CREATE TABLE `service_history` (
 
 INSERT INTO `service_history` (`HistoryID`, `ServiceDate`, `RecordedMileage`, `ServiceSummary`, `DiagnosticDocUrl`, `IsVoided`, `VehicleID`, `WorkOrderID`, `CreatedBy`) VALUES
 ('SH0001', '2026-10-03', 12500, 'Engine oil replacement, brake pad check & OBD-II scan.', NULL, 0, 'V0001', NULL, 'U0002'),
-('SH0002', '2026-12-07', 22, 'Work Order WO0004: Inspection IN0003: [Brakes] GRG; [Brakes] RGRG', NULL, 0, 'V0003', 'WO0004', 'U0002');
+('SH0002', '2026-12-07', 22, 'Work Order WO0004: Inspection IN0003: [Brakes] GRG; [Brakes] RGRG', NULL, 0, 'V0003', 'WO0004', 'U0002'),
+('SH0003', '2026-11-12', 6400, 'Hybrid high-voltage cooling check, engine oil service & ECU firmware verify.', NULL, 0, 'V0004', NULL, 'U0015'),
+('SH0004', '2026-09-20', 14200, 'Twin-turbo intake seal check, synthetic 5W-40 oil & rear differential service.', NULL, 0, 'V0006', NULL, 'U0015'),
+('SH0005', '2026-10-18', 11200, 'Annual AMG brake fluid flush, cabin microfilter & tire balancing.', NULL, 0, 'V0007', NULL, 'U0016'),
+('SH0006', '2026-09-30', 20800, 'GR Supra brake pad inspection, 0W-20 synthetic oil change & alignment.', NULL, 0, 'V0009', NULL, 'U0017'),
+('SH0007', '2026-08-25', 27900, 'DCT transmission fluid inspection, spark plug check & wheel rotation.', NULL, 0, 'V0010', NULL, 'U0016'),
+('SH0008', '2026-10-09', 36500, 'Minor periodic maintenance: engine oil, oil filter, CVT belt & battery CCA test.', NULL, 0, 'V0011', NULL, 'U0002'),
+('SH0009', '2026-09-15', 31100, 'Porsche 911 intermediate maintenance: Mobil 1 0W-40 & PDK diagnostics.', NULL, 0, 'V0012', NULL, 'U0017'),
+('SH0010', '2026-07-14', 41500, '40k km Honda Civic service: CVT fluid, coolant top-up & air filter replacement.', NULL, 0, 'V0013', NULL, 'U0015');
 
 -- --------------------------------------------------------
 
@@ -499,7 +510,19 @@ INSERT INTO `user` (`UserID`, `Username`, `Email`, `PasswordHash`, `PhoneNumber`
 ('U0002', 'tech_alex', 'tech@test.com', '$2y$12$bQMlcnK/h1xSsId6vLdk/O8H8TeehbyCQgYTQbQBg.iI3dXfNWSNe', '019-8765432', 'Technician', 'Active', NULL, '2026-12-03 20:18:56'),
 ('U0003', 'atzj', 'atzj@gmail.com', '$2y$12$fhlv6Df0C/4PDgRM3GH65e/yyVLFIs2sAF2Xs07rf2/licSTWsNTK', '011-11111111', 'Customer', 'Active', NULL, '2026-12-03 21:12:51'),
 ('U0004', 'tech_uo_jack', 'jack@pistontech.com', '$2y$12$vWsRSR3R7Wp0R5fcpG0WXeJrltys8aEyrejqSOfiAc/5.k25zyUey', '011-21213333', 'Technician', 'Deactivated', NULL, '2026-12-03 21:27:52'),
-('U0005', '111', 'pfun2681@gmail.com', '$2y$10$zBPbDw0bA8u6iSCR3pe7fuTApz/1Eplo3x5fgZ2MqdHiQPr/wKmvW', '012-3456788', 'Customer', 'Active', NULL, '2026-12-07 02:45:15');
+('U0005', '111', 'pfun2681@gmail.com', '$2y$10$zBPbDw0bA8u6iSCR3pe7fuTApz/1Eplo3x5fgZ2MqdHiQPr/wKmvW', '012-3456788', 'Customer', 'Active', NULL, '2026-12-07 02:45:15'),
+('U0006', 'wei_ming', 'weiming.lim@gmail.com', '$2y$12$6glq3Hg0IePRwoRZ9ynB4.d7RVEgP.H.zQ/kb0ZkAM2Q0g3fM5wtS', '012-4581203', 'Customer', 'Active', NULL, '2026-12-04 09:15:00'),
+('U0007', 'aisyah_rahman', 'aisyah.rahman@gmail.com', '$2y$12$6glq3Hg0IePRwoRZ9ynB4.d7RVEgP.H.zQ/kb0ZkAM2Q0g3fM5wtS', '013-6729410', 'Customer', 'Active', NULL, '2026-12-04 10:22:00'),
+('U0008', 'daniel_chong', 'daniel.chong@gmail.com', '$2y$12$6glq3Hg0IePRwoRZ9ynB4.d7RVEgP.H.zQ/kb0ZkAM2Q0g3fM5wtS', '016-3398214', 'Customer', 'Active', NULL, '2026-12-04 11:40:00'),
+('U0009', 'priya_nair', 'priya.nair@gmail.com', '$2y$12$6glq3Hg0IePRwoRZ9ynB4.d7RVEgP.H.zQ/kb0ZkAM2Q0g3fM5wtS', '017-8845129', 'Customer', 'Active', NULL, '2026-12-04 14:05:00'),
+('U0010', 'farhan_hakim', 'farhan.hakim@gmail.com', '$2y$12$6glq3Hg0IePRwoRZ9ynB4.d7RVEgP.H.zQ/kb0ZkAM2Q0g3fM5wtS', '019-5120394', 'Customer', 'Active', NULL, '2026-12-04 16:30:00'),
+('U0011', 'chloe_wong', 'chloe.wong@gmail.com', '$2y$12$6glq3Hg0IePRwoRZ9ynB4.d7RVEgP.H.zQ/kb0ZkAM2Q0g3fM5wtS', '011-23456789', 'Customer', 'Active', NULL, '2026-12-05 09:10:00'),
+('U0012', 'kevin_lee', 'kevin.lee@gmail.com', '$2y$12$6glq3Hg0IePRwoRZ9ynB4.d7RVEgP.H.zQ/kb0ZkAM2Q0g3fM5wtS', '014-9032847', 'Customer', 'Active', NULL, '2026-12-05 11:25:00'),
+('U0013', 'nurul_huda', 'nurul.huda@gmail.com', '$2y$12$6glq3Hg0IePRwoRZ9ynB4.d7RVEgP.H.zQ/kb0ZkAM2Q0g3fM5wtS', '018-7764312', 'Customer', 'Active', NULL, '2026-12-05 13:50:00'),
+('U0014', 'marcus_yeoh', 'marcus.yeoh@gmail.com', '$2y$12$6glq3Hg0IePRwoRZ9ynB4.d7RVEgP.H.zQ/kb0ZkAM2Q0g3fM5wtS', '012-9914506', 'Customer', 'Active', NULL, '2026-12-05 15:45:00'),
+('U0015', 'tech_haziq', 'haziq@pistonpro.com', '$2y$12$6glq3Hg0IePRwoRZ9ynB4.d7RVEgP.H.zQ/kb0ZkAM2Q0g3fM5wtS', '013-8821045', 'Technician', 'Active', NULL, '2026-12-05 17:00:00'),
+('U0016', 'tech_jason', 'jason@pistonpro.com', '$2y$12$6glq3Hg0IePRwoRZ9ynB4.d7RVEgP.H.zQ/kb0ZkAM2Q0g3fM5wtS', '016-5549201', 'Technician', 'Active', NULL, '2026-12-05 17:20:00'),
+('U0017', 'tech_mei_ling', 'meiling@pistonpro.com', '$2y$12$6glq3Hg0IePRwoRZ9ynB4.d7RVEgP.H.zQ/kb0ZkAM2Q0g3fM5wtS', '017-6632819', 'Technician', 'Active', NULL, '2026-12-05 17:40:00');
 
 -- --------------------------------------------------------
 
@@ -527,7 +550,18 @@ CREATE TABLE `vehicle` (
 INSERT INTO `vehicle` (`VehicleID`, `LicensePlate`, `VIN`, `Make`, `Model`, `Year`, `CurrentMileage`, `IsActive`, `CustomerID`) VALUES
 ('V0001', 'WXY 8812', 'ZHWUC1ZF7PLA01234', 'Lamborghini', 'Revuelto', 2024, 12500, 1, 'U0001'),
 ('V0002', 'VKA 4091', 'WP0ZZZ99ZPS204091', 'Porsche', '911 GT3 RS', 2023, 24000, 1, 'U0003'),
-('V0003', 'WWW 1111', 'DFDDFDDFDDFDDFDDF', 'Proton', 'X50', 2026, 22, 1, 'U0005');
+('V0003', 'WWW 1111', 'DFDDFDDFDDFDDFDDF', 'Proton', 'X50', 2026, 22, 1, 'U0005'),
+('V0004', 'VJP 2960', 'ZFF92LLA6P0296002', 'Ferrari', '296 GTB', 2023, 6800, 1, 'U0006'),
+('V0005', 'WQA 7501', 'SBM14DCA9RW007503', 'McLaren', '750S', 2024, 3400, 1, 'U0007'),
+('V0006', 'BMT 4418', 'WBS43AZ07RCJ44104', 'BMW', 'M4 Competition', 2024, 15200, 1, 'U0008'),
+('V0007', 'VKG 6308', 'W1K7X8KB3RA063005', 'Mercedes-Benz', 'AMG GT', 2024, 11800, 1, 'U0009'),
+('V0008', 'JUV 3509', 'JN1AR5EF4RM635006', 'Nissan', 'GT-R R35', 2024, 9600, 1, 'U0010'),
+('V0009', 'PNS 8821', 'WZ1DB0C06PW088207', 'Toyota', 'GR Supra', 2023, 21400, 1, 'U0011'),
+('V0010', 'WYR 5012', 'PL1CF6CR9RG050108', 'Proton', 'X50', 2024, 28500, 1, 'U0012'),
+('V0011', 'BQM 2290', 'PM2L200S8PN022909', 'Perodua', 'Myvi', 2023, 37200, 1, 'U0013'),
+('V0012', 'VKC 9115', 'WP0AB2A94NS291110', 'Porsche', '911 Carrera', 2022, 31800, 1, 'U0014'),
+('V0013', 'WTC 1688', 'PMHFC1654NP016811', 'Honda', 'Civic', 2022, 42500, 1, 'U0006'),
+('V0014', 'VDB 7071', 'SCFHDDAJ6PGS12012', 'Aston Martin', 'Vantage', 2023, 14900, 1, 'U0008');
 
 -- --------------------------------------------------------
 
@@ -806,7 +840,7 @@ ALTER TABLE `notification_log`
 -- AUTO_INCREMENT for table `odometer_audit_log`
 --
 ALTER TABLE `odometer_audit_log`
-  MODIFY `AuditID` int(11) NOT NULL AUTO_INCREMENT;
+  MODIFY `AuditID` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=3;
 
 --
 -- AUTO_INCREMENT for table `otp_token`
@@ -936,6 +970,7 @@ ALTER TABLE `work_order`
 ALTER TABLE `work_order_stage_log`
   ADD CONSTRAINT `fk_stagelog_tech` FOREIGN KEY (`TechnicianID`) REFERENCES `user` (`UserID`) ON UPDATE CASCADE,
   ADD CONSTRAINT `fk_stagelog_wo` FOREIGN KEY (`WorkOrderID`) REFERENCES `work_order` (`WorkOrderID`) ON DELETE CASCADE ON UPDATE CASCADE;
+SET FOREIGN_KEY_CHECKS = 1;
 COMMIT;
 
 /*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;

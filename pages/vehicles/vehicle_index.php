@@ -52,15 +52,16 @@ if (is_post()) {
         $_err['vin'] = 'This VIN is already registered.';
     }
 
+    $catalog = vehicle_catalog();
     if ($make === '') {
         $_err['make'] = 'Make is required.';
-    } elseif (strlen($make) > 50) {
-        $_err['make'] = 'Make must not exceed 50 characters.';
+    } elseif (!isset($catalog[$make])) {
+        $_err['make'] = 'Please select a valid brand from the catalog.';
     }
     if ($model === '') {
         $_err['model'] = 'Model is required.';
-    } elseif (strlen($model) > 50) {
-        $_err['model'] = 'Model must not exceed 50 characters.';
+    } elseif (!isset($_err['make']) && !isset($catalog[$make][$model])) {
+        $_err['model'] = 'Please select a valid model for the selected brand.';
     }
 
     [$minYear, $maxYear, $isModelSpecific] = vehicle_year_bounds($make, $model);

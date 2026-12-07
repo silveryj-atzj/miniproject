@@ -1198,22 +1198,33 @@ textarea {
     box-shadow: 0 0 8px var(--accent-cyan);
 }
 
-@media (max-width: 1180px) {
+@media (max-width: 1420px) {
+    .navbar-inner {
+        padding: 0 18px;
+        gap: 12px;
+    }
+
+    .brand-text {
+        font-size: 1.45rem;
+    }
+
     .nav-links {
-        gap: 2px;
+        gap: 3px;
     }
 
     .nav-link {
         padding: 7px 9px;
-        font-size: 0.82rem;
+        font-size: 0.81rem;
     }
+}
 
+@media (max-width: 1180px) {
     .kpi-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
 
-@media (max-width: 960px) {
+@media (max-width: 1120px) {
     .nav-toggle {
         display: inline-flex;
     }
@@ -1242,7 +1253,9 @@ textarea {
     .navbar .role-pill-link #navUserLabel {
         display: none;
     }
+}
 
+@media (max-width: 960px) {
     .hero {
         height: auto;
         min-height: 500px;

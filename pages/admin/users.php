@@ -168,7 +168,7 @@ require __DIR__ . '/../_header.php';
 
                 <div class="form-row">
                     <label class="form-label" for="phone">Phone Number</label>
-                    <input type="text" id="phone" name="phone" class="form-input" data-trim data-input-guard="phone" inputmode="numeric" maxlength="12"
+                    <input type="text" id="phone" name="phone" class="form-input" data-trim data-input-guard="phone" inputmode="numeric" maxlength="13"
                            value="<?= encode($phone) ?>" placeholder="e.g. 016-2233445" required>
                     <?php err('phone'); ?>
                 </div>

@@ -200,7 +200,7 @@ $(() => {
 
         const is60    = digits.startsWith('60');
         const prefixN = is60 ? 4 : 3;
-        const maxLen  = is60 ? 12 : (digits.startsWith('011') ? 11 : 10);
+        const maxLen  = is60 ? (digits.startsWith('6011') ? 12 : 11) : (digits.startsWith('011') ? 11 : 10);
         const clipped = digits.slice(0, maxLen);
 
         if (clipped.length < prefixN) {

@@ -32,6 +32,9 @@ if ($field === 'email') {
     if (!filter_var($value, FILTER_VALIDATE_EMAIL)) {
         ajax_response('error', 'Invalid email format.', ['available' => false]);
     }
+    if (strcasecmp($value, ADMIN_EMAIL) === 0) {
+        ajax_response('error', 'Already registered / taken.', ['available' => false]);
+    }
 }
 
 if ($field === 'phone' && !preg_match('/^(?:60|0)1[0-9]-?[0-9]{7,8}$/', $value)) {

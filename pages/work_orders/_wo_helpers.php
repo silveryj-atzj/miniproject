@@ -19,7 +19,7 @@ const WO_MANDATORY_QC_ITEMS = [
 ];
 
 /**
- * Broadcast a work order milestone across Portal, Email, and WhatsApp/SMS logs.
+ * Broadcast a work order milestone across Portal and Email logs.
  */
 function dispatch_wo_notification(
     PDO $db,
@@ -54,11 +54,6 @@ function dispatch_wo_notification(
             $emailStatus = $sent ? 'Sent' : 'Queued (SMTP Demo)';
         }
         $ins->execute([$workOrderId, 'Email', $email, $milestone, $message, $emailStatus]);
-
-        // 3. WhatsApp/SMS notification log
-        if ($phone !== '') {
-            $ins->execute([$workOrderId, 'WhatsApp/SMS', $phone, $milestone, $message, 'Dispatched']);
-        }
     } catch (Throwable $e) {
         // Non-fatal: notification logging should never break primary workflow
     }

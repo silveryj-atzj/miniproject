@@ -36,7 +36,7 @@ if (is_post()) {
             $_err['email'] = 'Email is required.';
         } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
             $_err['email'] = 'Invalid email format.';
-        } elseif (!is_unique($email, 'USER', 'Email', $_user->UserID)) {
+        } elseif (strcasecmp($email, ADMIN_EMAIL) === 0 || !is_unique($email, 'USER', 'Email', $_user->UserID)) {
             $_err['email'] = 'This email is already registered.';
         }
 
@@ -385,7 +385,7 @@ require __DIR__ . '/../_header.php';
 
                 <div class="form-row">
                     <label class="form-label" for="phone">Phone Number</label>
-                    <input type="text" id="phone" name="phone" class="form-input" data-trim data-input-guard="phone" inputmode="numeric" maxlength="12"
+                    <input type="text" id="phone" name="phone" class="form-input" data-trim data-input-guard="phone" inputmode="numeric" maxlength="13"
                            data-orig="<?= encode($phone) ?>" value="<?= encode($phone) ?>"
                            <?= (!is_admin() && $profileEditOpen) ? '' : 'disabled' ?> required>
                     <?php err('phone'); ?>

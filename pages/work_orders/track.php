@@ -223,10 +223,10 @@ require __DIR__ . '/../_header.php';
             </div>
         </div>
 
-        <!-- Digital Alerts Broadcast Feed (Portal, Email, WhatsApp/SMS) -->
+        <!-- Digital Alerts Broadcast Feed (Portal, Email) -->
         <div>
             <h2 style="font-family:var(--font-display); font-size:1.25rem; margin-bottom:10px;">
-                <i class="fa-solid fa-bell"></i> Digital Notifications (Portal / Email / WhatsApp)
+                <i class="fa-solid fa-bell"></i> Digital Notifications (Portal / Email)
             </h2>
             <div class="table-card" style="padding:14px;" id="trackNotifList">
                 <div class="text-muted">Loading notifications...</div>
