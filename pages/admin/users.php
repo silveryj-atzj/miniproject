@@ -11,6 +11,59 @@ $phone    = '';
 
 
 if (is_post()) {
+    $action = post('action', 'create_tech');
+
+    if ($action === 'reactivate_user') {
+        $targetId = post('user_id');
+
+        if ($targetId === '') {
+            if (is_ajax()) {
+                ajax_response('error', 'Missing user account ID.');
+            }
+            temp('error', 'Missing user account ID.');
+            redirect('/pages/admin/users.php');
+        }
+
+        $tStmt = $_db->prepare("SELECT UserID, Username, Role, AccountStatus FROM `USER` WHERE UserID = ?");
+        $tStmt->execute([$targetId]);
+        $target = $tStmt->fetch();
+
+        if (!$target) {
+            if (is_ajax()) {
+                ajax_response('error', 'User account not found.');
+            }
+            temp('error', 'User account not found.');
+            redirect('/pages/admin/users.php');
+        }
+
+        if (strcasecmp($target->Role, 'Admin') === 0 || strcasecmp($target->UserID, 'ADMIN') === 0) {
+            if (is_ajax()) {
+                ajax_response('error', 'System Admin account cannot be modified.');
+            }
+            temp('error', 'System Admin account cannot be modified.');
+            redirect('/pages/admin/users.php');
+        }
+
+        if (strcasecmp($target->AccountStatus, 'Active') === 0) {
+            $alreadyMsg = "Account {$target->UserID} is already active.";
+            if (is_ajax()) {
+                ajax_response('error', $alreadyMsg);
+            }
+            temp('error', $alreadyMsg);
+            redirect('/pages/admin/users.php');
+        }
+
+        $_db->prepare("UPDATE `USER` SET AccountStatus = 'Active' WHERE UserID = ? AND Role != 'Admin'")
+            ->execute([$target->UserID]);
+
+        $okMsg = "Account {$target->UserID} ({$target->Username}) has been reactivated.";
+        if (is_ajax()) {
+            ajax_response('success', $okMsg, ['user_id' => $target->UserID]);
+        }
+        temp('success', $okMsg);
+        redirect('/pages/admin/users.php');
+    }
+
     $username = post('username');
     $email    = post('email');
     $phone    = post('phone');
@@ -135,7 +188,7 @@ require __DIR__ . '/../_header.php';
             <h1 class="section-title">USER ACCOUNT MANAGEMENT</h1>
             <p class="section-subtitle">
                 Provision technician accounts and inspect registered users.
-                <em>(Audit Policy: Admins cannot modify or delete user accounts.)</em>
+                <em>(Audit Policy: Admins cannot edit or delete user profiles, but may reactivate deactivated accounts.)</em>
             </p>
         </div>
 
@@ -218,7 +271,7 @@ require __DIR__ . '/../_header.php';
 
             <div class="table-card">
                 <div class="table-responsive">
-                    <table class="bays-table" id="userDirectoryTable" style="min-width: 680px;">
+                    <table class="bays-table" id="userDirectoryTable" style="min-width: 760px;">
                         <thead>
                             <tr>
                                 <th class="sortable-th" data-sort="UserID">User ID <span class="sort-icon"><i class="fa-solid fa-sort"></i></span></th>
@@ -228,12 +281,13 @@ require __DIR__ . '/../_header.php';
                                 <th class="sortable-th" data-sort="Role">Role <span class="sort-icon"><i class="fa-solid fa-sort"></i></span></th>
                                 <th class="sortable-th" data-sort="AccountStatus">Status <span class="sort-icon"><i class="fa-solid fa-sort"></i></span></th>
                                 <th class="sortable-th sort-active" data-sort="CreatedAt" data-dir="desc">Created <span class="sort-icon"><i class="fa-solid fa-sort-down"></i></span></th>
+                                <th class="text-right">Action</th>
                             </tr>
                         </thead>
                         <tbody id="userTableBody">
                             <?php if (!$users): ?>
                                 <tr>
-                                    <td colspan="7" class="table-empty">No matching user accounts found.</td>
+                                    <td colspan="8" class="table-empty">No matching user accounts found.</td>
                                 </tr>
                             <?php else: ?>
                                 <?php foreach ($users as $u): ?>
@@ -272,6 +326,21 @@ require __DIR__ . '/../_header.php';
                                             </span>
                                         </td>
                                         <td class="text-muted"><?= encode(substr($u->CreatedAt, 0, 10)) ?></td>
+                                        <td class="text-right">
+                                            <?php if (!$isActive && $roleLow !== 'admin'): ?>
+                                                <form method="post"
+                                                      class="reactivate-user-form"
+                                                      style="display:inline;"
+                                                      data-user-id="<?= encode($u->UserID) ?>"
+                                                      data-username="<?= encode($u->Username) ?>">
+                                                    <input type="hidden" name="action" value="reactivate_user">
+                                                    <input type="hidden" name="user_id" value="<?= encode($u->UserID) ?>">
+                                                    <button type="submit" class="btn-table btn-inspect">Reactivate</button>
+                                                </form>
+                                            <?php else: ?>
+                                                <span class="text-muted">&mdash;</span>
+                                            <?php endif; ?>
+                                        </td>
                                     </tr>
                                 <?php endforeach; ?>
                             <?php endif; ?>

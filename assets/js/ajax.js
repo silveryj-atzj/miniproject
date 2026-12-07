@@ -339,7 +339,7 @@ $(() => {
             });
 
             if (!rows.length) {
-                $tableBody.html('<tr><td colspan="7" class="table-empty">No matching user accounts found.</td></tr>');
+                $tableBody.html('<tr><td colspan="8" class="table-empty">No matching user accounts found.</td></tr>');
                 return;
             }
 
@@ -354,6 +354,20 @@ $(() => {
                 const avatarHtml = u.AvatarUrl
                     ? `<img src="${escapeHtml(u.AvatarUrl)}" alt="">`
                     : escapeHtml(init);
+
+                const actionCell = (!isActive && roleLow !== 'admin')
+                    ? `
+                        <form method="post"
+                              class="reactivate-user-form"
+                              style="display:inline;"
+                              data-user-id="${escapeHtml(u.UserID)}"
+                              data-username="${escapeHtml(u.Username)}">
+                            <input type="hidden" name="action" value="reactivate_user">
+                            <input type="hidden" name="user_id" value="${escapeHtml(u.UserID)}">
+                            <button type="submit" class="btn-table btn-inspect">Reactivate</button>
+                        </form>
+                    `
+                    : '<span class="text-muted">&mdash;</span>';
 
                 return `
                     <tr>
@@ -377,6 +391,7 @@ $(() => {
                             </span>
                         </td>
                         <td class="text-muted">${escapeHtml(created)}</td>
+                        <td class="text-right">${actionCell}</td>
                     </tr>
                 `;
             }).join('');
@@ -458,6 +473,39 @@ $(() => {
             .filter('[data-role="all"]').addClass('active');
         state.page = 1;
         fetchUsers();
+    });
+
+    $(document).on('submit', '.reactivate-user-form', function (e) {
+        e.preventDefault();
+        const $form    = $(this);
+        const userId   = $form.attr('data-user-id') || '';
+        const username = $form.attr('data-username') || userId;
+        if (!window.confirm(`Reactivate account ${userId} (${username})? The user will be able to sign in again.`)) {
+            return;
+        }
+
+        const $btn = $form.find('button[type="submit"]');
+        setButtonLoading($btn, true, 'Reactivating...');
+
+        $.ajax({
+            url: '/pages/admin/users.php',
+            method: 'POST',
+            data: $form.serialize(),
+            dataType: 'json',
+        }).done((res) => {
+            if (res.status === 'success') {
+                showAjaxNotification('success', res.message || 'Account reactivated.');
+                if (typeof window.refreshAdminUsersTable === 'function') {
+                    window.refreshAdminUsersTable();
+                }
+            } else {
+                setButtonLoading($btn, false);
+                handleAjaxResponseError(res, null, 'Failed to reactivate account.');
+            }
+        }).fail((xhr) => {
+            setButtonLoading($btn, false);
+            handleAjaxNetworkFail(xhr, 'Network error while reactivating account.');
+        });
     });
 });
 
