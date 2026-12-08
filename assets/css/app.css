@@ -913,6 +913,30 @@ textarea {
     border-color: var(--accent-cyan);
 }
 
+.btn-deactivate {
+    background-color: rgba(239, 68, 68, 0.12);
+    color: #f87171;
+    border-color: rgba(239, 68, 68, 0.42);
+}
+
+.btn-deactivate:hover {
+    background-color: #ef4444;
+    color: #ffffff;
+    border-color: #ef4444;
+}
+
+.btn-reactivate {
+    background-color: rgba(40, 167, 69, 0.14);
+    color: #4ade80;
+    border-color: rgba(40, 167, 69, 0.45);
+}
+
+.btn-reactivate:hover {
+    background-color: #22c55e;
+    color: #000000;
+    border-color: #22c55e;
+}
+
 .table-empty {
     padding: 42px 20px;
     text-align: center;
@@ -2732,3 +2756,41 @@ html,
     font-size: 0.84rem;
     color: var(--text-primary);
 }
+
+/* Unified Work Order Stage Color System */
+.stage-pending      { background: rgba(251, 146, 60, 0.16); color: #fb923c; border: 1px solid rgba(251, 146, 60, 0.45); }
+.stage-checked-in   { background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); }
+.stage-diagnostics  { background: rgba(167, 139, 250, 0.16); color: #a78bfa; border: 1px solid rgba(167, 139, 250, 0.45); }
+.stage-approval     { background: rgba(250, 204, 21, 0.16); color: #facc15; border: 1px solid rgba(250, 204, 21, 0.45); }
+.stage-in-repair    { background: rgba(255, 188, 13, 0.16); color: #ffbc0d; border: 1px solid rgba(255, 188, 13, 0.45); }
+.stage-qc           { background: rgba(45, 212, 191, 0.16); color: #2dd4bf; border: 1px solid rgba(45, 212, 191, 0.45); }
+.stage-ready        { background: rgba(74, 222, 128, 0.16); color: #4ade80; border: 1px solid rgba(74, 222, 128, 0.45); }
+.stage-completed    { background: rgba(16, 185, 129, 0.18); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.5); }
+.stage-cancelled    { background: rgba(239, 68, 68, 0.16); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.45); }
+
+.bay-active-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.bay-active-label {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 0.78rem;
+    color: var(--text-secondary);
+}
+.bay-active-box {
+    border-radius: var(--radius-md);
+    padding: 10px 12px;
+    font-size: 0.82rem;
+    transition: transform 0.15s ease, filter 0.15s ease;
+}
+.bay-active-box:hover { filter: brightness(1.08); }
+.bay-active-box.stage-checked-in  { background: rgba(56, 189, 248, 0.08); border-color: rgba(56, 189, 248, 0.35); color: var(--text-primary); }
+.bay-active-box.stage-diagnostics { background: rgba(167, 139, 250, 0.08); border-color: rgba(167, 139, 250, 0.35); color: var(--text-primary); }
+.bay-active-box.stage-approval    { background: rgba(250, 204, 21, 0.08); border-color: rgba(250, 204, 21, 0.35); color: var(--text-primary); }
+.bay-active-box.stage-in-repair   { background: rgba(255, 188, 13, 0.08); border-color: rgba(255, 188, 13, 0.35); color: var(--text-primary); }
+.bay-active-box.stage-qc          { background: rgba(45, 212, 191, 0.08); border-color: rgba(45, 212, 191, 0.35); color: var(--text-primary); }
+.bay-active-box.stage-ready       { background: rgba(74, 222, 128, 0.08); border-color: rgba(74, 222, 128, 0.35); color: var(--text-primary); }
+.bay-active-box.stage-completed   { background: rgba(16, 185, 129, 0.08); border-color: rgba(16, 185, 129, 0.4); color: var(--text-primary); }

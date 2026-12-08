@@ -355,18 +355,30 @@ $(() => {
                     ? `<img src="${escapeHtml(u.AvatarUrl)}" alt="">`
                     : escapeHtml(init);
 
-                const actionCell = (!isActive && roleLow !== 'admin')
-                    ? `
-                        <form method="post"
-                              class="reactivate-user-form"
-                              style="display:inline;"
-                              data-user-id="${escapeHtml(u.UserID)}"
-                              data-username="${escapeHtml(u.Username)}">
-                            <input type="hidden" name="action" value="reactivate_user">
-                            <input type="hidden" name="user_id" value="${escapeHtml(u.UserID)}">
-                            <button type="submit" class="btn-table btn-inspect">Reactivate</button>
-                        </form>
-                    `
+                const actionCell = roleLow !== 'admin'
+                    ? (isActive
+                        ? `
+                            <form method="post"
+                                  class="deactivate-user-form"
+                                  style="display:inline;"
+                                  data-user-id="${escapeHtml(u.UserID)}"
+                                  data-username="${escapeHtml(u.Username)}">
+                                <input type="hidden" name="action" value="deactivate_user">
+                                <input type="hidden" name="user_id" value="${escapeHtml(u.UserID)}">
+                                <button type="submit" class="btn-table btn-deactivate">Deactivate</button>
+                            </form>
+                        `
+                        : `
+                            <form method="post"
+                                  class="reactivate-user-form"
+                                  style="display:inline;"
+                                  data-user-id="${escapeHtml(u.UserID)}"
+                                  data-username="${escapeHtml(u.Username)}">
+                                <input type="hidden" name="action" value="reactivate_user">
+                                <input type="hidden" name="user_id" value="${escapeHtml(u.UserID)}">
+                                <button type="submit" class="btn-table btn-reactivate">Reactivate</button>
+                            </form>
+                        `)
                     : '<span class="text-muted">&mdash;</span>';
 
                 return `
@@ -475,6 +487,40 @@ $(() => {
         fetchUsers();
     });
 
+    $(document).on('submit', '.deactivate-user-form', function (e) {
+        e.preventDefault();
+        const $form    = $(this);
+        const userId   = $form.attr('data-user-id') || '';
+        const username = $form.attr('data-username') || userId;
+        if (!window.confirm(`Deactivate account ${userId} (${username})? The user will no longer be able to sign in.`)) {
+            return;
+        }
+
+        const $btn = $form.find('button[type="submit"]');
+        setButtonLoading($btn, true, 'Deactivating...');
+
+        $.ajax({
+            url: '/pages/admin/users.php',
+            method: 'POST',
+            data: $form.serialize(),
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            dataType: 'json',
+        }).done((res) => {
+            if (res.status === 'success') {
+                showAjaxNotification('success', res.message || 'Account deactivated.');
+                if (typeof window.refreshAdminUsersTable === 'function') {
+                    window.refreshAdminUsersTable();
+                }
+            } else {
+                setButtonLoading($btn, false);
+                handleAjaxResponseError(res, null, 'Failed to deactivate account.');
+            }
+        }).fail((xhr) => {
+            setButtonLoading($btn, false);
+            handleAjaxNetworkFail(xhr, 'Network error while deactivating account.');
+        });
+    });
+
     $(document).on('submit', '.reactivate-user-form', function (e) {
         e.preventDefault();
         const $form    = $(this);
@@ -491,6 +537,7 @@ $(() => {
             url: '/pages/admin/users.php',
             method: 'POST',
             data: $form.serialize(),
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
             dataType: 'json',
         }).done((res) => {
             if (res.status === 'success') {
@@ -523,6 +570,7 @@ $(() => {
             url: '/pages/admin/users.php',
             method: 'POST',
             data: $form.serialize(),
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
             dataType: 'json',
         }).done((res) => {
             if (res.status === 'success') {
@@ -532,6 +580,7 @@ $(() => {
                     .attr('aria-label', 'Show password')
                     .find('i').removeClass('fa-eye-slash').addClass('fa-eye');
                 clearFormHints($form);
+                $('#createTechModal').prop('hidden', true);
                 showAjaxNotification('success', res.message || 'Technician created.');
                 if (typeof window.refreshAdminUsersTable === 'function') {
                     window.refreshAdminUsersTable();

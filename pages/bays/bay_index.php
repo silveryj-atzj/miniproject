@@ -52,10 +52,7 @@ if (is_post()) {
         $bayName      = post('bay_name');
         $bayType      = post('bay_type');
         $capacity     = post('weight_capacity_kg');
-        $opHours      = post('operating_hours', '08:00 - 18:00');
         $maintWin     = post('maintenance_window');
-        $calibDate    = post('calibration_date');
-        $defaultTech  = post('default_tech_id');
         $dimLimit     = post('vehicle_dimension_limit');
         $tooling      = post('tooling_constraints');
 
@@ -73,28 +70,6 @@ if (is_post()) {
             $_err['weight_capacity_kg'] = 'Lifting weight capacity must be greater than 0 kg.';
         }
 
-        if (!validate_operating_hours($opHours)) {
-            $_err['operating_hours'] = 'Use 24-hour range format (e.g. 08:00 - 18:00) with closing after opening.';
-        }
-
-        if ($calibDate !== '') {
-            $dt = DateTime::createFromFormat('Y-m-d', $calibDate);
-            if (!$dt || $dt->format('Y-m-d') !== $calibDate) {
-                $_err['calibration_date'] = 'Calibration date must be YYYY-MM-DD.';
-            }
-        }
-
-        $techIdVal = null;
-        if ($defaultTech !== '') {
-            $chk = $_db->prepare("SELECT COUNT(*) FROM `USER` WHERE UserID = ? AND Role = 'Technician' AND AccountStatus = 'Active'");
-            $chk->execute([$defaultTech]);
-            if ((int) $chk->fetchColumn() === 0) {
-                $_err['default_tech_id'] = 'Selected default technician is invalid or inactive.';
-            } else {
-                $techIdVal = $defaultTech;
-            }
-        }
-
         if ($_err) {
             if (is_ajax()) {
                 ajax_response('error', 'Please fix the highlighted errors.', ['errors' => $_err]);
@@ -106,7 +81,7 @@ if (is_post()) {
                     $stmt = $_db->prepare("
                         INSERT INTO `SERVICE_BAY`
                         (BayID, BayName, BayType, WeightCapacityKg, VehicleDimensionLimit, ToolingConstraints, OperatingHours, MaintenanceWindow, CalibrationDate, DefaultTechID, BayStatus, AlertFlag, IsArchived)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Available', 0, 0)
+                        VALUES (?, ?, ?, ?, ?, ?, '08:00 - 18:00', ?, NULL, NULL, 'Available', 0, 0)
                     ");
                     $stmt->execute([
                         $newBayId,
@@ -115,18 +90,14 @@ if (is_post()) {
                         round((float) $capacity, 2),
                         $dimLimit !== '' ? $dimLimit : null,
                         $tooling !== '' ? $tooling : null,
-                        $opHours,
                         $maintWin !== '' ? $maintWin : null,
-                        $calibDate !== '' ? $calibDate : null,
-                        $techIdVal,
                     ]);
                     $msg = "Service bay {$newBayId} ({$bayName}) registered.";
                 } else {
                     $stmt = $_db->prepare("
                         UPDATE `SERVICE_BAY`
                         SET BayName = ?, BayType = ?, WeightCapacityKg = ?, VehicleDimensionLimit = ?,
-                            ToolingConstraints = ?, OperatingHours = ?, MaintenanceWindow = ?,
-                            CalibrationDate = ?, DefaultTechID = ?
+                            ToolingConstraints = ?, MaintenanceWindow = ?
                         WHERE BayID = ?
                     ");
                     $stmt->execute([
@@ -135,10 +106,7 @@ if (is_post()) {
                         round((float) $capacity, 2),
                         $dimLimit !== '' ? $dimLimit : null,
                         $tooling !== '' ? $tooling : null,
-                        $opHours,
                         $maintWin !== '' ? $maintWin : null,
-                        $calibDate !== '' ? $calibDate : null,
-                        $techIdVal,
                         $bayId,
                     ]);
                     $msg = "Service bay {$bayId} specifications updated.";
@@ -299,6 +267,11 @@ require __DIR__ . '/../_header.php';
         gap: 6px;
         margin-top: auto;
         padding-top: 4px;
+    }
+    .status-occupied {
+        background: rgba(251, 146, 60, 0.16);
+        color: #fb923c;
+        border: 1px solid rgba(251, 146, 60, 0.45);
     }
     .status-maintenance {
         background: rgba(239, 68, 68, 0.16);
@@ -499,7 +472,7 @@ require __DIR__ . '/../_header.php';
             <div class="form-grid-2">
                 <div class="form-row">
                     <label class="form-label" for="bayNameInput">Bay Name *</label>
-                    <input type="text" class="form-input" id="bayNameInput" name="bay_name" required maxlength="50" placeholder="e.g. Bay 05 - 2-Post Hoist B">
+                    <input type="text" class="form-input" id="bayNameInput" name="bay_name" required maxlength="50" placeholder="e.g. Bay 05">
                 </div>
                 <div class="form-row">
                     <label class="form-label" for="bayTypeInput">Equipment Type *</label>
@@ -514,10 +487,6 @@ require __DIR__ . '/../_header.php';
                     <input type="number" step="0.01" min="100" class="form-input" id="bayCapInput" name="weight_capacity_kg" required value="4000.00">
                 </div>
                 <div class="form-row">
-                    <label class="form-label" for="bayHoursInput">Operating Hours (24h) *</label>
-                    <input type="text" class="form-input" id="bayHoursInput" name="operating_hours" required value="08:00 - 18:00" placeholder="08:00 - 18:00">
-                </div>
-                <div class="form-row">
                     <label class="form-label" for="bayDimInput">Vehicle Dimension Limit</label>
                     <input type="text" class="form-input" id="bayDimInput" name="vehicle_dimension_limit" maxlength="100" placeholder="e.g. Max Length 5.2m / Width 2.1m">
                 </div>
@@ -528,19 +497,6 @@ require __DIR__ . '/../_header.php';
                 <div class="form-row">
                     <label class="form-label" for="bayMaintInput">Preventative Maintenance Window</label>
                     <input type="text" class="form-input" id="bayMaintInput" name="maintenance_window" maxlength="100" placeholder="e.g. Sunday 00:00 - 06:00">
-                </div>
-                <div class="form-row">
-                    <label class="form-label" for="bayCalibInput">Last Calibration Date</label>
-                    <input type="date" class="form-input" id="bayCalibInput" name="calibration_date">
-                </div>
-                <div class="form-row" style="grid-column: 1 / -1;">
-                    <label class="form-label" for="bayTechInput">Default Assigned Technician</label>
-                    <select class="form-input" id="bayTechInput" name="default_tech_id">
-                        <option value="">-- Unassigned --</option>
-                        <?php foreach ($technicians as $t): ?>
-                            <option value="<?= encode($t->UserID) ?>"><?= encode($t->Username . ' (' . $t->UserID . ')') ?></option>
-                        <?php endforeach; ?>
-                    </select>
                 </div>
             </div>
             <div class="modal-footer">
@@ -599,9 +555,24 @@ require __DIR__ . '/../_header.php';
         setTimeout(() => $('#liveBayFlash').empty(), 5000);
     }
 
+    function stageClass(status) {
+        const map = {
+            'Pending': 'stage-pending',
+            'Checked In': 'stage-checked-in',
+            'In Diagnostics': 'stage-diagnostics',
+            'Awaiting Approval': 'stage-approval',
+            'In Repair': 'stage-in-repair',
+            'Quality Check': 'stage-qc',
+            'Ready for Pickup': 'stage-ready',
+            'Completed': 'stage-completed',
+            'Cancelled': 'stage-cancelled'
+        };
+        return map[status] || 'stage-in-repair';
+    }
+
     function statusClass(status) {
         if (status === 'Available') return 'status-available';
-        if (status === 'Occupied') return 'status-progress';
+        if (status === 'Occupied') return 'status-occupied';
         if (status === 'Maintenance Downtime') return 'status-maintenance';
         if (status === 'Reserved') return 'status-reserved';
         return 'status-open-job';
@@ -672,19 +643,26 @@ require __DIR__ . '/../_header.php';
 
         const html = bays.map(b => {
             const wo = b.activeWorkOrder;
+            const woStageCls = wo ? stageClass(wo.status) : '';
             const woHtml = wo ? `
-                <a href="/pages/work_orders/wo_detail.php?id=${encodeURIComponent(wo.workOrderId)}" class="bay-active-box" style="display:block; text-decoration:none; color:inherit;" title="Open Work Order ${esc(wo.workOrderId)}">
-                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-                        <strong><span class="plate-tag">${esc(wo.licensePlate)}</span> &bull; ${esc(wo.workOrderId)}</strong>
-                        <span class="status-pill status-progress">${esc(wo.status)}</span>
+                <div class="bay-active-wrap">
+                    <div class="bay-active-label" style="justify-content:flex-start; gap:8px;">
+                        <span class="bay-chip">${esc(wo.workOrderId)}</span>
+                        <span>Active Vehicle</span>
                     </div>
-                    <div class="text-muted">${esc(wo.serviceScope)}</div>
-                    <div style="margin-top:4px; font-size:0.78rem;">
-                        Tech: <strong>${esc(wo.techName)}</strong>
-                        ${wo.eta ? ` &bull; ETA: <strong>${esc(wo.eta)}</strong>` : ''}
-                    </div>
-                    ${b.isOverrun ? `<div style="color:#f87171; font-weight:600; margin-top:4px;"><i class="fa-solid fa-clock"></i> Exceeded ETA by ${b.overrunMins} min!</div>` : ''}
-                </a>
+                    <a href="/pages/work_orders/wo_detail.php?id=${encodeURIComponent(wo.workOrderId)}" class="bay-active-box ${woStageCls}" style="display:block; text-decoration:none;" title="Open Work Order ${esc(wo.workOrderId)}">
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; gap:8px;">
+                            <span class="plate-tag">${esc(wo.licensePlate)}</span>
+                            <span class="status-pill ${woStageCls}">${esc(wo.status)}</span>
+                        </div>
+                        <div class="text-muted">${esc(wo.serviceScope)}</div>
+                        <div style="margin-top:6px; font-size:0.78rem;">
+                            Tech: <strong>${esc(wo.techName)}</strong>
+                            ${wo.eta ? ` &bull; ETA: <strong>${esc(wo.eta)}</strong>` : ''}
+                        </div>
+                        ${b.isOverrun ? `<div style="color:#f87171; font-weight:600; margin-top:4px;"><i class="fa-solid fa-clock"></i> Exceeded ETA by ${b.overrunMins} min!</div>` : ''}
+                    </a>
+                </div>
             ` : `<div class="text-muted" style="font-size:0.82rem; padding:6px 0;">No active vehicle on hoist.</div>`;
 
             let adminBtns = '';
@@ -702,21 +680,21 @@ require __DIR__ . '/../_header.php';
                 }
             }
 
+            const shortName = String(b.bayName || '').split(' - ')[0].trim() || b.bayName;
+
             return `
                 <div class="bay-card ${b.isOverrun ? 'bay-overrun' : ''} ${b.isArchived ? 'bay-archived' : ''}">
                     <div class="bay-card-head">
                         <div>
-                            <div class="bay-card-title"><span class="bay-chip">${esc(b.bayId)}</span> ${esc(b.bayName)}</div>
+                            <div class="bay-card-title"><span class="bay-chip">${esc(b.bayId)}</span> ${esc(shortName)}</div>
                             <div class="bay-card-sub">${esc(b.bayType)} &bull; ${Number(b.weightCapacityKg).toLocaleString()} kg</div>
                         </div>
                         <span class="status-pill ${statusClass(b.bayStatus)}">${esc(b.bayStatus)}</span>
                     </div>
 
                     <div class="bay-meta-list">
-                        <div>Operating Hours<strong>${esc(b.operatingHours)}</strong></div>
-                        <div>Default Tech<strong>${esc(b.defaultTechName || 'Unassigned')}</strong></div>
-                        <div>Calibration Date<strong>${esc(b.calibrationDate || 'Not set')}</strong></div>
                         <div>Dimension Limit<strong>${esc(b.vehicleDimensionLimit || 'Standard')}</strong></div>
+                        <div>Maintenance Window<strong>${esc(b.maintenanceWindow || 'None')}</strong></div>
                     </div>
 
                     ${b.toolingConstraints ? `<div class="text-muted" style="font-size:0.78rem;"><i class="fa-solid fa-wrench"></i> Tooling: ${esc(b.toolingConstraints)}</div>` : ''}
@@ -747,17 +725,20 @@ require __DIR__ . '/../_header.php';
             $('#bayUtilizationBody').html('<tr><td colspan="7" class="table-empty">No data available.</td></tr>');
             return;
         }
-        const rows = bays.map(b => `
+        const rows = bays.map(b => {
+            const shortName = String(b.bayName || '').split(' - ')[0].trim() || b.bayName;
+            return `
             <tr>
                 <td><span class="bay-chip">${esc(b.bayId)}</span></td>
-                <td><strong>${esc(b.bayName)}</strong><div class="text-muted" style="font-size:0.76rem;">${esc(b.bayType)}</div></td>
+                <td><strong>${esc(shortName)}</strong><div class="text-muted" style="font-size:0.76rem;">${esc(b.bayType)}</div></td>
                 <td>${esc(b.operatingHours)}</td>
                 <td>${b.totalJobs}</td>
                 <td>${b.productiveHours} hrs</td>
                 <td>${b.totalAvailableHours} hrs</td>
                 <td><strong>${b.utilizationPct}%</strong></td>
             </tr>
-        `).join('');
+        `;
+        }).join('');
         $('#bayUtilizationBody').html(rows);
     }
 
@@ -787,7 +768,6 @@ require __DIR__ . '/../_header.php';
         $('#bayFormId').val('');
         $('#bayForm')[0].reset();
         $('#bayCapInput').val('4000.00');
-        $('#bayHoursInput').val('08:00 - 18:00');
         $('#bayFormModal').prop('hidden', false);
     });
 
@@ -795,18 +775,16 @@ require __DIR__ . '/../_header.php';
         const id = $(this).data('bay-id');
         const b = cachedBays.find(x => x.bayId === id);
         if (!b) return;
+        const shortName = String(b.bayName || '').split(' - ')[0].trim() || b.bayName;
         $('#bayModalTitle').text('Edit Bay Specifications (' + b.bayId + ')');
         $('#bayFormAction').val('update_bay');
         $('#bayFormId').val(b.bayId);
-        $('#bayNameInput').val(b.bayName);
+        $('#bayNameInput').val(shortName);
         $('#bayTypeInput').val(b.bayType);
         $('#bayCapInput').val(b.weightCapacityKg);
-        $('#bayHoursInput').val(b.operatingHours);
         $('#bayDimInput').val(b.vehicleDimensionLimit || '');
         $('#bayToolInput').val(b.toolingConstraints || '');
         $('#bayMaintInput').val(b.maintenanceWindow || '');
-        $('#bayCalibInput').val(b.calibrationDate || '');
-        $('#bayTechInput').val(b.defaultTechId || '');
         $('#bayFormModal').prop('hidden', false);
     });
 

@@ -395,6 +395,36 @@ require __DIR__ . '/../_header.php';
 ?>
 
 <div class="dashboard-container">
+<style>
+    .plate-hover-wrap {
+        position: relative;
+        display: inline-block;
+        cursor: help;
+    }
+    .plate-hover-tip {
+        position: absolute;
+        left: 0;
+        bottom: calc(100% + 6px);
+        background: #181818;
+        color: #fff;
+        border: 1px solid rgba(255, 188, 13, 0.55);
+        border-radius: 6px;
+        padding: 5px 10px;
+        font-size: 0.78rem;
+        font-weight: 600;
+        white-space: nowrap;
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.65);
+        opacity: 0;
+        pointer-events: none;
+        transform: translateY(4px);
+        transition: opacity 0.15s ease, transform 0.15s ease;
+        z-index: 40;
+    }
+    .plate-hover-wrap:hover .plate-hover-tip {
+        opacity: 1;
+        transform: translateY(0);
+    }
+</style>
     <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px; margin-bottom: 22px;">
         <div>
             <p class="hero-eyebrow" style="margin-bottom: 4px;">WORK ORDER &amp; SERVICE TRACKING</p>
@@ -634,10 +664,18 @@ require __DIR__ . '/../_header.php';
     }
 
     function statusBadgeClass(st) {
-        if (st === 'Pending') return 'status-open-job';
-        if (st === 'Ready for Pickup' || st === 'Completed') return 'status-available';
-        if (st === 'Cancelled') return 'status-open-job';
-        return 'status-progress';
+        const map = {
+            'Pending': 'stage-pending',
+            'Checked In': 'stage-checked-in',
+            'In Diagnostics': 'stage-diagnostics',
+            'Awaiting Approval': 'stage-approval',
+            'In Repair': 'stage-in-repair',
+            'Quality Check': 'stage-qc',
+            'Ready for Pickup': 'stage-ready',
+            'Completed': 'stage-completed',
+            'Cancelled': 'stage-cancelled'
+        };
+        return map[st] || 'stage-in-repair';
     }
 
     function populateBaySelect($sel, preferredId) {
@@ -695,7 +733,10 @@ require __DIR__ . '/../_header.php';
         }
 
         const html = orders.map(o => {
-            const vehTitle = o.Make ? `${o.Make} ${o.Model}` : 'Walk-In / Unlinked';
+            const vehTitle = o.Make ? `${o.Make} ${o.Model}${o.Year ? ' (' + o.Year + ')' : ''}` : 'Walk-In / Unlinked';
+            const vehCell = isCustomer
+                ? `<span class="plate-hover-wrap"><span class="plate-tag">${esc(o.LicensePlate)}</span><span class="plate-hover-tip">${esc(vehTitle)}</span></span>`
+                : `<span class="plate-tag">${esc(o.LicensePlate)}</span> <strong>${esc(vehTitle)}</strong>`;
             const bayText = o.BayID
                 ? `<span class="bay-chip">${esc(o.BayID)}</span> ${esc(o.BayName || '')}`
                 : (o.SuggestedBay ? `<span class="text-muted">Suggested: ${esc(o.SuggestedBay)}</span>` : '<span class="text-muted">Unassigned</span>');
@@ -729,7 +770,7 @@ require __DIR__ . '/../_header.php';
                         ${Number(o.IsWalkIn) === 1 ? '<div class="text-muted" style="font-size:0.74rem; margin-top:3px;">Walk-In</div>' : ''}
                     </td>
                     <td>
-                        <span class="plate-tag">${esc(o.LicensePlate)}</span> <strong>${esc(vehTitle)}</strong>
+                        ${vehCell}
                         <div class="text-muted" style="font-size:0.78rem; margin-top:3px;">${esc(o.CustomerName)} &bull; ${esc(o.CustomerPhone)}</div>
                     </td>
                     <td>

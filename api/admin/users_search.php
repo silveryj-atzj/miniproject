@@ -14,7 +14,7 @@ $dir        = strtolower(get('dir', 'desc'));
 $pageRaw    = get('page', '1');
 $perPageRaw = get('per_page', '10');
 
-if (!in_array($roleFilter, ['all', 'Admin', 'Customer', 'Technician'], true)) {
+if (!in_array($roleFilter, ['all', 'Customer', 'Technician'], true)) {
     ajax_response('error', 'Invalid role filter.');
 }
 
@@ -48,10 +48,10 @@ if (!ctype_digit((string) $perPageRaw) || !in_array((int) $perPageRaw, [5, 10, 2
 }
 $perPage = (int) $perPageRaw;
 
-$where  = " WHERE 1=1";
+$where  = " WHERE Role != 'Admin'";
 $params = [];
 
-if (in_array($roleFilter, ['Admin', 'Customer', 'Technician'], true)) {
+if (in_array($roleFilter, ['Customer', 'Technician'], true)) {
     $where .= " AND Role = ?";
     $params[] = $roleFilter;
 }

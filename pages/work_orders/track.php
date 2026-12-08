@@ -260,8 +260,19 @@ require __DIR__ . '/../_header.php';
         const logs = res.stageLogs || [];
         const notifs = res.notifications || [];
 
+        const stageClsMap = {
+            'Pending': 'stage-pending',
+            'Checked In': 'stage-checked-in',
+            'In Diagnostics': 'stage-diagnostics',
+            'Awaiting Approval': 'stage-approval',
+            'In Repair': 'stage-in-repair',
+            'Quality Check': 'stage-qc',
+            'Ready for Pickup': 'stage-ready',
+            'Completed': 'stage-completed',
+            'Cancelled': 'stage-cancelled'
+        };
         $('#trackUpdatedAt').text('Live • Updated ' + res.updatedAt);
-        $('#trackStatusPill').text(wo.WorkOrderStatus);
+        $('#trackStatusPill').attr('class', 'status-pill ' + (stageClsMap[wo.WorkOrderStatus] || 'stage-in-repair')).text(wo.WorkOrderStatus);
         $('#trackVehicle').text(wo.LicensePlate + (wo.Make ? ' (' + wo.Make + ' ' + wo.Model + ')' : ''));
         $('#trackScope').text(wo.ServiceScope);
         $('#trackTech').text(wo.TechName || 'Awaiting Assignment');
