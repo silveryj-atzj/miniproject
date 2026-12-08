@@ -13,8 +13,9 @@ $phone    = '';
 if (is_post()) {
     $action = post('action', 'create_tech');
 
-    if ($action === 'reactivate_user') {
-        $targetId = post('user_id');
+    if ($action === 'reactivate_user' || $action === 'deactivate_user') {
+        $targetId     = post('user_id');
+        $isReactivate = $action === 'reactivate_user';
 
         if ($targetId === '') {
             if (is_ajax()) {
@@ -44,8 +45,9 @@ if (is_post()) {
             redirect('/pages/admin/users.php');
         }
 
-        if (strcasecmp($target->AccountStatus, 'Active') === 0) {
-            $alreadyMsg = "Account {$target->UserID} is already active.";
+        $newStatus = $isReactivate ? 'Active' : 'Deactivated';
+        if (strcasecmp($target->AccountStatus, $newStatus) === 0) {
+            $alreadyMsg = "Account {$target->UserID} is already " . strtolower($newStatus) . '.';
             if (is_ajax()) {
                 ajax_response('error', $alreadyMsg);
             }
@@ -53,12 +55,14 @@ if (is_post()) {
             redirect('/pages/admin/users.php');
         }
 
-        $_db->prepare("UPDATE `USER` SET AccountStatus = 'Active' WHERE UserID = ? AND Role != 'Admin'")
-            ->execute([$target->UserID]);
+        $_db->prepare("UPDATE `USER` SET AccountStatus = ? WHERE UserID = ? AND Role != 'Admin'")
+            ->execute([$newStatus, $target->UserID]);
 
-        $okMsg = "Account {$target->UserID} ({$target->Username}) has been reactivated.";
+        $okMsg = $isReactivate
+            ? "Account {$target->UserID} ({$target->Username}) has been reactivated."
+            : "Account {$target->UserID} ({$target->Username}) has been deactivated.";
         if (is_ajax()) {
-            ajax_response('success', $okMsg, ['user_id' => $target->UserID]);
+            ajax_response('success', $okMsg, ['user_id' => $target->UserID, 'status' => $newStatus]);
         }
         temp('success', $okMsg);
         redirect('/pages/admin/users.php');
@@ -150,10 +154,10 @@ $keyword    = get('q', '');
 $perPage    = 10;
 $page       = 1;
 
-$whereSql = " WHERE 1=1";
+$whereSql = " WHERE Role != 'Admin'";
 $params   = [];
 
-if (in_array($roleFilter, ['Admin', 'Customer', 'Technician'], true)) {
+if (in_array($roleFilter, ['Customer', 'Technician'], true)) {
     $whereSql .= " AND Role = ?";
     $params[] = $roleFilter;
 }
@@ -189,69 +193,19 @@ require __DIR__ . '/../_header.php';
            
         </div>
 
-        <div class="filter-bar" id="userRoleFilter">
-            <a href="?role=all" data-role="all" class="filter-btn<?= $roleFilter === 'all' ? ' active' : '' ?>">All</a>
-            <a href="?role=Admin" data-role="Admin" class="filter-btn<?= $roleFilter === 'Admin' ? ' active' : '' ?>">Admin</a>
-            <a href="?role=Customer" data-role="Customer" class="filter-btn<?= $roleFilter === 'Customer' ? ' active' : '' ?>">Customers</a>
-            <a href="?role=Technician" data-role="Technician" class="filter-btn<?= $roleFilter === 'Technician' ? ' active' : '' ?>">Technicians</a>
+        <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px;">
+            <div class="filter-bar" id="userRoleFilter">
+                <a href="?role=all" data-role="all" class="filter-btn<?= $roleFilter === 'all' ? ' active' : '' ?>">All</a>
+                <a href="?role=Customer" data-role="Customer" class="filter-btn<?= $roleFilter === 'Customer' ? ' active' : '' ?>">Customers</a>
+                <a href="?role=Technician" data-role="Technician" class="filter-btn<?= $roleFilter === 'Technician' ? ' active' : '' ?>">Technicians</a>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" data-open-modal="createTechModal">
+                <i class="fa-solid fa-user-plus"></i> Create Technician
+            </button>
         </div>
     </div>
 
-    <div class="detail-grid" style="grid-template-columns: minmax(290px, 360px) 1fr; align-items: start;">
-        
-        <section class="card-panel">
-            <h2 class="section-title" style="font-size: 1.35rem; margin-bottom: 14px;">+ Create Technician</h2>
-            <form method="post" id="createTechForm" data-account-check novalidate>
-                <div class="form-row">
-                    <label class="form-label" for="username">Username</label>
-                    <input type="text" id="username" name="username" class="form-input" data-trim data-input-guard="username" maxlength="50"
-                           value="<?= encode($username) ?>" placeholder="e.g. tech_daniel" required>
-                    <?php err('username'); ?>
-                </div>
-
-                <div class="form-row">
-                    <label class="form-label" for="email">Email Address</label>
-                    <input type="email" id="email" name="email" class="form-input" data-trim data-input-guard="email" maxlength="100"
-                           value="<?= encode($email) ?>" placeholder="e.g. daniel@pistonpro.com" required>
-                    <?php err('email'); ?>
-                </div>
-
-                <div class="form-row">
-                    <label class="form-label" for="phone">Phone Number</label>
-                    <input type="text" id="phone" name="phone" class="form-input" data-trim data-input-guard="phone" inputmode="numeric" maxlength="13"
-                           value="<?= encode($phone) ?>" placeholder="e.g. 016-2233445" required>
-                    <?php err('phone'); ?>
-                </div>
-
-                <div class="form-row">
-                    <label class="form-label" for="password">Initial Password</label>
-                    <div class="password-field">
-                        <input type="password" id="password" name="password" class="form-input"
-                               placeholder="Min 8 chars, upper + lower + digit" required>
-                        <button type="button" class="password-toggle-btn" aria-label="Show password">
-                            <i class="fa-regular fa-eye"></i>
-                        </button>
-                    </div>
-                    <?php err('password'); ?>
-                </div>
-
-                <div class="form-row">
-                    <label class="form-label" for="confirm">Confirm Password</label>
-                    <div class="password-field">
-                        <input type="password" id="confirm" name="confirm" class="form-input" required>
-                        <button type="button" class="password-toggle-btn" aria-label="Show password">
-                            <i class="fa-regular fa-eye"></i>
-                        </button>
-                    </div>
-                    <?php err('confirm'); ?>
-                </div>
-
-                <button type="submit" class="btn btn-primary btn-sm" style="width: 100%;">Create Technician Account</button>
-            </form>
-        </section>
-
-        
-        <section>
+    <section>
             <form method="get" id="userSearchForm" style="display: flex; gap: 10px; margin-bottom: 16px; flex-wrap: wrap;">
                 <input type="hidden" name="role" id="userRoleHidden" value="<?= encode($roleFilter) ?>">
                 <input type="text" id="userSearchInput" name="q" class="form-input" style="flex: 1; min-width: 180px;" value="<?= encode($keyword) ?>"
@@ -324,16 +278,28 @@ require __DIR__ . '/../_header.php';
                                         </td>
                                         <td class="text-muted"><?= encode(substr($u->CreatedAt, 0, 10)) ?></td>
                                         <td class="text-right">
-                                            <?php if (!$isActive && $roleLow !== 'admin'): ?>
-                                                <form method="post"
-                                                      class="reactivate-user-form"
-                                                      style="display:inline;"
-                                                      data-user-id="<?= encode($u->UserID) ?>"
-                                                      data-username="<?= encode($u->Username) ?>">
-                                                    <input type="hidden" name="action" value="reactivate_user">
-                                                    <input type="hidden" name="user_id" value="<?= encode($u->UserID) ?>">
-                                                    <button type="submit" class="btn-table btn-inspect">Reactivate</button>
-                                                </form>
+                                            <?php if ($roleLow !== 'admin'): ?>
+                                                <?php if ($isActive): ?>
+                                                    <form method="post"
+                                                          class="deactivate-user-form"
+                                                          style="display:inline;"
+                                                          data-user-id="<?= encode($u->UserID) ?>"
+                                                          data-username="<?= encode($u->Username) ?>">
+                                                        <input type="hidden" name="action" value="deactivate_user">
+                                                        <input type="hidden" name="user_id" value="<?= encode($u->UserID) ?>">
+                                                        <button type="submit" class="btn-table btn-deactivate">Deactivate</button>
+                                                    </form>
+                                                <?php else: ?>
+                                                    <form method="post"
+                                                          class="reactivate-user-form"
+                                                          style="display:inline;"
+                                                          data-user-id="<?= encode($u->UserID) ?>"
+                                                          data-username="<?= encode($u->Username) ?>">
+                                                        <input type="hidden" name="action" value="reactivate_user">
+                                                        <input type="hidden" name="user_id" value="<?= encode($u->UserID) ?>">
+                                                        <button type="submit" class="btn-table btn-reactivate">Reactivate</button>
+                                                    </form>
+                                                <?php endif; ?>
                                             <?php else: ?>
                                                 <span class="text-muted">&mdash;</span>
                                             <?php endif; ?>
@@ -350,7 +316,66 @@ require __DIR__ . '/../_header.php';
                  data-page="1"
                  data-per-page="10"
                  data-total-pages="<?= (int) $totalPages ?>"></div>
-        </section>
+    </section>
+</div>
+
+<!-- Create Technician Modal -->
+<div class="modal-backdrop" id="createTechModal" <?= $_err ? '' : 'hidden' ?>>
+    <div class="modal-dialog" style="max-width: 480px;" role="dialog" aria-modal="true" aria-labelledby="createTechModalTitle">
+        <div class="modal-header">
+            <h2 class="modal-title" id="createTechModalTitle"><i class="fa-solid fa-user-plus"></i> Create Technician</h2>
+            <button type="button" class="modal-close" data-close-modal="createTechModal" aria-label="Close modal">&times;</button>
+        </div>
+        <form method="post" id="createTechForm" class="modal-body" data-account-check novalidate>
+            <div class="form-row">
+                <label class="form-label" for="username">Username</label>
+                <input type="text" id="username" name="username" class="form-input" data-trim data-input-guard="username" maxlength="50"
+                       value="<?= encode($username) ?>" placeholder="e.g. tech_daniel" required>
+                <?php err('username'); ?>
+            </div>
+
+            <div class="form-row">
+                <label class="form-label" for="email">Email Address</label>
+                <input type="email" id="email" name="email" class="form-input" data-trim data-input-guard="email" maxlength="100"
+                       value="<?= encode($email) ?>" placeholder="e.g. daniel@pistonpro.com" required>
+                <?php err('email'); ?>
+            </div>
+
+            <div class="form-row">
+                <label class="form-label" for="phone">Phone Number</label>
+                <input type="text" id="phone" name="phone" class="form-input" data-trim data-input-guard="phone" inputmode="numeric" maxlength="13"
+                       value="<?= encode($phone) ?>" placeholder="e.g. 016-2233445" required>
+                <?php err('phone'); ?>
+            </div>
+
+            <div class="form-row">
+                <label class="form-label" for="password">Initial Password</label>
+                <div class="password-field">
+                    <input type="password" id="password" name="password" class="form-input"
+                           placeholder="Min 8 chars, upper + lower + digit" required>
+                    <button type="button" class="password-toggle-btn" aria-label="Show password">
+                        <i class="fa-regular fa-eye"></i>
+                    </button>
+                </div>
+                <?php err('password'); ?>
+            </div>
+
+            <div class="form-row">
+                <label class="form-label" for="confirm">Confirm Password</label>
+                <div class="password-field">
+                    <input type="password" id="confirm" name="confirm" class="form-input" required>
+                    <button type="button" class="password-toggle-btn" aria-label="Show password">
+                        <i class="fa-regular fa-eye"></i>
+                    </button>
+                </div>
+                <?php err('confirm'); ?>
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" class="btn btn-glass btn-sm" data-close-modal="createTechModal">Cancel</button>
+                <button type="submit" class="btn btn-primary btn-sm">Create Technician Account</button>
+            </div>
+        </form>
     </div>
 </div>
 

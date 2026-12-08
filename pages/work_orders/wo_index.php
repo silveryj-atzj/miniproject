@@ -395,6 +395,36 @@ require __DIR__ . '/../_header.php';
 ?>
 
 <div class="dashboard-container">
+<style>
+    .plate-hover-wrap {
+        position: relative;
+        display: inline-block;
+        cursor: help;
+    }
+    .plate-hover-tip {
+        position: absolute;
+        left: 0;
+        bottom: calc(100% + 6px);
+        background: #181818;
+        color: #fff;
+        border: 1px solid rgba(255, 188, 13, 0.55);
+        border-radius: 6px;
+        padding: 5px 10px;
+        font-size: 0.78rem;
+        font-weight: 600;
+        white-space: nowrap;
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.65);
+        opacity: 0;
+        pointer-events: none;
+        transform: translateY(4px);
+        transition: opacity 0.15s ease, transform 0.15s ease;
+        z-index: 40;
+    }
+    .plate-hover-wrap:hover .plate-hover-tip {
+        opacity: 1;
+        transform: translateY(0);
+    }
+</style>
     <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px; margin-bottom: 22px;">
         <div>
             <p class="hero-eyebrow" style="margin-bottom: 4px;">WORK ORDER &amp; SERVICE TRACKING</p>
@@ -481,19 +511,40 @@ require __DIR__ . '/../_header.php';
                 <?php endif; ?>
             </div>
             <div class="form-row">
-                <label class="form-label" for="bookServiceScope">Desired Service Scope *</label>
-                <input type="text" class="form-input" id="bookServiceScope" name="service_scope" required maxlength="255" placeholder="e.g. Full Synthetic Oil Change, Brake Inspection & Alignment">
+                <label class="form-label" for="bookServiceSearch">Search Issue / Service Type</label>
+                <input type="text" class="form-input" id="bookServiceSearch" placeholder="Type a problem (e.g. brake noise, aircond hot, oil)..." autocomplete="off">
+                <div class="input-hint" id="bookServiceMatchHint">Type to filter common issues automatically, or select from the list below.</div>
+            </div>
+            <div class="form-row">
+                <label class="form-label" for="bookServiceSelect">Desired Service Scope *</label>
+                <select class="form-input" id="bookServiceSelect" required>
+                    <option value="">Loading common services...</option>
+                </select>
+                <input type="hidden" id="bookServiceScope" name="service_scope" value="">
             </div>
             <div class="form-grid-2">
                 <div class="form-row">
-                    <label class="form-label" for="bookSlotInput">Preferred Appointment Slot *</label>
-                    <input type="datetime-local" class="form-input" id="bookSlotInput" name="preferred_slot" required value="<?= date('Y-m-d\TH:i', strtotime('+2 hours')) ?>">
+                    <label class="form-label" for="bookDateInput">Appointment Date *</label>
+                    <input type="date" class="form-input" id="bookDateInput" min="<?= date('Y-m-d') ?>" value="<?= date('Y-m-d') ?>" required>
                 </div>
                 <div class="form-row">
-                    <label class="form-label" for="bookEstHours">Est. Duration (Hours)</label>
-                    <input type="number" step="0.5" min="0.5" max="24" class="form-input" id="bookEstHours" name="estimated_hours" value="1.5">
+                    <label class="form-label" for="bookTimeSelect">Time Slot *</label>
+                    <select class="form-input" id="bookTimeSelect" required>
+                        <?php
+                            for ($mins = 8 * 60; $mins <= 17 * 60; $mins += 30) {
+                                $hh = str_pad((string) floor($mins / 60), 2, '0', STR_PAD_LEFT);
+                                $mm = str_pad((string) ($mins % 60), 2, '0', STR_PAD_LEFT);
+                                $val = "{$hh}:{$mm}";
+                                $disp = date('h:i A', strtotime($val));
+                                $sel = $val === '10:00' ? ' selected' : '';
+                                echo "<option value=\"{$val}\"{$sel}>{$disp}</option>";
+                            }
+                        ?>
+                    </select>
                 </div>
             </div>
+            <input type="hidden" id="bookSlotInput" name="preferred_slot" value="">
+            <input type="hidden" id="bookEstHours" name="estimated_hours" value="1.5">
             <div class="modal-footer">
                 <button type="button" class="btn btn-glass btn-sm" data-close-modal="bookServiceModal">Cancel</button>
                 <button type="submit" class="btn btn-primary btn-sm" <?= !$myVehicles ? 'disabled' : '' ?>>Submit Booking</button>
@@ -634,10 +685,18 @@ require __DIR__ . '/../_header.php';
     }
 
     function statusBadgeClass(st) {
-        if (st === 'Pending') return 'status-open-job';
-        if (st === 'Ready for Pickup' || st === 'Completed') return 'status-available';
-        if (st === 'Cancelled') return 'status-open-job';
-        return 'status-progress';
+        const map = {
+            'Pending': 'stage-pending',
+            'Checked In': 'stage-checked-in',
+            'In Diagnostics': 'stage-diagnostics',
+            'Awaiting Approval': 'stage-approval',
+            'In Repair': 'stage-in-repair',
+            'Quality Check': 'stage-qc',
+            'Ready for Pickup': 'stage-ready',
+            'Completed': 'stage-completed',
+            'Cancelled': 'stage-cancelled'
+        };
+        return map[st] || 'stage-in-repair';
     }
 
     function populateBaySelect($sel, preferredId) {
@@ -695,7 +754,10 @@ require __DIR__ . '/../_header.php';
         }
 
         const html = orders.map(o => {
-            const vehTitle = o.Make ? `${o.Make} ${o.Model}` : 'Walk-In / Unlinked';
+            const vehTitle = o.Make ? `${o.Make} ${o.Model}${o.Year ? ' (' + o.Year + ')' : ''}` : 'Walk-In / Unlinked';
+            const vehCell = isCustomer
+                ? `<span class="plate-hover-wrap"><span class="plate-tag">${esc(o.LicensePlate)}</span><span class="plate-hover-tip">${esc(vehTitle)}</span></span>`
+                : `<span class="plate-tag">${esc(o.LicensePlate)}</span> <strong>${esc(vehTitle)}</strong>`;
             const bayText = o.BayID
                 ? `<span class="bay-chip">${esc(o.BayID)}</span> ${esc(o.BayName || '')}`
                 : (o.SuggestedBay ? `<span class="text-muted">Suggested: ${esc(o.SuggestedBay)}</span>` : '<span class="text-muted">Unassigned</span>');
@@ -729,7 +791,7 @@ require __DIR__ . '/../_header.php';
                         ${Number(o.IsWalkIn) === 1 ? '<div class="text-muted" style="font-size:0.74rem; margin-top:3px;">Walk-In</div>' : ''}
                     </td>
                     <td>
-                        <span class="plate-tag">${esc(o.LicensePlate)}</span> <strong>${esc(vehTitle)}</strong>
+                        ${vehCell}
                         <div class="text-muted" style="font-size:0.78rem; margin-top:3px;">${esc(o.CustomerName)} &bull; ${esc(o.CustomerPhone)}</div>
                     </td>
                     <td>
@@ -777,7 +839,68 @@ require __DIR__ . '/../_header.php';
 
     $('#refreshWoBtn').on('click', fetchOrders);
 
+    function loadServiceScopeOptions(q, autoSelectBest) {
+        $.getJSON('/api/work_orders/live.php?service_q=' + encodeURIComponent(q || ''), function (res) {
+            if (res.status !== 'success') return;
+            const list = res.services || [];
+            let opts = '<option value="">-- Select a service or issue --</option>';
+            opts += list.map(item => {
+                const val = item.isOther ? '__OTHER__' : item.label;
+                const txt = item.isOther ? 'Other' : `${item.label} (~${item.hours}h)`;
+                return `<option value="${esc(val)}" data-hours="${esc(item.hours)}">${esc(txt)}</option>`;
+            }).join('');
+            $('#bookServiceSelect').html(opts);
+
+            if (autoSelectBest && q.trim() !== '') {
+                const firstReal = list.find(x => !x.isOther);
+                if (firstReal) {
+                    $('#bookServiceSelect').val(firstReal.label).trigger('change');
+                    $('#bookServiceMatchHint').text(`Best match selected (${list.length - 1} found).`).css('color', '#4ade80');
+                } else {
+                    $('#bookServiceSelect').val('__OTHER__').trigger('change');
+                    $('#bookServiceMatchHint').text('No preset match found — "Other" selected.').css('color', '#fb923c');
+                }
+            } else {
+                $('#bookServiceMatchHint').text('Type to filter common issues automatically, or select from the list below.').css('color', '');
+            }
+        });
+    }
+
+    let serviceSearchTimer = null;
+    $('#bookServiceSearch').on('input', function () {
+        const q = $(this).val();
+        clearTimeout(serviceSearchTimer);
+        serviceSearchTimer = setTimeout(() => loadServiceScopeOptions(q, true), 200);
+    });
+
+    $('#bookServiceSelect').on('change', function () {
+        const val = $(this).val();
+        const hrs = $(this).find('option:selected').data('hours');
+        if (val === '__OTHER__') {
+            const typed = $('#bookServiceSearch').val().trim();
+            $('#bookServiceScope').val(typed !== '' ? typed : 'Other');
+        } else {
+            $('#bookServiceScope').val(val);
+            if (hrs) {
+                $('#bookEstHours').val(hrs);
+            }
+        }
+    });
+
+    function syncBookSlotValue() {
+        const d = $('#bookDateInput').val();
+        const t = $('#bookTimeSelect').val();
+        $('#bookSlotInput').val(d && t ? `${d}T${t}` : '');
+    }
+
+    $('#bookDateInput, #bookTimeSelect').on('change', syncBookSlotValue);
+
     $('#openBookServiceBtn').on('click', function () {
+        $('#bookServiceSearch').val('');
+        $('#bookServiceScope').val('');
+        $('#bookEstHours').val('1.5');
+        syncBookSlotValue();
+        loadServiceScopeOptions('', false);
         $('#bookServiceModal').prop('hidden', false);
     });
 
@@ -847,6 +970,7 @@ require __DIR__ . '/../_header.php';
 
     $('#bookServiceForm').on('submit', function (e) {
         e.preventDefault();
+        syncBookSlotValue();
         postWoAction($(this).serialize(), $(this).find('button[type=submit]')).done(res => {
             if (res.status === 'success') {
                 $('#bookServiceModal').prop('hidden', true);

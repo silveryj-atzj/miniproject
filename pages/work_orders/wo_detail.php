@@ -458,10 +458,7 @@ require __DIR__ . '/../_header.php';
             </div>
         </div>
         <div style="display:flex; gap:10px; align-items:center;">
-            <span class="status-pill <?= $status === 'Cancelled' ? 'status-open-job' : ($isClosed || $status === 'Ready for Pickup' ? 'status-available' : 'status-progress') ?>"><?= encode($status) ?></span>
-            <a href="/pages/work_orders/track.php?id=<?= urlencode($wo->WorkOrderID) ?>" class="btn btn-glass btn-sm">
-                <i class="fa-solid fa-eye"></i> Customer View
-            </a>
+            <span class="status-pill <?= wo_stage_badge_class($status) ?>"><?= encode($status) ?></span>
         </div>
     </div>
 

@@ -87,6 +87,22 @@ function wo_next_stages(string $current): array
     return WO_FLOW_NEXT[$current] ?? [];
 }
 
+function wo_stage_badge_class(string $status): string
+{
+    return match ($status) {
+        'Pending'           => 'stage-pending',
+        'Checked In'        => 'stage-checked-in',
+        'In Diagnostics'    => 'stage-diagnostics',
+        'Awaiting Approval' => 'stage-approval',
+        'In Repair'         => 'stage-in-repair',
+        'Quality Check'     => 'stage-qc',
+        'Ready for Pickup'  => 'stage-ready',
+        'Completed'         => 'stage-completed',
+        'Cancelled'         => 'stage-cancelled',
+        default             => 'stage-in-repair',
+    };
+}
+
 /**
  * Only the assigned technician (or an Admin override) may modify a work order.
  */
