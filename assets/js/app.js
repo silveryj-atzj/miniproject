@@ -32,18 +32,35 @@ $(() => {
         }
     });
 
-    // Password show/hide toggle
+    // Password show/hide toggle (sync paired password + confirm fields in same form)
     $(document).on('click', '.password-toggle-btn', function () {
         const $btn   = $(this);
         const $input = $btn.closest('.password-field').find('input');
         if (!$input.length) return;
 
-        const show = $input.attr('type') === 'password';
-        $input.attr('type', show ? 'text' : 'password');
-        $btn.attr('aria-label', show ? 'Hide password' : 'Show password');
-        $btn.find('i')
-            .toggleClass('fa-eye', !show)
-            .toggleClass('fa-eye-slash', show);
+        const show     = $input.attr('type') === 'password';
+        const nextType = show ? 'text' : 'password';
+        const name     = $input.attr('name') || '';
+        const $form    = $btn.closest('form');
+
+        let $targets = $input;
+        if ($form.length && (name === 'password' || name === 'confirm')) {
+            const $paired = $form.find('input[name="password"], input[name="confirm"]');
+            if ($paired.length) $targets = $paired;
+        } else if ($form.length && (name === 'new_password' || name === 'confirm_password')) {
+            const $paired = $form.find('input[name="new_password"], input[name="confirm_password"]');
+            if ($paired.length) $targets = $paired;
+        }
+
+        $targets.each(function () {
+            const $fieldInput = $(this);
+            const $fieldBtn   = $fieldInput.closest('.password-field').find('.password-toggle-btn');
+            $fieldInput.attr('type', nextType);
+            $fieldBtn.attr('aria-label', show ? 'Hide password' : 'Show password');
+            $fieldBtn.find('i')
+                .toggleClass('fa-eye', !show)
+                .toggleClass('fa-eye-slash', show);
+        });
     });
 
     // Uppercase input formatter preserving caret position
