@@ -186,10 +186,7 @@ require __DIR__ . '/../_header.php';
     <div class="section-header">
         <div class="section-heading">
             <h1 class="section-title">USER ACCOUNT MANAGEMENT</h1>
-            <p class="section-subtitle">
-                Provision technician accounts and inspect registered users.
-                <em>(Audit Policy: Admins cannot edit or delete user profiles, but may reactivate deactivated accounts.)</em>
-            </p>
+           
         </div>
 
         <div class="filter-bar" id="userRoleFilter">
