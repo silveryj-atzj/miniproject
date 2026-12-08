@@ -2794,3 +2794,15 @@ html,
 .bay-active-box.stage-qc          { background: rgba(45, 212, 191, 0.08); border-color: rgba(45, 212, 191, 0.35); color: var(--text-primary); }
 .bay-active-box.stage-ready       { background: rgba(74, 222, 128, 0.08); border-color: rgba(74, 222, 128, 0.35); color: var(--text-primary); }
 .bay-active-box.stage-completed   { background: rgba(16, 185, 129, 0.08); border-color: rgba(16, 185, 129, 0.4); color: var(--text-primary); }
+
+input[type="date"],
+input[type="datetime-local"],
+input[type="time"] {
+    color-scheme: dark;
+}
+input[type="date"]::-webkit-calendar-picker-indicator,
+input[type="datetime-local"]::-webkit-calendar-picker-indicator,
+input[type="time"]::-webkit-calendar-picker-indicator {
+    cursor: pointer;
+    opacity: 0.9;
+}

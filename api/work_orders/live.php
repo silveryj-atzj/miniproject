@@ -10,8 +10,61 @@ auth('Admin', 'Technician', 'Customer');
 $isCustomer = strcasecmp($_user->Role, 'Customer') === 0;
 $woId       = get('id', '');
 $lookupPlate = strtoupper(get('lookup_plate', ''));
+$serviceQ    = trim(get('service_q', ''));
 
 try {
+    if (isset($_GET['service_q'])) {
+        $catalog = [
+            ['label' => 'Engine Oil & Filter Change (Full Synthetic)',      'hours' => 1.0, 'kw' => 'oil change maintenance periodic engine filter hitam'],
+            ['label' => 'Brake Pad & Rotor Inspection / Replacement',       'hours' => 1.5, 'kw' => 'brake squeak squeaking noise grinding pad disc stop'],
+            ['label' => '4-Wheel Laser Alignment & Tyre Balancing',         'hours' => 1.5, 'kw' => 'alignment pulling steering vibration tyre tire wheel'],
+            ['label' => 'Battery, Alternator & Starting System Check',      'hours' => 1.0, 'kw' => 'battery dead cannot start crank alternator electrical'],
+            ['label' => 'Air-Cond Cooling & Gas Refill Service',            'hours' => 1.5, 'kw' => 'aircond aircon ac hot warm cooling compressor gas'],
+            ['label' => 'OBD-II Check Engine Light Diagnostics',            'hours' => 1.0, 'kw' => 'check engine light warning obd scan misfire diagnostic'],
+            ['label' => 'Suspension, Absorber & Undercarriage Check',       'hours' => 2.0, 'kw' => 'knocking bump noise suspension absorber lower arm'],
+            ['label' => 'Coolant Flush & Overheating Inspection',           'hours' => 1.5, 'kw' => 'overheat temperature hot coolant radiator leak'],
+            ['label' => 'Transmission Fluid (ATF / CVT) Service',           'hours' => 1.5, 'kw' => 'gearbox transmission atf cvt jerk shifting'],
+            ['label' => 'Tyre Puncture Repair / Replacement',               'hours' => 1.0, 'kw' => 'tyre tire flat puncture leak pressure'],
+            ['label' => 'Spark Plug & Ignition Tune-Up',                    'hours' => 1.5, 'kw' => 'spark plug rough idle fuel consumption vibration ignition'],
+            ['label' => 'Pre-Trip / Periodic Multi-Point Safety Inspection','hours' => 1.0, 'kw' => 'inspection safety trip general checkup routine'],
+        ];
+
+        $qLow = strtolower($serviceQ);
+        $terms = $qLow === '' ? [] : preg_split('/\s+/', $qLow, -1, PREG_SPLIT_NO_EMPTY);
+        $matched = [];
+
+        foreach ($catalog as $item) {
+            if (!$terms) {
+                $matched[] = ['label' => $item['label'], 'hours' => $item['hours'], 'score' => 1];
+                continue;
+            }
+            $hayLabel = strtolower($item['label']);
+            $hayKw    = strtolower($item['kw']);
+            $score    = 0;
+            foreach ($terms as $t) {
+                if (str_contains($hayLabel, $t)) {
+                    $score += 3;
+                }
+                if (str_contains($hayKw, $t)) {
+                    $score += 2;
+                }
+            }
+            if ($score > 0) {
+                $matched[] = ['label' => $item['label'], 'hours' => $item['hours'], 'score' => $score];
+            }
+        }
+
+        if ($terms) {
+            usort($matched, fn($a, $b) => $b['score'] <=> $a['score']);
+        }
+
+        $matched[] = ['label' => 'Other', 'hours' => 1.5, 'score' => 0, 'isOther' => true];
+
+        ajax_response('success', 'OK', [
+            'services' => $matched,
+        ]);
+    }
+
     if (!$isCustomer && $lookupPlate !== '') {
         $vStmt = $_db->prepare("
             SELECT v.VehicleID, v.LicensePlate, v.Make, v.Model, v.Year, v.CurrentMileage,

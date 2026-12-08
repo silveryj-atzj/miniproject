@@ -555,6 +555,24 @@ require __DIR__ . '/../_header.php';
         setTimeout(() => $('#liveBayFlash').empty(), 5000);
     }
 
+    function formatDurationMins(totalMins) {
+        const m = Math.max(0, Math.round(totalMins));
+        const h = Math.floor(m / 60);
+        const rem = m % 60;
+        if (h > 0 && rem > 0) return `${h}h ${rem}m`;
+        if (h > 0) return `${h}h`;
+        return `${rem}m`;
+    }
+
+    function formatRemainingEta(etaStr) {
+        if (!etaStr) return '';
+        const ts = new Date(String(etaStr).replace(' ', 'T')).getTime();
+        if (isNaN(ts)) return esc(etaStr);
+        const diffMins = Math.floor((ts - Date.now()) / 60000);
+        if (diffMins <= 0) return '';
+        return formatDurationMins(diffMins) + ' left';
+    }
+
     function stageClass(status) {
         const map = {
             'Pending': 'stage-pending',
@@ -644,6 +662,7 @@ require __DIR__ . '/../_header.php';
         const html = bays.map(b => {
             const wo = b.activeWorkOrder;
             const woStageCls = wo ? stageClass(wo.status) : '';
+            const remEta = wo ? formatRemainingEta(wo.eta) : '';
             const woHtml = wo ? `
                 <div class="bay-active-wrap">
                     <div class="bay-active-label" style="justify-content:flex-start; gap:8px;">
@@ -658,9 +677,9 @@ require __DIR__ . '/../_header.php';
                         <div class="text-muted">${esc(wo.serviceScope)}</div>
                         <div style="margin-top:6px; font-size:0.78rem;">
                             Tech: <strong>${esc(wo.techName)}</strong>
-                            ${wo.eta ? ` &bull; ETA: <strong>${esc(wo.eta)}</strong>` : ''}
+                            ${remEta ? ` &bull; <span title="Deadline: ${esc(wo.eta)}">Time Left: <strong style="color:#4ade80;">${esc(remEta)}</strong></span>` : ''}
                         </div>
-                        ${b.isOverrun ? `<div style="color:#f87171; font-weight:600; margin-top:4px;"><i class="fa-solid fa-clock"></i> Exceeded ETA by ${b.overrunMins} min!</div>` : ''}
+                        ${b.isOverrun ? `<div style="color:#f87171; font-weight:600; margin-top:4px;"><i class="fa-solid fa-clock"></i> Overdue by ${formatDurationMins(b.overrunMins)}</div>` : ''}
                     </a>
                 </div>
             ` : `<div class="text-muted" style="font-size:0.82rem; padding:6px 0;">No active vehicle on hoist.</div>`;
