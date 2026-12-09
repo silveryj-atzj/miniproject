@@ -176,7 +176,7 @@ if (is_post()) {
     /* ---------------- Attributes / ETA / bay / technician ---------------- */
     elseif ($action === 'update_attributes') {
         $serviceScope = post('service_scope');
-        $mileage      = post('intake_mileage');
+        $mileage      = normalize_mileage_input(post('intake_mileage'));
         $etaRaw       = post('estimated_completion_time');
         $newBayId     = post('bay_id');
         $newTechId    = post('technician_id');
@@ -578,7 +578,7 @@ require __DIR__ . '/../_header.php';
                 <div class="form-grid-2">
                     <div class="form-row">
                         <label class="form-label" for="attrMileage">Intake Mileage (km) *</label>
-                        <input type="text" class="form-input" id="attrMileage" name="intake_mileage" data-input-guard="mileage" inputmode="numeric" maxlength="6" value="<?= (int) $wo->IntakeMileage ?>" required>
+                        <input type="text" class="form-input" id="attrMileage" name="intake_mileage" data-input-guard="mileage" inputmode="numeric" maxlength="7" value="<?= number_format((int) $wo->IntakeMileage) ?>" required>
                         <?php if ($minMileage > 0): ?><div class="input-hint">Min: <?= number_format($minMileage) ?> km (last odometer)</div><?php endif; ?>
                     </div>
                     <div class="form-row">

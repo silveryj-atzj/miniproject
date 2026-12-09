@@ -321,6 +321,7 @@ $(() => {
             dir: state.dir,
             page: state.page,
             per_page: state.perPage,
+            _: Date.now(),
         }, (res) => {
             if (reqId !== latestUserReq) return;
 
@@ -977,9 +978,15 @@ $(() => {
             $dueDateInput.val(due.nextDueDate);
         }
         if (due.nextDueMileage) {
-            const currentMin = Number($('#next_due_mileage').attr('min') || 0);
+            const $dueKmInput = $('#next_due_mileage');
+            const currentMin  = typeof window.parseMileageNumber === 'function'
+                ? window.parseMileageNumber($dueKmInput.attr('min') || '0')
+                : Number(String($dueKmInput.attr('min') || '0').replace(/,/g, ''));
             if (Number(due.nextDueMileage) >= currentMin) {
-                $('#next_due_mileage').val(due.nextDueMileage);
+                const formatted = typeof window.formatMileageCommas === 'function'
+                    ? window.formatMileageCommas(due.nextDueMileage)
+                    : due.nextDueMileage;
+                $dueKmInput.val(formatted);
             }
         }
     }
@@ -988,16 +995,24 @@ $(() => {
         const km = Number(newMileage);
         if (Number.isNaN(km)) return;
 
+        const fmtKm = typeof window.formatMileageCommas === 'function'
+            ? window.formatMileageCommas(km)
+            : km.toLocaleString();
+
         $odoDisplay.text(`${km.toLocaleString()} km`);
-        $('#new_mileage').val(km);
-        $('#recorded_mileage').val(km);
+        $('#new_mileage').val(fmtKm);
+        $('#recorded_mileage').val(fmtKm);
 
         const $dueKm = $('#next_due_mileage');
         if ($dueKm.length) {
             $dueKm.attr('min', Math.min(999999, km + 1));
             $dueKm.attr('max', 999999);
-            if (Number($dueKm.val()) <= km) {
-                $dueKm.val(Math.min(999999, km + 5000));
+            const curDueKm = typeof window.parseMileageNumber === 'function'
+                ? window.parseMileageNumber($dueKm.val())
+                : Number(String($dueKm.val() || '').replace(/,/g, ''));
+            if (curDueKm <= km) {
+                const nextTarget = Math.min(999999, km + 5000);
+                $dueKm.val(typeof window.formatMileageCommas === 'function' ? window.formatMileageCommas(nextTarget) : nextTarget);
             }
         }
     }

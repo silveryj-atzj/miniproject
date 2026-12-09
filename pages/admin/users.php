@@ -62,7 +62,7 @@ if (is_post()) {
             ? "Account {$target->UserID} ({$target->Username}) has been reactivated."
             : "Account {$target->UserID} ({$target->Username}) has been deactivated.";
         if (is_ajax()) {
-            ajax_response('success', $okMsg, ['user_id' => $target->UserID, 'status' => $newStatus]);
+            ajax_response('success', $okMsg, ['user_id' => $target->UserID, 'account_status' => $newStatus]);
         }
         temp('success', $okMsg);
         redirect('/pages/admin/users.php');

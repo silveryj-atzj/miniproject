@@ -125,12 +125,12 @@ foreach ($dataRows as $entry) {
         continue;
     }
 
-    $plate   = strtoupper($cols[0]);
+    $plate   = normalize_license_plate($cols[0]);
     $vin     = strtoupper($cols[1]);
     $make    = $cols[2];
     $model   = $cols[3];
     $year    = $cols[4];
-    $mileage = $cols[5];
+    $mileage = normalize_mileage_input($cols[5]);
     $ownerId = strtoupper($cols[6]);
 
     $rowErrs = [];

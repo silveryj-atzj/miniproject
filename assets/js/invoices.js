@@ -288,7 +288,7 @@ $(function () {
     // Stop timers if modal is closed
     $(document).on('click', '[data-close-modal="settlePaymentModal"]', stopAllPaymentTimers);
     $('#settlePaymentModal').on('click', function (e) {
-        if (e.target === this) stopAllPaymentTimers();
+        if (e.target === this && window._pistonModalMousedownTarget === this) stopAllPaymentTimers();
     });
 
     // Method Tab Switcher
