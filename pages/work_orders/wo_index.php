@@ -399,7 +399,7 @@ require __DIR__ . '/../_header.php';
     .plate-hover-wrap {
         position: relative;
         display: inline-block;
-        cursor: help;
+        cursor: default;
     }
     .plate-hover-tip {
         position: absolute;
@@ -755,9 +755,7 @@ require __DIR__ . '/../_header.php';
 
         const html = orders.map(o => {
             const vehTitle = o.Make ? `${o.Make} ${o.Model}${o.Year ? ' (' + o.Year + ')' : ''}` : 'Walk-In / Unlinked';
-            const vehCell = isCustomer
-                ? `<span class="plate-hover-wrap"><span class="plate-tag">${esc(o.LicensePlate)}</span><span class="plate-hover-tip">${esc(vehTitle)}</span></span>`
-                : `<span class="plate-tag">${esc(o.LicensePlate)}</span> <strong>${esc(vehTitle)}</strong>`;
+            const vehCell = `<span class="plate-hover-wrap"><span class="plate-tag">${esc(o.LicensePlate)}</span><span class="plate-hover-tip">${esc(vehTitle)}</span></span>`;
             const bayText = o.BayID
                 ? `<span class="bay-chip">${esc(o.BayID)}</span> ${esc(o.BayName || '')}`
                 : (o.SuggestedBay ? `<span class="text-muted">Suggested: ${esc(o.SuggestedBay)}</span>` : '<span class="text-muted">Unassigned</span>');
