@@ -52,7 +52,7 @@ if ($isStaff) {
 
 $formOwnerId     = $vehicle->CustomerID;
 $formPlate       = $vehicle->LicensePlate;
-$formVin         = $vehicle->VIN;
+$formVin         = format_vin_display((string) $vehicle->VIN);
 $formMake        = $vehicle->Make;
 $formModel       = $vehicle->Model;
 $formYear        = (string) $vehicle->Year;
@@ -228,26 +228,59 @@ if (is_post()) {
             $_err['license_plate'] = 'This license plate is already used by another vehicle.';
         }
 
-        if ($vin === '' || !preg_match('/^[A-HJ-NPR-Z0-9]{17}$/', $vin)) {
-            $_err['vin'] = 'VIN must be 17 valid characters (A-Z excluding I, O, Q, and 0-9).';
-        } elseif (!is_unique($vin, 'VEHICLE', 'VIN', $vehicleId)) {
-            $_err['vin'] = 'This VIN is already used by another vehicle.';
-        }
+        $isNoVin              = is_no_vin($vin);
+        $isUnchangedLegacyVin = (!$isNoVin && strcasecmp($vin, (string) $vehicle->VIN) === 0 && !decode_vin_server($vin));
+        $storedVin            = (string) $vehicle->VIN;
 
-        $catalog           = vehicle_catalog();
-        $isLegacyUnchanged = ($make === $vehicle->Make && $model === $vehicle->Model);
-        if ($make === '' || strlen($make) > 50 || (!$isLegacyUnchanged && !isset($catalog[$make]))) {
-            $_err['make'] = 'Please select a valid brand from the catalog.';
-        }
-        if ($model === '' || strlen($model) > 50 || (!$isLegacyUnchanged && !isset($_err['make']) && !isset($catalog[$make][$model]))) {
-            $_err['model'] = 'Please select a valid model for the selected brand.';
-        }
+        if ($isNoVin) {
+            $storedVin         = storage_vin_for_vehicle('NO_VIN', $vehicleId);
+            $catalog           = vehicle_catalog();
+            $isLegacyUnchanged = ($make === $vehicle->Make && $model === $vehicle->Model);
+            if ($make === '' || strlen($make) > 50 || (!$isLegacyUnchanged && !isset($catalog[$make]))) {
+                $_err['make'] = 'Please select a valid brand from the catalog.';
+            }
+            if ($model === '' || strlen($model) > 50 || (!$isLegacyUnchanged && !isset($_err['make']) && !isset($catalog[$make][$model]))) {
+                $_err['model'] = 'Please select a valid model for the selected brand.';
+            }
 
-        [$minYear, $maxYear, $isModelSpecific] = vehicle_year_bounds($make, $model);
-        if (!ctype_digit($year) || (int) $year < $minYear || (int) $year > $maxYear) {
-            $_err['year'] = $isModelSpecific
-                ? "Year for {$make} {$model} must be between {$minYear} and {$maxYear}."
-                : "Year must be between {$minYear} and {$maxYear}.";
+            [$minYear, $maxYear, $isModelSpecific] = vehicle_year_bounds($make, $model);
+            if (!ctype_digit($year) || (int) $year < $minYear || (int) $year > $maxYear) {
+                $_err['year'] = $isModelSpecific
+                    ? "Year for {$make} {$model} must be between {$minYear} and {$maxYear}."
+                    : "Year must be between {$minYear} and {$maxYear}.";
+            }
+        } elseif ($isUnchangedLegacyVin) {
+            $storedVin = (string) $vehicle->VIN;
+            $make      = (string) $vehicle->Make;
+            $model     = (string) $vehicle->Model;
+            $year      = (string) $vehicle->Year;
+            $formMake  = $make;
+            $formModel = $model;
+            $formYear  = $year;
+        } else {
+            if ($vin === '' || !preg_match('/^[A-HJ-NPR-Z0-9]{17}$/', $vin)) {
+                $_err['vin'] = 'VIN must be 17 valid characters (A-Z excluding I, O, Q, and 0-9), or type NO_VIN for manual entry.';
+            } elseif (!is_unique($vin, 'VEHICLE', 'VIN', $vehicleId)) {
+                $_err['vin'] = 'This VIN is already used by another vehicle.';
+            } else {
+                $decoded = decode_vin_server($vin);
+                if (!$decoded || empty($decoded['make']) || empty($decoded['model']) || empty($decoded['year'])) {
+                    $_err['vin'] = 'VIN could not be matched to a valid vehicle (Brand, Model & Year). Enter a valid VIN or type NO_VIN to select manually.';
+                } else {
+                    $make  = (string) $decoded['make'];
+                    $model = (string) $decoded['model'];
+                    $year  = (string) $decoded['year'];
+                    $maxAllowedYear = (int) date('Y') + 2;
+                    if (strlen($make) > 50 || strlen($model) > 50 || !ctype_digit($year) || (int) $year < 1900 || (int) $year > $maxAllowedYear) {
+                        $_err['vin'] = 'Decoded VIN vehicle metadata is invalid. Please type NO_VIN to select manually.';
+                    } else {
+                        $storedVin = $vin;
+                        $formMake  = $make;
+                        $formModel = $model;
+                        $formYear  = $year;
+                    }
+                }
+            }
         }
 
         $chk = $_db->prepare("SELECT COUNT(*) FROM `USER` WHERE UserID = ? AND Role = 'Customer' AND AccountStatus = 'Active'");
@@ -270,7 +303,7 @@ if (is_post()) {
                     SET LicensePlate = ?, VIN = ?, Make = ?, Model = ?, Year = ?, CustomerID = ?
                     WHERE VehicleID = ?
                 ");
-                $upd->execute([$plate, $vin, $make, $model, (int) $year, $ownerId, $vehicleId]);
+                $upd->execute([$plate, $storedVin, $make, $model, (int) $year, $ownerId, $vehicleId]);
 
                 if (is_ajax()) {
                     $ownerStmt = $_db->prepare("SELECT Username FROM `USER` WHERE UserID = ?");
@@ -280,7 +313,7 @@ if (is_post()) {
                     ajax_response('success', 'Vehicle details and ownership updated.', [
                         'vehicle' => [
                             'plate'     => $plate,
-                            'vin'       => $vin,
+                            'vin'       => format_vin_display($storedVin),
                             'make'      => $make,
                             'model'     => $model,
                             'year'      => (int) $year,
@@ -764,7 +797,7 @@ require __DIR__ . '/../_header.php';
             </h1>
             <p class="section-subtitle">
                 ID: <strong class="text-cyan"><?= encode($vehicle->VehicleID) ?></strong>
-                &bull; VIN: <span id="vehicleVinText" style="font-family: monospace;"><?= encode($vehicle->VIN) ?></span>
+                &bull; VIN: <span id="vehicleVinText" style="font-family: monospace;"><?= encode(format_vin_display((string) $vehicle->VIN)) ?></span>
                 &bull; Owner: <strong id="vehicleOwnerText"><?= encode($vehicle->OwnerName) ?></strong>
                 <?php if ((int) $vehicle->IsActive === 0): ?>
                     &bull; <span class="status-pill status-danger">Archived</span>
@@ -937,12 +970,15 @@ require __DIR__ . '/../_header.php';
                         </div>
                     </div>
                     <div class="form-row">
-                        <label class="form-label" for="vin">VIN</label>
+                        <label class="form-label" for="vin">VIN (17 Characters or NO_VIN)</label>
                         <input type="text" id="vin" name="vin" class="form-input" maxlength="17" data-upper data-trim data-input-guard="vin" data-vin-decode
-                               value="<?= encode($formVin) ?>" required>
+                               value="<?= encode($formVin) ?>" placeholder="e.g. 1HGCM82633A004352 or NO_VIN" required>
                         <div class="vin-decode-box" hidden></div>
                         <?php err('vin'); ?>
                     </div>
+                    <p class="input-hint js-vin-lock-hint" style="margin-top: -6px; margin-bottom: 12px;">
+                        Brand, Model &amp; Year are locked to VIN decoding. Type <strong>NO_VIN</strong> above to select manually.
+                    </p>
                     <div class="form-grid-2">
                         <div class="form-row">
                             <label class="form-label" for="make">Brand (Make)</label>

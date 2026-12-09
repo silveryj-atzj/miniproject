@@ -831,7 +831,10 @@ $(() => {
             if (res.status === 'success') {
                 $form[0].reset();
                 $form.find('select[data-vehicle-make]').trigger('change');
-                $form.find('.vin-decode-box').prop('hidden', true).empty();
+                if (typeof window.setVehicleFieldsLocked === 'function') {
+                    window.setVehicleFieldsLocked($form, true);
+                }
+                $form.find('.vin-decode-box').removeClass('vin-decode-error vin-decode-manual').prop('hidden', true).empty();
                 clearFormHints($form);
                 $('#registerVehicleModal').prop('hidden', true);
                 showAjaxNotification('success', res.message || 'Vehicle registered.');
@@ -1041,6 +1044,9 @@ $(() => {
                             $updateVehicleForm.find('#license_plate')
                                 .val(res.vehicle.plate)
                                 .attr('data-orig', res.vehicle.plate);
+                        }
+                        if (res.vehicle.vin) {
+                            $updateVehicleForm.find('#vin').val(res.vehicle.vin);
                         }
                         if (res.vehicle.year) {
                             $('#service_date').attr('min', `${res.vehicle.year}-01-01`);

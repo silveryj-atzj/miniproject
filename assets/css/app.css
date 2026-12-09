@@ -2023,6 +2023,26 @@ textarea.form-input {
     color: var(--text-primary);
 }
 
+.vin-decode-box.vin-decode-error {
+    background-color: rgba(220, 53, 69, 0.14);
+    border-color: rgba(255, 68, 68, 0.45);
+    color: #fca5a5;
+}
+
+.vin-decode-box.vin-decode-manual {
+    background-color: rgba(74, 222, 128, 0.1);
+    border-color: rgba(74, 222, 128, 0.4);
+}
+
+.form-input.vin-locked-select {
+    opacity: 0.72;
+    background-color: #121212;
+    border-color: rgba(255, 255, 255, 0.14);
+    color: var(--text-secondary);
+    pointer-events: none;
+    cursor: not-allowed;
+}
+
 .vin-decode-inner {
     display: flex;
     align-items: center;

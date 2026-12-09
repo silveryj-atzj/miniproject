@@ -120,6 +120,7 @@ try {
 
 $todayTs = strtotime(date('Y-m-d'));
 foreach ($vehicles as $v) {
+    $v->VIN = format_vin_display((string) $v->VIN);
     if ($v->DueStatus) {
         $dueTs    = strtotime((string) $v->NextDueDate);
         $diffDays = (int) floor(($dueTs - $todayTs) / 86400);
