@@ -257,6 +257,9 @@ if (is_post()) {
         }
 
         if ($_err) {
+            if (!empty($_err['license_plate'])) {
+                $formPlate = $vehicle->LicensePlate;
+            }
             if (is_ajax()) {
                 ajax_response('error', 'Please fix the highlighted errors.', ['errors' => $_err]);
             }
@@ -317,6 +320,9 @@ if (is_post()) {
         }
 
         if ($_err) {
+            if (!empty($_err['license_plate'])) {
+                $formPlate = $vehicle->LicensePlate;
+            }
             if (is_ajax()) {
                 ajax_response('error', 'Please fix the highlighted errors.', ['errors' => $_err]);
             }
@@ -542,6 +548,9 @@ if (is_post()) {
         }
 
         if ($_err) {
+            if (!empty($_err['license_plate'])) {
+                $formPlate = $vehicle->LicensePlate;
+            }
             if (is_ajax()) {
                 ajax_response('error', 'Please fix the highlighted errors.', ['errors' => $_err]);
             }
@@ -915,6 +924,7 @@ require __DIR__ . '/../_header.php';
                         <div class="form-row">
                             <label class="form-label" for="license_plate">License Plate</label>
                             <input type="text" id="license_plate" name="license_plate" class="form-input" data-upper data-trim data-input-guard="plate" maxlength="15"
+                                   data-orig="<?= encode($vehicle->LicensePlate) ?>"
                                    value="<?= encode($formPlate) ?>" required>
                             <?php err('license_plate'); ?>
                         </div>

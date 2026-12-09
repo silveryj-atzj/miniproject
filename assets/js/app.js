@@ -432,6 +432,10 @@ $(() => {
         }
     });
 
+    $(document).on('input', '.form-input.is-invalid', function () {
+        $(this).removeClass('is-invalid');
+    });
+
     $(document).on('blur', '[data-input-guard]', function () {
         clearShakeState(this);
     });
@@ -1134,7 +1138,7 @@ $(() => {
     $(document).on('reset', 'form', function () {
         const $form = $(this);
         setTimeout(() => {
-            $form.find('.input-shake').removeClass('input-shake');
+            $form.find('.input-shake, .is-invalid').removeClass('input-shake is-invalid');
             $form.find('.vin-decode-box').prop('hidden', true).empty();
             const $makeSelect = $form.find('select[data-vehicle-make]');
             if ($makeSelect.length) {

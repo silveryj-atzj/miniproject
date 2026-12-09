@@ -1037,6 +1037,11 @@ $(() => {
                         $('#vehicleTitleHeading').text(`${res.vehicle.plate} \u2022 ${res.vehicle.make} ${res.vehicle.model}`);
                         $('#vehicleVinText').text(res.vehicle.vin);
                         $('#vehicleOwnerText').text(res.vehicle.ownerName);
+                        if (res.vehicle.plate) {
+                            $updateVehicleForm.find('#license_plate')
+                                .val(res.vehicle.plate)
+                                .attr('data-orig', res.vehicle.plate);
+                        }
                         if (res.vehicle.year) {
                             $('#service_date').attr('min', `${res.vehicle.year}-01-01`);
                         }
@@ -1045,6 +1050,13 @@ $(() => {
                     showAjaxNotification('success', res.message || 'Vehicle updated.');
                 } else {
                     handleAjaxResponseError(res, $updateVehicleForm, 'Failed to update vehicle.');
+                    if (res && res.errors && res.errors.license_plate) {
+                        const $plateInput = $updateVehicleForm.find('#license_plate');
+                        const origPlate   = $plateInput.attr('data-orig');
+                        if (origPlate) {
+                            $plateInput.val(origPlate);
+                        }
+                    }
                 }
             }).fail((xhr) => {
                 handleAjaxNetworkFail(xhr, 'Network error while updating vehicle.');
