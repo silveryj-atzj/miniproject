@@ -28,12 +28,12 @@ if ($isStaff) {
 
 
 if (is_post()) {
-    $plate   = strtoupper(post('license_plate'));
+    $plate   = normalize_license_plate(post('license_plate'));
     $vin     = strtoupper(post('vin'));
     $make    = post('make');
     $model   = post('model');
     $year    = post('year');
-    $mileage = post('current_mileage');
+    $mileage = normalize_mileage_input(post('current_mileage'));
     $ownerId = $isCustomer ? $_user->UserID : post('customer_id');
 
     if ($plate === '') {
@@ -355,8 +355,8 @@ require __DIR__ . '/../_header.php';
                 <div class="form-row">
                     <label class="form-label" for="current_mileage">Mileage (km, max <?= number_format(MAX_VEHICLE_MILEAGE) ?>)</label>
                     <input type="text" inputmode="numeric" id="current_mileage" name="current_mileage" class="form-input"
-                           maxlength="6" data-trim data-input-guard="mileage"
-                           value="<?= encode($mileage) ?>" placeholder="e.g. 15000" required>
+                           maxlength="7" data-trim data-input-guard="mileage"
+                           value="<?= encode($mileage !== '' && ctype_digit((string) $mileage) ? number_format((int) $mileage) : $mileage) ?>" placeholder="e.g. 15,000" required>
                     <?php err('current_mileage'); ?>
                 </div>
             </div>

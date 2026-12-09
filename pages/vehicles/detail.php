@@ -208,7 +208,7 @@ if (is_post()) {
 
     
     if ($action === 'update_vehicle') {
-        $plate   = strtoupper(post('license_plate'));
+        $plate   = normalize_license_plate(post('license_plate'));
         $vin     = strtoupper(post('vin'));
         $make    = post('make');
         $model   = post('model');
@@ -299,7 +299,7 @@ if (is_post()) {
 
     
     elseif ($action === 'correct_odometer') {
-        $newMileage     = post('new_mileage');
+        $newMileage     = normalize_mileage_input(post('new_mileage'));
         $reason         = post('reason');
         $formNewMileage = $newMileage;
         $formReason     = $reason;
@@ -372,7 +372,7 @@ if (is_post()) {
     
     elseif ($action === 'add_service_record') {
         $serviceDate     = post('service_date');
-        $recordedMileage = post('recorded_mileage');
+        $recordedMileage = normalize_mileage_input(post('recorded_mileage'));
         $summary         = post('service_summary');
         $docUrl          = null;
         $savedFilePath   = null;
@@ -522,7 +522,7 @@ if (is_post()) {
     elseif ($action === 'override_due') {
         $scheduleId     = post('schedule_id');
         $dueDate        = post('next_due_date');
-        $dueMileage     = post('next_due_mileage');
+        $dueMileage     = normalize_mileage_input(post('next_due_mileage'));
         $formDueDate    = $dueDate;
         $formDueMileage = $dueMileage;
 
@@ -843,10 +843,11 @@ require __DIR__ . '/../_header.php';
                         </div>
                         <div class="form-row">
                             <label class="form-label" for="next_due_mileage">Override Mileage (km, max <?= number_format(MAX_VEHICLE_MILEAGE) ?>)</label>
+                            <?php $rawDueKm = $formDueMileage ?? ($dueData['hasDue'] && (int) $dueData['nextDueMileage'] > (int) $vehicle->CurrentMileage ? min(MAX_VEHICLE_MILEAGE, (int) $dueData['nextDueMileage']) : min(MAX_VEHICLE_MILEAGE, (int) $vehicle->CurrentMileage + 5000)); ?>
                             <input type="text" inputmode="numeric" id="next_due_mileage" name="next_due_mileage" class="form-input"
-                                   maxlength="6" data-trim data-input-guard="mileage"
+                                   maxlength="7" data-trim data-input-guard="mileage"
                                    min="<?= (int) $vehicle->CurrentMileage + 1 ?>" max="<?= MAX_VEHICLE_MILEAGE ?>"
-                                   value="<?= encode($formDueMileage ?? ($dueData['hasDue'] && (int) $dueData['nextDueMileage'] > (int) $vehicle->CurrentMileage ? min(MAX_VEHICLE_MILEAGE, (int) $dueData['nextDueMileage']) : min(MAX_VEHICLE_MILEAGE, (int) $vehicle->CurrentMileage + 5000))) ?>" required>
+                                   value="<?= encode(ctype_digit((string) $rawDueKm) || is_int($rawDueKm) ? number_format((int) $rawDueKm) : $rawDueKm) ?>" required>
                             <?php err('next_due_mileage'); ?>
                         </div>
                     </div>
@@ -867,8 +868,8 @@ require __DIR__ . '/../_header.php';
                     <div class="form-row">
                         <label class="form-label" for="new_mileage">Correct / Update Mileage (km, max <?= number_format(MAX_VEHICLE_MILEAGE) ?>)</label>
                         <input type="text" inputmode="numeric" id="new_mileage" name="new_mileage" class="form-input"
-                               maxlength="6" data-trim data-input-guard="mileage"
-                               value="<?= encode($formNewMileage) ?>" required>
+                               maxlength="7" data-trim data-input-guard="mileage"
+                               value="<?= encode(ctype_digit((string) $formNewMileage) ? number_format((int) $formNewMileage) : $formNewMileage) ?>" required>
                         <?php err('new_mileage'); ?>
                     </div>
                     <div class="form-row">
@@ -972,8 +973,8 @@ require __DIR__ . '/../_header.php';
                         <div class="form-row">
                             <label class="form-label" for="recorded_mileage">Recorded Mileage (km, max <?= number_format(MAX_VEHICLE_MILEAGE) ?>)</label>
                             <input type="text" inputmode="numeric" id="recorded_mileage" name="recorded_mileage" class="form-input"
-                                   maxlength="6" data-trim data-input-guard="mileage"
-                                   value="<?= encode($formRecMileage) ?>" required>
+                                   maxlength="7" data-trim data-input-guard="mileage"
+                                   value="<?= encode(ctype_digit((string) $formRecMileage) ? number_format((int) $formRecMileage) : $formRecMileage) ?>" required>
                             <?php err('recorded_mileage'); ?>
                         </div>
                     </div>
@@ -999,12 +1000,6 @@ require __DIR__ . '/../_header.php';
                                 <div class="dropzone-meta">
                                     <span class="dropzone-filename"></span>
                                     <div class="rotate-toolbar">
-                                        <button type="button" class="btn btn-glass btn-sm js-rotate-left" title="Rotate 90° left">
-                                            <i class="fa-solid fa-rotate-left"></i> -90&deg;
-                                        </button>
-                                        <button type="button" class="btn btn-glass btn-sm js-rotate-right" title="Rotate 90° right">
-                                            <i class="fa-solid fa-rotate-right"></i> +90&deg;
-                                        </button>
                                         <button type="button" class="btn btn-glass btn-sm js-clear-dropzone">Clear</button>
                                     </div>
                                 </div>

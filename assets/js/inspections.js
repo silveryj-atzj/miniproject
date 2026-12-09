@@ -581,7 +581,7 @@ $(() => {
         $('#untickKeepBtn, #untickCancelX').on('click', cancelPendingUntick);
 
         $untickModal.on('click', function (e) {
-            if (e.target === this) cancelPendingUntick();
+            if (e.target === this && window._pistonModalMousedownTarget === this) cancelPendingUntick();
         });
 
         $(document).on('keydown', (e) => {

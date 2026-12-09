@@ -21,6 +21,9 @@ if (!is_admin()) {
 
 $field     = get('field', '');
 $value     = strtoupper(get('value', ''));
+if ($field === 'license_plate' && $value !== '') {
+    $value = normalize_license_plate($value);
+}
 $excludeId = get('exclude_id', '');
 
 $fieldMap = [

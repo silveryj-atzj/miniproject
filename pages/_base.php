@@ -545,6 +545,20 @@ function encode(mixed $value): string
     return htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }
 
+function normalize_mileage_input(string $raw): string
+{
+    return str_replace(',', '', trim($raw));
+}
+
+function normalize_license_plate(string $raw): string
+{
+    $plate = preg_replace('/\s+/', ' ', strtoupper(trim($raw))) ?? '';
+    if (preg_match('/^([A-Z]{3})(\d{4})$/', $plate, $m)) {
+        return $m[1] . ' ' . $m[2];
+    }
+    return $plate;
+}
+
 function temp(string $key, mixed $value = null)
 {
     if ($value !== null) {

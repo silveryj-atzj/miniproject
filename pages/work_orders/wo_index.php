@@ -133,7 +133,7 @@ if (is_post()) {
     } elseif ($action === 'claim_booking' && $isStaff) {
         $woId          = post('work_order_id');
         $bayId         = post('bay_id');
-        $intakeMileage = post('intake_mileage');
+        $intakeMileage = normalize_mileage_input(post('intake_mileage'));
         $estHours      = post('estimated_hours', '2.00');
         $custName      = post('customer_name');
         $custPhone     = post('customer_phone');
@@ -239,8 +239,8 @@ if (is_post()) {
         $custName      = post('customer_name');
         $custPhone     = post('customer_phone');
         $custEmail     = post('customer_email');
-        $plate         = strtoupper(post('license_plate'));
-        $intakeMileage = post('intake_mileage');
+        $plate         = normalize_license_plate(post('license_plate'));
+        $intakeMileage = normalize_mileage_input(post('intake_mileage'));
         $serviceScope  = post('service_scope');
         $bayId         = post('bay_id');
         $estHours      = post('estimated_hours', '2.00');
@@ -578,7 +578,7 @@ require __DIR__ . '/../_header.php';
                 </div>
                 <div class="form-row">
                     <label class="form-label" for="claimMileage">Intake Mileage (km) *</label>
-                    <input type="text" class="form-input" id="claimMileage" name="intake_mileage" data-input-guard="mileage" inputmode="numeric" maxlength="6" required>
+                    <input type="text" class="form-input" id="claimMileage" name="intake_mileage" data-input-guard="mileage" inputmode="numeric" maxlength="7" required>
                 </div>
                 <div class="form-row">
                     <label class="form-label" for="claimBaySelect">Assign Available Bay *</label>
@@ -628,7 +628,7 @@ require __DIR__ . '/../_header.php';
                 </div>
                 <div class="form-row">
                     <label class="form-label" for="walkInMileage">Intake Mileage (km) *</label>
-                    <input type="text" class="form-input" id="walkInMileage" name="intake_mileage" required data-input-guard="mileage" inputmode="numeric" maxlength="6" value="0">
+                    <input type="text" class="form-input" id="walkInMileage" name="intake_mileage" required data-input-guard="mileage" inputmode="numeric" maxlength="7" value="0">
                 </div>
                 <div class="form-row">
                     <label class="form-label" for="walkInName">Customer Full Name *</label>
@@ -931,7 +931,7 @@ require __DIR__ . '/../_header.php';
                     $('#walkInName').val(v.CustomerName || '');
                     $('#walkInPhone').val(v.CustomerPhone || '').trigger('input');
                     $('#walkInEmail').val(v.CustomerEmail || '');
-                    $('#walkInMileage').val(v.CurrentMileage ?? 0);
+                    $('#walkInMileage').val(window.formatMileageCommas ? window.formatMileageCommas(v.CurrentMileage ?? 0) : (v.CurrentMileage ?? 0));
                     $('#walkInQuickCustomer').val(v.CustomerID || '');
                     $('#walkInPlateLookupHint')
                         .text(`Matched: ${v.Make} ${v.Model} (${v.Year}) • Owner: ${v.CustomerName}`)
@@ -954,7 +954,7 @@ require __DIR__ . '/../_header.php';
         $('#claimCustName').val(o.CustomerName);
         $('#claimCustPhone').val(o.CustomerPhone);
         $('#claimCustEmail').val(o.CustomerEmail);
-        $('#claimMileage').val(o.IntakeMileage);
+        $('#claimMileage').val(window.formatMileageCommas ? window.formatMileageCommas(o.IntakeMileage ?? 0) : o.IntakeMileage);
         $('#claimEstHours').val(o.EstimatedHours || '2.0');
         populateBaySelect($('#claimBaySelect'), o.SuggestedBayId || '');
         $('#claimBookingModal').prop('hidden', false);
