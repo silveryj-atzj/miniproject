@@ -33,6 +33,8 @@ if (is_post()) {
     } else {
         if ($identifier === '') {
             $_err['identifier'] = 'Email or username is required.';
+        } elseif (preg_match('/\s/', $identifier)) {
+            $_err['identifier'] = 'Email or username cannot contain spaces.';
         }
         if ($password === '') {
             $_err['password'] = 'Password is required.';

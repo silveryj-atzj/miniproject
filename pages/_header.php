@@ -217,7 +217,7 @@ if ($_user) {
                     </a>
                     <a href="/pages/account/logout.php" class="btn btn-glass btn-sm">Logout</a>
                 <?php else: ?>
-                    <a href="/pages/account/login.php" class="btn btn-glass btn-sm">Login</a>
+                    <a href="/pages/account/login.php" class="btn btn-glass btn-sm">Sign In</a>
                     <a href="/pages/account/register.php" class="btn btn-primary btn-sm">Register</a>
                 <?php endif; ?>
             </div>
