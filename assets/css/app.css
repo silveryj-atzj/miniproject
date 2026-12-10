@@ -1048,6 +1048,9 @@ select.form-input:not([multiple]) {
 
 textarea.form-input {
     height: auto;
+    max-width: 100%;
+    min-width: 0;
+    resize: vertical;
 }
 
 .form-input::placeholder {

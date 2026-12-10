@@ -356,6 +356,21 @@ $logsStmt->execute([$woId]);
 $stageLogs  = $logsStmt->fetchAll();
 $totalHours = array_sum(array_map(fn($l) => (float) $l->LoggedHours, $stageLogs));
 
+$lastStageTs     = null;
+$lastStageTime   = '';
+$suggestedHours  = 0.25;
+if (!empty($stageLogs)) {
+    $lastLog     = end($stageLogs);
+    $lastStageTs = strtotime((string) $lastLog->UpdatedAt) ?: null;
+} elseif (!empty($wo->StartedAt)) {
+    $lastStageTs = strtotime((string) $wo->StartedAt) ?: null;
+}
+if ($lastStageTs) {
+    $lastStageTime  = date('h:i A', $lastStageTs);
+    $elapsedHrs     = max(0, (time() - $lastStageTs) / 3600);
+    $suggestedHours = min(24.0, max(0.25, round($elapsedHrs * 4) / 4));
+}
+
 $qcStmt = $_db->prepare("
     SELECT q.*, u.Username AS TechName FROM `QC_INSPECTION` q
     LEFT JOIN `USER` u ON q.TechnicianID = u.UserID
@@ -458,6 +473,12 @@ require __DIR__ . '/../_header.php';
     .qc-history-chip { display:inline-flex; align-items:center; gap:5px; padding:4px 10px; border-radius:999px; font-size:0.76rem; font-weight:600; border:1px solid transparent; }
     .qc-history-chip.pass { background:rgba(34,197,94,0.1); border-color:rgba(74,222,128,0.3); color:#4ade80; }
     .qc-history-chip.fail { background:rgba(239,68,68,0.1); border-color:rgba(248,113,113,0.3); color:#f87171; }
+    .hour-helper-row { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-top:8px; }
+    .hour-chip-group { display:flex; flex-wrap:wrap; gap:6px; }
+    .hour-chip { padding:4px 9px; border-radius:6px; border:1px solid rgba(255,255,255,0.12); background:rgba(255,255,255,0.04); color:var(--text-secondary); font-size:0.75rem; font-weight:600; cursor:pointer; transition:all 0.15s ease; }
+    .hour-chip:hover { border-color:#ffbc0d; color:#ffbc0d; background:rgba(255,188,13,0.1); }
+    .hour-elapsed-btn { padding:4px 10px; border-radius:6px; border:1px solid rgba(255,188,13,0.4); background:rgba(255,188,13,0.1); color:#ffbc0d; font-size:0.75rem; font-weight:600; cursor:pointer; display:inline-flex; align-items:center; gap:5px; transition:all 0.15s ease; }
+    .hour-elapsed-btn:hover { background:rgba(255,188,13,0.2); }
 </style>
 
 <div class="dashboard-container">
@@ -573,6 +594,21 @@ require __DIR__ . '/../_header.php';
                 <div class="form-row">
                     <label class="form-label" for="loggedHoursInput">Labor Hours</label>
                     <input type="number" step="0.25" min="0" max="24" class="form-input" id="loggedHoursInput" name="logged_hours" placeholder="e.g. 1.50">
+                    <div class="hour-helper-row">
+                        <div class="hour-chip-group" aria-label="Quick hour presets">
+                            <?php foreach ([0.25, 0.50, 1.00, 1.50, 2.00] as $preset): ?>
+                                <button type="button" class="hour-chip js-quick-hour" data-hours="<?= number_format($preset, 2, '.', '') ?>">
+                                    <?= number_format($preset, 2) ?>h
+                                </button>
+                            <?php endforeach; ?>
+                        </div>
+                        <?php if ($lastStageTs): ?>
+                            <button type="button" class="hour-elapsed-btn" id="useElapsedHoursBtn" data-hours="<?= number_format($suggestedHours, 2, '.', '') ?>" title="Elapsed time since <?= encode($lastStageTime) ?>">
+                                <i class="fa-solid fa-stopwatch"></i>
+                                Since <?= encode($lastStageTime) ?>: <?= number_format($suggestedHours, 2) ?>h (Use)
+                            </button>
+                        <?php endif; ?>
+                    </div>
                     <div class="input-hint">Counts toward this bay's Utilization Rate on the Live Bay Board.</div>
                 </div>
                 <div class="form-row">
@@ -832,7 +868,7 @@ require __DIR__ . '/../_header.php';
                                 <td><strong><?= encode($l->StageName) ?></strong></td>
                                 <td><?= number_format((float) $l->LoggedHours, 2) ?></td>
                                 <td><?= encode($l->TechName ?: $l->TechnicianID) ?></td>
-                                <td><?= encode($l->Remarks ?: '—') ?></td>
+                                <td style="max-width:340px; white-space:normal; overflow-wrap:anywhere; word-break:break-word;"><?= encode($l->Remarks ?: '—') ?></td>
                                 <td><?= encode(date('d M Y, H:i', strtotime($l->UpdatedAt))) ?></td>
                             </tr>
                         <?php endforeach; ?>
@@ -898,6 +934,13 @@ require __DIR__ . '/../_header.php';
     $('#hoursForm').on('submit', function (e) {
         e.preventDefault();
         send($(this).serialize(), $(this).find('button[type=submit]'));
+    });
+
+    $('.js-quick-hour, #useElapsedHoursBtn').on('click', function () {
+        const hrs = $(this).data('hours');
+        if (hrs !== undefined) {
+            $('#loggedHoursInput').val(hrs).trigger('focus');
+        }
     });
 
     $('#attrForm').on('submit', function (e) {
