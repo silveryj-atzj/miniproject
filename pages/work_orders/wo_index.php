@@ -395,36 +395,6 @@ require __DIR__ . '/../_header.php';
 ?>
 
 <div class="dashboard-container">
-<style>
-    .plate-hover-wrap {
-        position: relative;
-        display: inline-block;
-        cursor: default;
-    }
-    .plate-hover-tip {
-        position: absolute;
-        left: 0;
-        bottom: calc(100% + 6px);
-        background: #181818;
-        color: #fff;
-        border: 1px solid rgba(255, 188, 13, 0.55);
-        border-radius: 6px;
-        padding: 5px 10px;
-        font-size: 0.78rem;
-        font-weight: 600;
-        white-space: nowrap;
-        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.65);
-        opacity: 0;
-        pointer-events: none;
-        transform: translateY(4px);
-        transition: opacity 0.15s ease, transform 0.15s ease;
-        z-index: 40;
-    }
-    .plate-hover-wrap:hover .plate-hover-tip {
-        opacity: 1;
-        transform: translateY(0);
-    }
-</style>
     <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px; margin-bottom: 22px;">
         <div>
             <p class="hero-eyebrow" style="margin-bottom: 4px;">WORK ORDER &amp; SERVICE TRACKING</p>

@@ -102,7 +102,7 @@ $(() => {
                 return `
                     <tr>
                         <td><span class="bay-chip">${escapeHtml(v.VehicleID)}</span></td>
-                        <td><span class="plate-tag">${escapeHtml(v.LicensePlate)}</span>${archivedBadge}</td>
+                        <td><span class="plate-hover-wrap"><span class="plate-tag">${escapeHtml(v.LicensePlate)}</span><span class="plate-hover-tip">${escapeHtml(v.Make)} ${escapeHtml(v.Model)} (${escapeHtml(v.Year)})</span></span>${archivedBadge}</td>
                         <td style="font-family: monospace; font-size: 0.82rem;">${escapeHtml(v.VIN)}</td>
                         <td><strong>${escapeHtml(v.Make)} ${escapeHtml(v.Model)}</strong> <span class="text-muted">(${escapeHtml(v.Year)})</span></td>
                         <td>${escapeHtml(v.OwnerName)}</td>

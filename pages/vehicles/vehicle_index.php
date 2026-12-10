@@ -244,7 +244,12 @@ require __DIR__ . '/../_header.php';
                                     ?>
                                     <tr>
                                         <td><span class="bay-chip"><?= encode($v->VehicleID) ?></span></td>
-                                        <td><span class="plate-tag"><?= encode($v->LicensePlate) ?></span></td>
+                                        <td>
+                                            <span class="plate-hover-wrap">
+                                                <span class="plate-tag"><?= encode($v->LicensePlate) ?></span>
+                                                <span class="plate-hover-tip"><?= encode($v->Make . ' ' . $v->Model . ' (' . $v->Year . ')') ?></span>
+                                            </span>
+                                        </td>
                                         <td style="font-family: monospace; font-size: 0.82rem;"><?= encode($v->VIN) ?></td>
                                         <td><strong><?= encode($v->Make . ' ' . $v->Model) ?></strong> <span class="text-muted">(<?= encode($v->Year) ?>)</span></td>
                                         <td><?= encode($v->OwnerName) ?></td>
