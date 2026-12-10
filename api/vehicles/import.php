@@ -140,9 +140,12 @@ foreach ($dataRows as $entry) {
         $rowErrs[] = 'Duplicate LicensePlate';
     }
 
-    if ($vin === '' || !preg_match('/^[A-HJ-NPR-Z0-9]{17}$/', $vin)) {
-        $rowErrs[] = 'Invalid VIN (must be 17 valid chars A-Z excluding I/O/Q and 0-9)';
-    } elseif (isset($seenVins[$vin]) || !is_unique($vin, 'VEHICLE', 'VIN')) {
+    $isNoVinRow = is_no_vin($vin);
+    if ($vin === '') {
+        $rowErrs[] = 'VIN is required (17 chars or NO_VIN)';
+    } elseif (!$isNoVinRow && !preg_match('/^[A-HJ-NPR-Z0-9]{17}$/', $vin)) {
+        $rowErrs[] = 'Invalid VIN (must be 17 valid chars A-Z excluding I/O/Q and 0-9, or NO_VIN)';
+    } elseif (!$isNoVinRow && (isset($seenVins[$vin]) || !is_unique($vin, 'VEHICLE', 'VIN'))) {
         $rowErrs[] = 'Duplicate VIN';
     }
 
@@ -189,13 +192,16 @@ foreach ($dataRows as $entry) {
     }
 
     $seenPlates[$plate] = true;
-    $seenVins[$vin]     = true;
+    if (!$isNoVinRow) {
+        $seenVins[$vin] = true;
+    }
 
     if ($dryRun) {
         $imported[] = [
             'line'      => $lineNo,
             'vehicleId' => 'VALID',
             'plate'     => $plate,
+            'vin'       => format_vin_display($vin),
             'make'      => $make,
             'model'     => $model,
         ];
@@ -203,12 +209,14 @@ foreach ($dataRows as $entry) {
     }
 
     try {
-        $newId = generate_id('VEHICLE');
-        $insertStmt->execute([$newId, $plate, $vin, $make, $model, (int) $year, (int) $mileage, $ownerId]);
+        $newId     = generate_id('VEHICLE');
+        $storedVin = storage_vin_for_vehicle($vin, $newId);
+        $insertStmt->execute([$newId, $plate, $storedVin, $make, $model, (int) $year, (int) $mileage, $ownerId]);
         $imported[] = [
             'line'      => $lineNo,
             'vehicleId' => $newId,
             'plate'     => $plate,
+            'vin'       => format_vin_display($storedVin),
             'make'      => $make,
             'model'     => $model,
         ];
@@ -216,7 +224,7 @@ foreach ($dataRows as $entry) {
         $errors[] = [
             'line'   => $lineNo,
             'plate'  => $plate,
-            'vin'    => $vin,
+            'vin'    => format_vin_display($vin),
             'reason' => 'Database constraint error while saving row.',
         ];
     }
