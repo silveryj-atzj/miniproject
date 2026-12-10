@@ -131,6 +131,7 @@ try {
         $notifStmt = $_db->prepare("
             SELECT * FROM `NOTIFICATION_LOG`
             WHERE WorkOrderID = ?
+              AND Channel IN ('Portal', 'Email')
             ORDER BY CreatedAt DESC, NotificationID DESC
             LIMIT 20
         ");
