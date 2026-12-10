@@ -162,10 +162,10 @@ $(() => {
             message: 'Allowed: letters, numbers, @, dot (.), underscore (_), and hyphen (-) only. Symbols like + * & and spaces are blocked.',
         },
         identifier: {
-            charRegex: /^[A-Za-z0-9@._ -]$/,
-            stripRegex: /[^A-Za-z0-9@._ -]/g,
+            charRegex: /^[A-Za-z0-9@._-]$/,
+            stripRegex: /[^A-Za-z0-9@._-]/g,
             title: 'Username / Email Input Rule',
-            message: 'Allowed: letters, numbers, spaces, @, dot (.), underscore (_), and hyphen (-) only.',
+            message: 'Allowed: letters, numbers, @, dot (.), underscore (_), and hyphen (-) only. Spaces and other symbols are blocked.',
         },
         otp: {
             charRegex: /^[0-9]$/,
