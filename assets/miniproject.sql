@@ -17,14 +17,6 @@
 /*!40111 SET @OLD_SQL_NOTES=@@SQL_NOTES, SQL_NOTES=0 */;
 
 --
--- Current Database: `miniproject`
---
-
-CREATE DATABASE /*!32312 IF NOT EXISTS*/ `miniproject` /*!40100 DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci */;
-
-USE `miniproject`;
-
---
 -- Table structure for table `inspection`
 --
 
@@ -67,7 +59,8 @@ INSERT INTO `inspection` VALUES
 ('IN0001','V0001','WO0001','U0002','P0300, P0171','Slight vibration detected under hard braking; intermittent lean bank 1 warning on cold start.','Replace front brake pads, bleed brake fluid, and inspect intake vacuum hose.',2.50,'Approved','2026-12-06 10:20:00','2026-12-06 11:15:00','2026-12-06 11:05:00','2026-12-06 11:15:00','Approved brake and fluid work; please hold off on intake check for now.'),
 ('IN0002','V0002',NULL,'U0002','C0035','Customer reports slight pull to the left at highway speed and ABS indicator flicker.','Perform 4-wheel laser alignment and replace front-left wheel speed sensor.',1.75,'Draft','2026-12-06 14:15:00','2026-12-06 14:15:00',NULL,NULL,NULL),
 ('IN0003','V0003','WO0004','U0002',NULL,'GEG','GRDG',0.00,'Approved','2026-12-07 02:52:17','2026-12-07 02:52:49','2026-12-07 02:52:35','2026-12-07 02:52:49',NULL),
-('IN0004','V0003','WO0005','U0002',NULL,'rere','grt',1.50,'Approved','2026-12-07 03:22:06','2026-12-07 03:24:53','2026-12-07 03:24:24','2026-12-07 03:24:53',NULL);
+('IN0004','V0003','WO0005','U0002',NULL,'rere','grt',1.50,'Approved','2026-12-07 03:22:06','2026-12-07 03:24:53','2026-12-07 03:24:24','2026-12-07 03:24:53',NULL),
+('IN0005','V0002','WO0002','ADMIN',NULL,'4-Wheel Laser Alignment & Suspension Check','TESTING',1.50,'Submitted','2026-12-11 13:49:36','2026-12-11 13:57:14','2026-12-11 13:57:14',NULL,NULL);
 /*!40000 ALTER TABLE `inspection` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -88,7 +81,7 @@ CREATE TABLE `inspection_item` (
   PRIMARY KEY (`ItemID`),
   KEY `idx_item_inspection` (`InspectionID`),
   CONSTRAINT `fk_item_inspection` FOREIGN KEY (`InspectionID`) REFERENCES `inspection` (`InspectionID`) ON DELETE CASCADE ON UPDATE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=10 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=11 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -106,7 +99,8 @@ INSERT INTO `inspection_item` VALUES
 (6,'IN0003','Brakes','GRG','Fail',1),
 (7,'IN0003','Brakes','RGRG','Fail',1),
 (8,'IN0004','Brakes','GRG','Fail',1),
-(9,'IN0004','Brakes','GRG','Fail',1);
+(9,'IN0004','Brakes','GRG','Fail',1),
+(10,'IN0005','Other','TESTING','Fail',1);
 /*!40000 ALTER TABLE `inspection_item` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -131,7 +125,7 @@ CREATE TABLE `inspection_photo` (
   CONSTRAINT `fk_photo_inspection` FOREIGN KEY (`InspectionID`) REFERENCES `inspection` (`InspectionID`) ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT `fk_photo_item` FOREIGN KEY (`ItemID`) REFERENCES `inspection_item` (`ItemID`) ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT `fk_photo_uploader` FOREIGN KEY (`UploadedBy`) REFERENCES `user` (`UserID`) ON UPDATE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=2 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -140,6 +134,8 @@ CREATE TABLE `inspection_photo` (
 
 LOCK TABLES `inspection_photo` WRITE;
 /*!40000 ALTER TABLE `inspection_photo` DISABLE KEYS */;
+INSERT INTO `inspection_photo` VALUES
+(1,'IN0005',10,'/assets/resources/uploads/inspections/insp_IN0005_item10_20261211_135648_6d8615d8.jpg','2026-12-11 13:56:48','U0002');
 /*!40000 ALTER TABLE `inspection_photo` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -182,7 +178,8 @@ CREATE TABLE `invoice` (
 LOCK TABLES `invoice` WRITE;
 /*!40000 ALTER TABLE `invoice` DISABLE KEYS */;
 INSERT INTO `invoice` VALUES
-('IV0001','WO0004','U0005',0.00,30.00,0.00,8.00,2.40,32.40,'Paid','Touch \'n Go eWallet','PAY-20261207025605-0DEB','/assets/resources/uploads/receipts/PistonPro_Receipt_IV0001.pdf','2026-12-07 02:55:02','2026-12-07 02:56:05');
+('IV0001','WO0004','U0005',0.00,30.00,0.00,8.00,2.40,32.40,'Paid','Touch \'n Go eWallet','PAY-20261207025605-0DEB','/assets/resources/uploads/receipts/PistonPro_Receipt_IV0001.pdf','2026-12-07 02:55:02','2026-12-07 02:56:05'),
+('IV0002','WO0002','U0003',865.00,480.00,0.00,8.00,107.60,1452.60,'Unpaid',NULL,NULL,NULL,'2026-12-11 13:52:20',NULL);
 /*!40000 ALTER TABLE `invoice` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -208,7 +205,7 @@ CREATE TABLE `invoice_line_item` (
   KEY `idx_line_req` (`RequisitionID`),
   CONSTRAINT `fk_line_invoice` FOREIGN KEY (`InvoiceID`) REFERENCES `invoice` (`InvoiceID`) ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT `fk_line_req` FOREIGN KEY (`RequisitionID`) REFERENCES `parts_requisition` (`RequisitionID`) ON DELETE SET NULL ON UPDATE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=2 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -218,7 +215,10 @@ CREATE TABLE `invoice_line_item` (
 LOCK TABLES `invoice_line_item` WRITE;
 /*!40000 ALTER TABLE `invoice_line_item` DISABLE KEYS */;
 INSERT INTO `invoice_line_item` VALUES
-(1,'IV0001','Labor',NULL,'Workshop Technician Labor (Inspection IN0003: [Brakes] GRG; [Brakes] RGRG)',0.25,120.00,30.00,0);
+(1,'IV0001','Labor',NULL,'Workshop Technician Labor (Inspection IN0003: [Brakes] GRG; [Brakes] RGRG)',0.25,120.00,30.00,0),
+(2,'IV0002','Part','PR0004','[FLD-BRK-DOT4] DOT 4 LV Racing Brake Fluid (1L)',1.00,85.00,85.00,0),
+(3,'IV0002','Part','PR0006','[BAT-AGM-80AH] 12V 80Ah AGM Start-Stop Battery',1.00,780.00,780.00,0),
+(4,'IV0002','Labor',NULL,'Workshop Technician Labor (4-Wheel Laser Alignment & Suspension Check)',4.00,120.00,480.00,0);
 /*!40000 ALTER TABLE `invoice_line_item` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -241,7 +241,7 @@ CREATE TABLE `notification_log` (
   PRIMARY KEY (`NotificationID`),
   KEY `idx_notif_wo` (`WorkOrderID`),
   CONSTRAINT `fk_notif_wo` FOREIGN KEY (`WorkOrderID`) REFERENCES `work_order` (`WorkOrderID`) ON DELETE CASCADE ON UPDATE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=37 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=42 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -276,7 +276,12 @@ INSERT INTO `notification_log` VALUES
 (32,'WO0005','Portal','tech@test.com','Inspection Rejected','Customer 111 rejected Inspection IN0004 (WWW 1111). Work Order WO0005 reverted to In Diagnostics for revision.','Sent','2026-12-07 03:24:09'),
 (33,'WO0005','Portal','pfun2681@gmail.com','Awaiting Approval','Diagnostic Inspection IN0004 for WWW 1111 (WO0005) is ready. Please review and approve or reject the recommended repairs in Inspections.','Sent','2026-12-07 03:24:24'),
 (34,'WO0005','Email','pfun2681@gmail.com','Awaiting Approval','Diagnostic Inspection IN0004 for WWW 1111 (WO0005) is ready. Please review and approve or reject the recommended repairs in Inspections.','Sent','2026-12-07 03:24:30'),
-(36,'WO0005','Portal','tech@test.com','Inspection Approved','Customer 111 approved 2 subsystem item(s) on Inspection IN0004 (WWW 1111). Work Order WO0005 automatically advanced to In Repair.','Sent','2026-12-07 03:24:53');
+(36,'WO0005','Portal','tech@test.com','Inspection Approved','Customer 111 approved 2 subsystem item(s) on Inspection IN0004 (WWW 1111). Work Order WO0005 automatically advanced to In Repair.','Sent','2026-12-07 03:24:53'),
+(37,'WO0002','Portal','atzj@gmail.com','Booking Accepted & Checked In','Technician System Admin has accepted work order WO0002 (VKA 4091) at B003. Estimated completion: 2026-12-11 15:19:18.','Sent','2026-12-11 13:49:18'),
+(38,'WO0002','Email','atzj@gmail.com','Booking Accepted & Checked In','Technician System Admin has accepted work order WO0002 (VKA 4091) at B003. Estimated completion: 2026-12-11 15:19:18.','Sent','2026-12-11 13:49:23'),
+(39,'WO0002','Portal','atzj@gmail.com','Invoice Issued','Invoice IV0002 for VKA 4091 (RM 1,452.60 incl. 8% SST) is now Unpaid and ready for settlement.','Sent','2026-12-11 13:52:20'),
+(40,'WO0002','Portal','atzj@gmail.com','Awaiting Approval','Diagnostic Inspection IN0005 for VKA 4091 (WO0002) is ready. Please review and approve or reject the recommended repairs in Inspections.','Sent','2026-12-11 13:57:14'),
+(41,'WO0002','Email','atzj@gmail.com','Awaiting Approval','Diagnostic Inspection IN0005 for VKA 4091 (WO0002) is ready. Please review and approve or reject the recommended repairs in Inspections.','Sent','2026-12-11 13:57:19');
 /*!40000 ALTER TABLE `notification_log` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -380,7 +385,8 @@ INSERT INTO `parts_requisition` VALUES
 ('PR0002','WO0001','P0002','U0002',1,220.00,0,'2026-12-06 11:22:00'),
 ('PR0003','WO0001','P0003','U0002',1,55.00,0,'2026-12-06 11:22:30'),
 ('PR0004','WO0002','P0004','ADMIN',1,85.00,0,'2026-12-07 02:37:27'),
-('PR0005','WO0001','P0006','ADMIN',1,780.00,0,'2026-12-07 02:37:51');
+('PR0005','WO0001','P0006','ADMIN',1,780.00,0,'2026-12-07 02:37:51'),
+('PR0006','WO0002','P0006','ADMIN',1,780.00,0,'2026-12-11 13:51:34');
 /*!40000 ALTER TABLE `parts_requisition` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -507,7 +513,7 @@ LOCK TABLES `service_bay` WRITE;
 INSERT INTO `service_bay` VALUES
 ('B001','Bay 01 - 2-Post Hoist A','2-Post Hoist',4000.00,'Max Length 5.2m / Width 2.1m','Hydraulic Arms, Torque Wrench Set','08:00 - 18:00','Sunday 00:00 - 06:00','2026-08-15','U0002','Occupied',0,NULL,0),
 ('B002','Bay 02 - 4-Post Alignment Rack','4-Post Alignment Rack',5000.00,'Max Wheelbase 3.8m','3D Laser Wheel Alignment Rig','08:00 - 18:00','Sunday 00:00 - 06:00','2026-09-01','U0002','Occupied',0,NULL,0),
-('B003','Bay 03 - Scissor Lift Express','Scissor Lift',3500.00,'Standard Sedan / Coupe / SUV','Quick-Service Oil Drain & Pneumatic Impact','08:00 - 18:00','Saturday 18:00 - 20:00','2026-07-20',NULL,'Available',0,NULL,0),
+('B003','Bay 03 - Scissor Lift Express','Scissor Lift',3500.00,'Standard Sedan / Coupe / SUV','Quick-Service Oil Drain & Pneumatic Impact','08:00 - 18:00','Saturday 18:00 - 20:00','2026-07-20',NULL,'Occupied',0,NULL,0),
 ('B004','Bay 04 - Diagnostic Station','Diagnostic Station',3500.00,'All Light Passenger Vehicles','OBD-II Pro Scanner, Oscilloscope, EV Multimeter','08:00 - 18:00',NULL,'2026-10-10','U0002','Maintenance Downtime',1,'Scheduled OBD-II calibration check',0);
 /*!40000 ALTER TABLE `service_bay` ENABLE KEYS */;
 UNLOCK TABLES;
@@ -644,7 +650,7 @@ INSERT INTO `spare_part` VALUES
 ('P0003','FLT-OIL-902','OEM-06L115562','High-Flow Cartridge Oil Filter','Filters','Mann-Filter','EuroParts Malaysia Sdn Bhd (03-77881122)',28.00,55.00,24,5,1,'2026-12-06 18:35:20','2026-12-07 02:40:27'),
 ('P0004','FLD-BRK-DOT4','OEM-DOT4-LV1L','DOT 4 LV Racing Brake Fluid (1L)','Fluids','Motul','Apex Lubricants Dist. (03-55119900)',48.00,85.00,12,5,0,'2026-12-06 18:35:20','2026-12-07 02:39:23'),
 ('P0005','SUS-ABS-FL05','OEM-WHT003857','Front-Left ABS Wheel Speed Sensor','Suspension','Bosch','Bosch Auto Parts MY (03-79662200)',140.00,245.00,7,3,0,'2026-12-06 18:35:20','2026-12-06 18:35:20'),
-('P0006','BAT-AGM-80AH','OEM-AGM80-800A','12V 80Ah AGM Start-Stop Battery','Battery','Varta','PowerCell Automotive (03-80224455)',520.00,780.00,4,3,0,'2026-12-06 18:35:20','2026-12-07 02:37:51'),
+('P0006','BAT-AGM-80AH','OEM-AGM80-800A','12V 80Ah AGM Start-Stop Battery','Battery','Varta','PowerCell Automotive (03-80224455)',520.00,780.00,3,3,0,'2026-12-06 18:35:20','2026-12-11 13:51:34'),
 ('P0007','ENG-SPK-IR04','OEM-NGK94460','Laser Iridium Spark Plug (Single)','Engine','NGK','Tokyo Auto Supply (03-62553311)',42.00,75.00,24,8,0,'2026-12-06 18:35:20','2026-12-06 18:35:20'),
 ('P0008','LGT-LED-H7X','OEM-H7-6000K','High-Output LED Headlight Bulb Pair','Lighting','Osram','Bosch Auto Parts MY (03-79662200)',160.00,290.00,2,4,0,'2026-12-06 18:35:20','2026-12-06 18:35:20');
 /*!40000 ALTER TABLE `spare_part` ENABLE KEYS */;
@@ -800,7 +806,7 @@ LOCK TABLES `work_order` WRITE;
 /*!40000 ALTER TABLE `work_order` DISABLE KEYS */;
 INSERT INTO `work_order` VALUES
 ('WO0001','V0001','U0001','U0002','B001',0,'john_doe','012-3456789','customer@test.com','WXY 8812',12500,'Full Synthetic Oil Service & Brake Pad Inspection','2026-12-06 10:00:00','In Repair',0,2.50,'2026-12-06 17:30:00','2026-12-06 10:15:00',NULL,'2026-12-06 09:30:00'),
-('WO0002','V0002','U0003',NULL,NULL,0,'atzj','011-11111111','atzj@gmail.com','VKA 4091',24000,'4-Wheel Laser Alignment & Suspension Check','2026-12-06 15:00:00','Pending',0,1.50,NULL,NULL,NULL,'2026-12-06 11:00:00'),
+('WO0002','V0002','U0003','U0002','B003',0,'atzj','011-11111111','atzj@gmail.com','VKA 4091',24000,'4-Wheel Laser Alignment & Suspension Check','2026-12-06 15:00:00','Awaiting Approval',0,1.50,'2026-12-11 15:19:00','2026-12-11 13:49:18',NULL,'2026-12-06 11:00:00'),
 ('WO0003','V0003','U0005',NULL,NULL,0,'111','012-3456788','pfun2681@gmail.com','WWW 1111',22,'DSDS','2026-12-07 09:47:00','Cancelled',0,1.50,NULL,NULL,NULL,'2026-12-07 02:48:47'),
 ('WO0004','V0003','U0005','U0002','B002',0,'111','012-3456788','pfun2681@gmail.com','WWW 1111',22,'Inspection IN0003: [Brakes] GRG; [Brakes] RGRG','2026-12-07 02:52:49','Completed',0,0.50,'2026-12-07 03:22:59','2026-12-07 02:52:59','2026-12-07 03:13:04','2026-12-07 02:52:49'),
 ('WO0005','V0003','U0005','U0002','B002',0,'111','012-3456788','pfun2681@gmail.com','WWW 1111',22,'rere','2026-12-07 09:13:00','In Repair',0,1.50,'2026-12-07 04:51:33','2026-12-07 03:21:33',NULL,'2026-12-07 03:13:27');
@@ -853,7 +859,13 @@ INSERT INTO `work_order_stage_log` VALUES
 ('SL00014','Awaiting Approval',0.00,'Diagnostic Inspection IN0004 submitted for customer quotation approval.','2026-12-07 03:23:43','WO0005','U0002'),
 ('SL00015','In Diagnostics',0.00,'Customer rejected Inspection IN0004; Work Order reverted to In Diagnostics.','2026-12-07 03:24:09','WO0005','U0002'),
 ('SL00016','Awaiting Approval',0.00,'Diagnostic Inspection IN0004 submitted for customer quotation approval.','2026-12-07 03:24:24','WO0005','U0002'),
-('SL00017','In Repair',0.00,'Customer approved 2 item(s) on Inspection IN0004: [Brakes] GRG; [Brakes] GRG','2026-12-07 03:24:53','WO0005','U0002');
+('SL00017','In Repair',0.00,'Customer approved 2 item(s) on Inspection IN0004: [Brakes] GRG; [Brakes] GRG','2026-12-07 03:24:53','WO0005','U0002'),
+('SL00018','Checked In',0.00,'Booking claimed by System Admin and locked to B003 (Bay 03 - Scissor Lift Express).','2026-12-11 13:49:18','WO0002','ADMIN'),
+('SL00019','In Diagnostics',0.00,NULL,'2026-12-11 13:49:36','WO0002','ADMIN'),
+('SL00020','In Diagnostics',2.00,NULL,'2026-12-11 13:50:16','WO0002','ADMIN'),
+('SL00021','In Diagnostics',2.00,'test','2026-12-11 13:50:28','WO0002','ADMIN'),
+('SL00022','In Diagnostics',0.00,'Technician reassigned to U0002 by Admin.','2026-12-11 13:50:47','WO0002','ADMIN'),
+('SL00023','Awaiting Approval',0.00,'Diagnostic Inspection IN0005 submitted for customer quotation approval.','2026-12-11 13:57:14','WO0002','U0002');
 /*!40000 ALTER TABLE `work_order_stage_log` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -870,4 +882,4 @@ UNLOCK TABLES;
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
--- Dump completed on 2026-12-10 16:29:05
+-- Dump completed on 2026-12-11 23:24:18
