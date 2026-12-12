@@ -1,0 +1,80 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [ 6 0 R ] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+5 0 obj
+<< /Length 3142 >>
+stream
+0.040 0.040 0.040 rg 0 756 595 86 re f
+1.000 0.740 0.050 rg 0 752 595 4 re f
+BT /F2 20 Tf 1.000 0.740 0.050 rg 40 804 Td (PISTONPRO WORKSHOP) Tj ET
+BT /F1 9.5 Tf 0.820 0.820 0.820 rg 40 784 Td (Vehicle Service Tracking & Diagnostic Center) Tj ET
+BT /F1 9 Tf 0.650 0.650 0.650 rg 40 769 Td (Official Electronic Tax Invoice & Payment Receipt) Tj ET
+BT /F2 14 Tf 1.000 1.000 1.000 rg 405 806 Td (OFFICIAL RECEIPT) Tj ET
+BT /F2 10 Tf 1.000 0.850 0.150 rg 405 788 Td (Invoice ID: IV0004) Tj ET
+BT /F2 9.5 Tf 0.250 0.820 0.450 rg 405 773 Td (Status: PAID) Tj ET
+BT /F2 8.5 Tf 0.450 0.450 0.450 rg 40 724 Td (BILLED TO) Tj ET
+BT /F2 8.5 Tf 0.450 0.450 0.450 rg 315 724 Td (VEHICLE & WORK ORDER) Tj ET
+BT /F2 11 Tf 0.080 0.080 0.080 rg 40 709 Td (john_doe) Tj ET
+BT /F2 11 Tf 0.080 0.080 0.080 rg 315 709 Td (WXY 8812 - Lamborghini Revuelto \(2024\)) Tj ET
+BT /F1 9.5 Tf 0.250 0.250 0.250 rg 40 695 Td (Email: customer@test.com) Tj ET
+BT /F1 9.5 Tf 0.250 0.250 0.250 rg 315 695 Td (Work Order: WO0006  |  Odometer: 12,500 km) Tj ET
+BT /F1 9.5 Tf 0.250 0.250 0.250 rg 40 681 Td (Phone: 012-3456789) Tj ET
+BT /F1 9.5 Tf 0.250 0.250 0.250 rg 315 681 Td (Issued: 2026-12-09 21:55:02) Tj ET
+BT /F1 9 Tf 0.250 0.250 0.250 rg 40 667 Td (Payment Method: Touch 'n Go eWallet \(DuitNow QR\)) Tj ET
+BT /F1 9 Tf 0.250 0.250 0.250 rg 315 667 Td (Settled At: 2026-12-09 21:55:21) Tj ET
+BT /F1 9.5 Tf 0.250 0.250 0.250 rg 40 653 Td (Settlement Ref: TNG-20261209215520-A4F5) Tj ET
+0.100 0.100 0.100 rg 40 621 515 22 re f
+BT /F2 8.5 Tf 1.000 0.850 0.150 rg 48 628 Td (TYPE) Tj ET
+BT /F2 8.5 Tf 1.000 0.850 0.150 rg 105 628 Td (DESCRIPTION) Tj ET
+BT /F2 8.5 Tf 1.000 0.850 0.150 rg 365 628 Td (QTY) Tj ET
+BT /F2 8.5 Tf 1.000 0.850 0.150 rg 415 628 Td (UNIT \(RM\)) Tj ET
+BT /F2 8.5 Tf 1.000 0.850 0.150 rg 488 628 Td (TOTAL \(RM\)) Tj ET
+BT /F2 8.5 Tf 0.250 0.250 0.250 rg 48 605 Td (LABOR) Tj ET
+BT /F1 9 Tf 0.100 0.100 0.100 rg 105 605 Td (Workshop Technician Labor \(TESTING\)) Tj ET
+BT /F1 9 Tf 0.150 0.150 0.150 rg 365 605 Td (1) Tj ET
+BT /F1 9 Tf 0.150 0.150 0.150 rg 415 605 Td (120.00) Tj ET
+BT /F2 9 Tf 0.080 0.080 0.080 rg 488 605 Td (120.00) Tj ET
+0.4 w 0.880 0.880 0.880 RG 40 597 m 555 597 l S
+1 w 0.200 0.200 0.200 RG 340 587 m 555 587 l S
+BT /F1 9.5 Tf 0.250 0.250 0.250 rg 345 571 Td (Parts Subtotal:) Tj ET
+BT /F1 9.5 Tf 0.100 0.100 0.100 rg 478 571 Td (RM 0.00) Tj ET
+BT /F1 9.5 Tf 0.250 0.250 0.250 rg 345 555 Td (Labor Subtotal:) Tj ET
+BT /F1 9.5 Tf 0.100 0.100 0.100 rg 478 555 Td (RM 120.00) Tj ET
+BT /F1 9.5 Tf 0.250 0.250 0.250 rg 345 539 Td (SST \(8%\):) Tj ET
+BT /F1 9.5 Tf 0.100 0.100 0.100 rg 478 539 Td (RM 9.60) Tj ET
+0.060 0.060 0.060 rg 338 509 217 26 re f
+BT /F2 11 Tf 1.000 0.850 0.150 rg 348 517 Td (GRAND TOTAL:) Tj ET
+BT /F2 11.5 Tf 1.000 1.000 1.000 rg 466 517 Td (RM 129.60) Tj ET
+0.6 w 0.800 0.800 0.800 RG 40 74 m 555 74 l S
+BT /F1 8.5 Tf 0.400 0.400 0.400 rg 40 58 Td (Thank you for trusting PistonPro Workshop. This is a computer-generated electronic receipt and requires no physical signature.) Tj ET
+BT /F1 8 Tf 0.500 0.500 0.500 rg 40 44 Td (Document Hash: 63837B3D5AFBEE218EA3   |   Generated: 2026-12-09 21:55:21) Tj ET
+
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 5 0 R >>
+endobj
+xref
+0 7
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000117 00000 n 
+0000000187 00000 n 
+0000000262 00000 n 
+0000003456 00000 n 
+trailer
+<< /Size 7 /Root 1 0 R >>
+startxref
+3592
+%%EOF
