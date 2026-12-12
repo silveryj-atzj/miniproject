@@ -193,8 +193,19 @@ $(function () {
         });
     });
 
+    $(document).on('click', '.js-zero-bill-btn', function () {
+        notify('error', 'The bill amount cannot be RM 0.00. Please add billable parts, labor, or fees before sending or settling this invoice.', 4500);
+    });
+
     $('#issueInvoiceBtn').on('click', function () {
-        const $btn = $(this);
+        const $btn       = $(this);
+        const grandTotal = parseFloat($detailPage.attr('data-grand-total')) || 0;
+
+        if (grandTotal <= 0) {
+            notify('error', 'The bill amount cannot be RM 0.00. Please add billable parts, labor, or fees before sending to the customer.', 4500);
+            return;
+        }
+
         if (!confirm(`Issue Invoice ${invoiceId} as Unpaid? Draft editing will be locked and the customer will be notified to pay.`)) {
             return;
         }

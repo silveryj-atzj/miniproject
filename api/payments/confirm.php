@@ -1,6 +1,6 @@
 <?php
 require_once __DIR__ . '/../../pages/_payment_gateway.php';
-auth('Technician', 'Admin', 'Customer');
+auth('Customer');
 
 if (!is_post()) {
     ajax_response('error', 'POST method required.');

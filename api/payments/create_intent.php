@@ -1,6 +1,6 @@
 <?php
 require_once __DIR__ . '/../../pages/_payment_gateway.php';
-auth('Technician', 'Admin', 'Customer');
+auth('Customer');
 
 if (!is_post()) {
     ajax_response('error', 'POST method required.');
@@ -51,6 +51,9 @@ if ($isCustomer) {
 
 $totals     = recalculate_invoice_totals($_db, $invoiceId);
 $amount     = round((float) $totals['GrandTotal'], 2);
+if ($amount <= 0) {
+    ajax_response('error', 'The bill amount cannot be RM 0.00. Please add billable items before settling this invoice.');
+}
 $txId       = generate_id('PAYMENT_TRANSACTION');
 $token      = bin2hex(random_bytes(20));
 $qrTtl      = max(60, (int) ($cfg['qr_expiry_seconds'] ?? 300));

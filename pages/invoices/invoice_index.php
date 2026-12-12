@@ -206,8 +206,8 @@ require __DIR__ . '/../_header.php';
                                     <td class="text-right">
                                         <div style="display: inline-flex; gap: 6px; justify-content: flex-end;">
                                             <?php if ($inv->PaymentStatus === 'Unpaid'): ?>
-                                                <a href="/pages/invoices/detail.php?id=<?= urlencode($inv->InvoiceID) ?>" class="btn-table btn-accept">
-                                                    <?= $isCustomer ? 'Pay Bill' : 'Open / Settle' ?>
+                                                <a href="/pages/invoices/detail.php?id=<?= urlencode($inv->InvoiceID) ?>" class="btn-table <?= $isCustomer ? 'btn-accept' : 'btn-inspect' ?>">
+                                                    <?= $isCustomer ? 'Pay Bill' : 'View Invoice' ?>
                                                 </a>
                                             <?php else: ?>
                                                 <a href="/pages/invoices/detail.php?id=<?= urlencode($inv->InvoiceID) ?>" class="btn-table btn-inspect">

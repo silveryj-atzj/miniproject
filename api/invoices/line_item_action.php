@@ -74,6 +74,10 @@ if ($action === 'add_line') {
 } elseif ($action === 'issue_invoice') {
     $totals = recalculate_invoice_totals($_db, $invoiceId);
 
+    if ((float) ($totals['GrandTotal'] ?? 0) <= 0) {
+        ajax_response('error', 'The bill amount cannot be RM 0.00. Please add billable parts, labor, or fees before sending to the customer.');
+    }
+
     $_db->prepare("UPDATE `invoice` SET PaymentStatus = 'Unpaid', IssuedAt = NOW() WHERE InvoiceID = ?")
         ->execute([$invoiceId]);
 

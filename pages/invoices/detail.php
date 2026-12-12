@@ -64,7 +64,7 @@ $isUnpaid = ($invoice->PaymentStatus === 'Unpaid');
 $isPaid   = ($invoice->PaymentStatus === 'Paid');
 
 $canEditDraft = $isStaff && $isDraft;
-$canSettle    = ($isCustomer && $isUnpaid) || ($isStaff && !$isPaid);
+$canSettle    = $isCustomer && $isUnpaid;
 
 $stClass = $isPaid ? 'status-available' : ($isUnpaid ? 'status-danger' : 'status-open-job');
 
@@ -73,7 +73,9 @@ $_activePage = 'invoices';
 require __DIR__ . '/../_header.php';
 ?>
 
-<div class="page-container" id="invoiceDetailPage" data-invoice-id="<?= encode($invoice->InvoiceID) ?>">
+<div class="page-container" id="invoiceDetailPage"
+     data-invoice-id="<?= encode($invoice->InvoiceID) ?>"
+     data-grand-total="<?= number_format((float) $invoice->GrandTotal, 2, '.', '') ?>">
     <div style="max-width: 1020px; margin: 0 auto;">
         <div class="section-header">
             <div class="section-heading">
@@ -105,9 +107,15 @@ require __DIR__ . '/../_header.php';
                         <i class="fa-solid fa-envelope"></i> Email PDF Receipt
                     </button>
                 <?php elseif ($canSettle): ?>
-                    <button type="button" class="btn btn-primary btn-sm" data-open-modal="settlePaymentModal">
-                        <i class="fa-solid fa-credit-card"></i> <?= $isCustomer ? 'Pay Bill Now (RM ' . number_format((float) $invoice->GrandTotal, 2) . ')' : 'Settle Payment' ?>
-                    </button>
+                    <?php if ((float) $invoice->GrandTotal > 0): ?>
+                        <button type="button" class="btn btn-primary btn-sm" data-open-modal="settlePaymentModal">
+                            <i class="fa-solid fa-credit-card"></i> <?= $isCustomer ? 'Pay Bill Now (RM ' . number_format((float) $invoice->GrandTotal, 2) . ')' : 'Settle Payment' ?>
+                        </button>
+                    <?php else: ?>
+                        <button type="button" class="btn btn-primary btn-sm js-zero-bill-btn">
+                            <i class="fa-solid fa-credit-card"></i> <?= $isCustomer ? 'Pay Bill Now (RM 0.00)' : 'Settle Payment' ?>
+                        </button>
+                    <?php endif; ?>
                 <?php endif; ?>
             </div>
         </div>

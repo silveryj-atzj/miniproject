@@ -3,7 +3,7 @@ require_once __DIR__ . '/../../pages/_base.php';
 require_once __DIR__ . '/../../pages/_pdf_receipt.php';
 require_once __DIR__ . '/../../pages/_mailer.php';
 
-auth('Technician', 'Admin', 'Customer');
+auth('Customer');
 
 if (!is_post()) {
     ajax_response('error', 'POST method required.');

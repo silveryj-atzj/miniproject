@@ -12,7 +12,7 @@ endobj
 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
 endobj
 5 0 obj
-<< /Length 4864 >>
+<< /Length 4867 >>
 stream
 0.040 0.040 0.040 rg 0 756 595 86 re f
 1.000 0.740 0.050 rg 0 752 595 4 re f
@@ -29,10 +29,10 @@ BT /F2 11 Tf 0.080 0.080 0.080 rg 315 709 Td (WXY 8812 - Lamborghini Revuelto \(
 BT /F1 9.5 Tf 0.250 0.250 0.250 rg 40 695 Td (Email: customer@test.com) Tj ET
 BT /F1 9.5 Tf 0.250 0.250 0.250 rg 315 695 Td (Work Order: WO0001  |  Odometer: 12,500 km) Tj ET
 BT /F1 9.5 Tf 0.250 0.250 0.250 rg 40 681 Td (Phone: 012-3456789) Tj ET
-BT /F1 9.5 Tf 0.250 0.250 0.250 rg 315 681 Td (Issued: 2026-12-09 21:46:38) Tj ET
+BT /F1 9.5 Tf 0.250 0.250 0.250 rg 315 681 Td (Issued: 2026-12-13 00:00:27) Tj ET
 BT /F1 9 Tf 0.250 0.250 0.250 rg 40 667 Td (Payment Method: Touch 'n Go eWallet \(DuitNow QR\)) Tj ET
-BT /F1 9 Tf 0.250 0.250 0.250 rg 315 667 Td (Settled At: 2026-12-09 21:47:11) Tj ET
-BT /F1 9.5 Tf 0.250 0.250 0.250 rg 40 653 Td (Settlement Ref: TNG-20261209214708-178E) Tj ET
+BT /F1 9 Tf 0.250 0.250 0.250 rg 315 667 Td (Settled At: 2026-12-13 00:00:52) Tj ET
+BT /F1 9.5 Tf 0.250 0.250 0.250 rg 40 653 Td (Settlement Ref: TNG-20261213000050-E495) Tj ET
 0.100 0.100 0.100 rg 40 621 515 22 re f
 BT /F2 8.5 Tf 1.000 0.850 0.150 rg 48 628 Td (TYPE) Tj ET
 BT /F2 8.5 Tf 1.000 0.850 0.150 rg 105 628 Td (DESCRIPTION) Tj ET
@@ -67,24 +67,24 @@ BT /F1 8.5 Tf 0.300 0.300 0.300 rg 105 515 Td (Battery) Tj ET
 0.4 w 0.880 0.880 0.880 RG 40 507 m 555 507 l S
 BT /F2 8.5 Tf 0.250 0.250 0.250 rg 48 493 Td (LABOR) Tj ET
 BT /F1 9 Tf 0.100 0.100 0.100 rg 105 493 Td (Workshop Technician Labor \(Full Synthetic) Tj ET
-BT /F1 9 Tf 0.150 0.150 0.150 rg 365 493 Td (2.25) Tj ET
-BT /F1 9 Tf 0.150 0.150 0.150 rg 415 493 Td (120.00) Tj ET
-BT /F2 9 Tf 0.080 0.080 0.080 rg 488 493 Td (270.00) Tj ET
+BT /F1 9 Tf 0.150 0.150 0.150 rg 365 493 Td (2.25 hrs) Tj ET
+BT /F1 9 Tf 0.150 0.150 0.150 rg 415 493 Td (80.00) Tj ET
+BT /F2 9 Tf 0.080 0.080 0.080 rg 488 493 Td (180.00) Tj ET
 BT /F1 8.5 Tf 0.300 0.300 0.300 rg 105 481 Td (Oil Service & Brake Pad Inspection\)) Tj ET
 0.4 w 0.880 0.880 0.880 RG 40 473 m 555 473 l S
 1 w 0.200 0.200 0.200 RG 340 463 m 555 463 l S
 BT /F1 9.5 Tf 0.250 0.250 0.250 rg 345 447 Td (Parts Subtotal:) Tj ET
 BT /F1 9.5 Tf 0.100 0.100 0.100 rg 478 447 Td (RM 1,475.00) Tj ET
 BT /F1 9.5 Tf 0.250 0.250 0.250 rg 345 431 Td (Labor Subtotal:) Tj ET
-BT /F1 9.5 Tf 0.100 0.100 0.100 rg 478 431 Td (RM 270.00) Tj ET
+BT /F1 9.5 Tf 0.100 0.100 0.100 rg 478 431 Td (RM 180.00) Tj ET
 BT /F1 9.5 Tf 0.250 0.250 0.250 rg 345 415 Td (SST \(8%\):) Tj ET
-BT /F1 9.5 Tf 0.100 0.100 0.100 rg 478 415 Td (RM 139.60) Tj ET
+BT /F1 9.5 Tf 0.100 0.100 0.100 rg 478 415 Td (RM 132.40) Tj ET
 0.060 0.060 0.060 rg 338 385 217 26 re f
 BT /F2 11 Tf 1.000 0.850 0.150 rg 348 393 Td (GRAND TOTAL:) Tj ET
-BT /F2 11.5 Tf 1.000 1.000 1.000 rg 466 393 Td (RM 1,884.60) Tj ET
+BT /F2 11.5 Tf 1.000 1.000 1.000 rg 466 393 Td (RM 1,787.40) Tj ET
 0.6 w 0.800 0.800 0.800 RG 40 74 m 555 74 l S
 BT /F1 8.5 Tf 0.400 0.400 0.400 rg 40 58 Td (Thank you for trusting PistonPro Workshop. This is a computer-generated electronic receipt and requires no physical signature.) Tj ET
-BT /F1 8 Tf 0.500 0.500 0.500 rg 40 44 Td (Document Hash: 67EF7ADFAB515890D355   |   Generated: 2026-12-09 21:47:11) Tj ET
+BT /F1 8 Tf 0.500 0.500 0.500 rg 40 44 Td (Document Hash: 4BFCD9BDF31C6EF2AFF9   |   Generated: 2026-12-13 00:00:52) Tj ET
 
 endstream
 endobj
@@ -99,9 +99,9 @@ xref
 0000000117 00000 n 
 0000000187 00000 n 
 0000000262 00000 n 
-0000005178 00000 n 
+0000005181 00000 n 
 trailer
 << /Size 7 /Root 1 0 R >>
 startxref
-5314
+5317
 %%EOF

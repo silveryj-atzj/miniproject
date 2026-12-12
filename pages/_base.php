@@ -1212,7 +1212,11 @@ function generate_invoice_for_work_order(PDO $db, string $woId, string $targetSt
         }
         $lineIns->execute([$invoiceId, 'Labor', null, $laborDesc, $loggedHours, HOURLY_LABOR_RATE, $laborTotal]);
 
-        recalculate_invoice_totals($db, $invoiceId);
+        $totals = recalculate_invoice_totals($db, $invoiceId);
+
+        if ($targetStatus === 'Unpaid' && (float) ($totals['GrandTotal'] ?? 0) <= 0) {
+            throw new RuntimeException('The bill amount cannot be RM 0.00. Please add billable parts, labor, or fees before sending to the customer.');
+        }
 
         if ($ownTx) {
             $db->commit();

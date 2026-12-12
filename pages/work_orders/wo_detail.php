@@ -143,6 +143,11 @@ if (is_post()) {
             }
 
             $_db->commit();
+        } catch (RuntimeException $e) {
+            if ($_db->inTransaction()) {
+                $_db->rollBack();
+            }
+            ajax_response('error', $e->getMessage());
         } catch (Throwable $e) {
             if ($_db->inTransaction()) {
                 $_db->rollBack();
