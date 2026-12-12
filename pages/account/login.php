@@ -75,7 +75,8 @@ if (is_post()) {
 
             if ($u && password_verify($password, $u->PasswordHash)) {
                 if (strcasecmp($u->AccountStatus, 'Active') !== 0) {
-                    $_err['login'] = 'This account has been deactivated.';
+                    $reason = !empty($u->DeactivationRemark) ? ' Reason: ' . $u->DeactivationRemark : '';
+                    $_err['login'] = 'This account has been deactivated.' . $reason;
                 } else {
                     unset($_SESSION['login_guard']);
                     $pwdHash = $u->PasswordHash;

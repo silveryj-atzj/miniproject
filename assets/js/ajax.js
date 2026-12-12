@@ -402,6 +402,11 @@ $(() => {
                             <span class="status-pill ${isActive ? 'status-available' : 'status-danger'}">
                                 ${escapeHtml(u.AccountStatus)}
                             </span>
+                            ${!isActive && u.DeactivationRemark ? `
+                                <div class="text-muted" style="font-size: 0.75rem; margin-top: 4px; max-width: 220px; line-height: 1.3;">
+                                    Reason: ${escapeHtml(u.DeactivationRemark)}
+                                </div>
+                            ` : ''}
                         </td>
                         <td class="text-muted">${escapeHtml(created)}</td>
                         <td class="text-right">${actionCell}</td>
@@ -493,7 +498,34 @@ $(() => {
         const $form    = $(this);
         const userId   = $form.attr('data-user-id') || '';
         const username = $form.attr('data-username') || userId;
-        if (!window.confirm(`Deactivate account ${userId} (${username})? The user will no longer be able to sign in.`)) {
+        const $modal   = $('#deactivateUserModal');
+
+        if ($modal.length) {
+            $('#deactivateUserId').val(userId);
+            $('#deactivateUserLabel').text(`${userId} (${username})`);
+            $('#deactivateRemark').val('').removeClass('is-invalid');
+            $('#deactivateRemarkErr').text('').attr('hidden', true);
+            $modal.removeAttr('hidden');
+            setTimeout(() => $('#deactivateRemark').trigger('focus'), 30);
+            return;
+        }
+    });
+
+    $(document).on('input', '#deactivateRemark', function () {
+        $(this).removeClass('is-invalid');
+        $('#deactivateRemarkErr').text('').attr('hidden', true);
+    });
+
+    $(document).on('submit', '#deactivateUserForm', function (e) {
+        e.preventDefault();
+        const $form  = $(this);
+        const $rem   = $('#deactivateRemark');
+        const $err   = $('#deactivateRemarkErr');
+        const remark = ($rem.val() || '').trim();
+
+        if (!remark) {
+            $rem.addClass('is-invalid').trigger('focus');
+            $err.text('Please provide a reason/remark for deactivating this account.').removeAttr('hidden');
             return;
         }
 
@@ -507,14 +539,18 @@ $(() => {
             headers: { 'X-Requested-With': 'XMLHttpRequest' },
             dataType: 'json',
         }).done((res) => {
+            setButtonLoading($btn, false);
             if (res.status === 'success') {
+                $('#deactivateUserModal').attr('hidden', true);
                 showAjaxNotification('success', res.message || 'Account deactivated.');
                 if (typeof window.refreshAdminUsersTable === 'function') {
                     window.refreshAdminUsersTable();
                 }
             } else {
-                setButtonLoading($btn, false);
-                handleAjaxResponseError(res, null, 'Failed to deactivate account.');
+                const msg = (res.errors && res.errors.remark) || res.message || 'Failed to deactivate account.';
+                $rem.addClass('is-invalid');
+                $err.text(msg).removeAttr('hidden');
+                handleAjaxResponseError(res, null, msg);
             }
         }).fail((xhr) => {
             setButtonLoading($btn, false);

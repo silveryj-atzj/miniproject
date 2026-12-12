@@ -671,6 +671,7 @@ CREATE TABLE `user` (
   `PhoneNumber` varchar(20) NOT NULL,
   `Role` varchar(20) NOT NULL,
   `AccountStatus` varchar(20) NOT NULL DEFAULT 'Active',
+  `DeactivationRemark` varchar(255) DEFAULT NULL,
   `AvatarUrl` varchar(255) DEFAULT NULL,
   `CreatedAt` datetime NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`UserID`),
@@ -687,24 +688,24 @@ CREATE TABLE `user` (
 LOCK TABLES `user` WRITE;
 /*!40000 ALTER TABLE `user` DISABLE KEYS */;
 INSERT INTO `user` VALUES
-('ADMIN','System Admin','admin@pistonpro.com','$2y$12$E95jioI02v5WvK8p32A2v.K9VnkQepl2qx/GTAv9gFTqrVdxvfSUS','010-0000000','Admin','Active',NULL,'2026-12-03 20:18:56'),
-('U0001','john_doe','customer@test.com','$2y$12$bQMlcnK/h1xSsId6vLdk/O8H8TeehbyCQgYTQbQBg.iI3dXfNWSNe','012-3456789','Customer','Active',NULL,'2026-12-03 20:18:56'),
-('U0002','tech_alex','tech@test.com','$2y$12$bQMlcnK/h1xSsId6vLdk/O8H8TeehbyCQgYTQbQBg.iI3dXfNWSNe','019-8765432','Technician','Active',NULL,'2026-12-03 20:18:56'),
-('U0003','atzj','atzj@gmail.com','$2y$12$fhlv6Df0C/4PDgRM3GH65e/yyVLFIs2sAF2Xs07rf2/licSTWsNTK','011-11111111','Customer','Active',NULL,'2026-12-03 21:12:51'),
-('U0004','tech_uo_jack','jack@pistontech.com','$2y$12$vWsRSR3R7Wp0R5fcpG0WXeJrltys8aEyrejqSOfiAc/5.k25zyUey','011-21213333','Technician','Deactivated',NULL,'2026-12-03 21:27:52'),
-('U0005','111','pfun2681@gmail.com','$2y$10$zBPbDw0bA8u6iSCR3pe7fuTApz/1Eplo3x5fgZ2MqdHiQPr/wKmvW','012-3456788','Customer','Active',NULL,'2026-12-07 02:45:15'),
-('U0006','wei_ming','weiming.lim@gmail.com','$2y$12$6glq3Hg0IePRwoRZ9ynB4.d7RVEgP.H.zQ/kb0ZkAM2Q0g3fM5wtS','012-4581203','Customer','Active',NULL,'2026-12-04 09:15:00'),
-('U0007','aisyah_rahman','aisyah.rahman@gmail.com','$2y$12$6glq3Hg0IePRwoRZ9ynB4.d7RVEgP.H.zQ/kb0ZkAM2Q0g3fM5wtS','013-6729410','Customer','Active',NULL,'2026-12-04 10:22:00'),
-('U0008','daniel_chong','daniel.chong@gmail.com','$2y$12$6glq3Hg0IePRwoRZ9ynB4.d7RVEgP.H.zQ/kb0ZkAM2Q0g3fM5wtS','016-3398214','Customer','Active',NULL,'2026-12-04 11:40:00'),
-('U0009','priya_nair','priya.nair@gmail.com','$2y$12$6glq3Hg0IePRwoRZ9ynB4.d7RVEgP.H.zQ/kb0ZkAM2Q0g3fM5wtS','017-8845129','Customer','Active',NULL,'2026-12-04 14:05:00'),
-('U0010','farhan_hakim','farhan.hakim@gmail.com','$2y$12$6glq3Hg0IePRwoRZ9ynB4.d7RVEgP.H.zQ/kb0ZkAM2Q0g3fM5wtS','019-5120394','Customer','Active',NULL,'2026-12-04 16:30:00'),
-('U0011','chloe_wong','chloe.wong@gmail.com','$2y$12$6glq3Hg0IePRwoRZ9ynB4.d7RVEgP.H.zQ/kb0ZkAM2Q0g3fM5wtS','011-23456789','Customer','Active',NULL,'2026-12-05 09:10:00'),
-('U0012','kevin_lee','kevin.lee@gmail.com','$2y$12$6glq3Hg0IePRwoRZ9ynB4.d7RVEgP.H.zQ/kb0ZkAM2Q0g3fM5wtS','014-9032847','Customer','Active',NULL,'2026-12-05 11:25:00'),
-('U0013','nurul_huda','nurul.huda@gmail.com','$2y$12$6glq3Hg0IePRwoRZ9ynB4.d7RVEgP.H.zQ/kb0ZkAM2Q0g3fM5wtS','018-7764312','Customer','Active',NULL,'2026-12-05 13:50:00'),
-('U0014','marcus_yeoh','marcus.yeoh@gmail.com','$2y$12$6glq3Hg0IePRwoRZ9ynB4.d7RVEgP.H.zQ/kb0ZkAM2Q0g3fM5wtS','012-9914506','Customer','Active',NULL,'2026-12-05 15:45:00'),
-('U0015','tech_haziq','haziq@pistonpro.com','$2y$12$6glq3Hg0IePRwoRZ9ynB4.d7RVEgP.H.zQ/kb0ZkAM2Q0g3fM5wtS','013-8821045','Technician','Active',NULL,'2026-12-05 17:00:00'),
-('U0016','tech_jason','jason@pistonpro.com','$2y$12$6glq3Hg0IePRwoRZ9ynB4.d7RVEgP.H.zQ/kb0ZkAM2Q0g3fM5wtS','016-5549201','Technician','Active',NULL,'2026-12-05 17:20:00'),
-('U0017','tech_mei_ling','meiling@pistonpro.com','$2y$12$6glq3Hg0IePRwoRZ9ynB4.d7RVEgP.H.zQ/kb0ZkAM2Q0g3fM5wtS','017-6632819','Technician','Active',NULL,'2026-12-05 17:40:00');
+('ADMIN','System Admin','admin@pistonpro.com','$2y$12$E95jioI02v5WvK8p32A2v.K9VnkQepl2qx/GTAv9gFTqrVdxvfSUS','010-0000000','Admin','Active',NULL,NULL,'2026-12-03 20:18:56'),
+('U0001','john_doe','customer@test.com','$2y$12$bQMlcnK/h1xSsId6vLdk/O8H8TeehbyCQgYTQbQBg.iI3dXfNWSNe','012-3456789','Customer','Active',NULL,NULL,'2026-12-03 20:18:56'),
+('U0002','tech_alex','tech@test.com','$2y$12$bQMlcnK/h1xSsId6vLdk/O8H8TeehbyCQgYTQbQBg.iI3dXfNWSNe','019-8765432','Technician','Active',NULL,NULL,'2026-12-03 20:18:56'),
+('U0003','atzj','atzj@gmail.com','$2y$12$fhlv6Df0C/4PDgRM3GH65e/yyVLFIs2sAF2Xs07rf2/licSTWsNTK','011-11111111','Customer','Active',NULL,NULL,'2026-12-03 21:12:51'),
+('U0004','tech_uo_jack','jack@pistontech.com','$2y$12$vWsRSR3R7Wp0R5fcpG0WXeJrltys8aEyrejqSOfiAc/5.k25zyUey','011-21213333','Technician','Deactivated','Technician account inactive / left workshop',NULL,'2026-12-03 21:27:52'),
+('U0005','111','pfun2681@gmail.com','$2y$10$zBPbDw0bA8u6iSCR3pe7fuTApz/1Eplo3x5fgZ2MqdHiQPr/wKmvW','012-3456788','Customer','Active',NULL,NULL,'2026-12-07 02:45:15'),
+('U0006','wei_ming','weiming.lim@gmail.com','$2y$12$6glq3Hg0IePRwoRZ9ynB4.d7RVEgP.H.zQ/kb0ZkAM2Q0g3fM5wtS','012-4581203','Customer','Active',NULL,NULL,'2026-12-04 09:15:00'),
+('U0007','aisyah_rahman','aisyah.rahman@gmail.com','$2y$12$6glq3Hg0IePRwoRZ9ynB4.d7RVEgP.H.zQ/kb0ZkAM2Q0g3fM5wtS','013-6729410','Customer','Active',NULL,NULL,'2026-12-04 10:22:00'),
+('U0008','daniel_chong','daniel.chong@gmail.com','$2y$12$6glq3Hg0IePRwoRZ9ynB4.d7RVEgP.H.zQ/kb0ZkAM2Q0g3fM5wtS','016-3398214','Customer','Active',NULL,NULL,'2026-12-04 11:40:00'),
+('U0009','priya_nair','priya.nair@gmail.com','$2y$12$6glq3Hg0IePRwoRZ9ynB4.d7RVEgP.H.zQ/kb0ZkAM2Q0g3fM5wtS','017-8845129','Customer','Active',NULL,NULL,'2026-12-04 14:05:00'),
+('U0010','farhan_hakim','farhan.hakim@gmail.com','$2y$12$6glq3Hg0IePRwoRZ9ynB4.d7RVEgP.H.zQ/kb0ZkAM2Q0g3fM5wtS','019-5120394','Customer','Active',NULL,NULL,'2026-12-04 16:30:00'),
+('U0011','chloe_wong','chloe.wong@gmail.com','$2y$12$6glq3Hg0IePRwoRZ9ynB4.d7RVEgP.H.zQ/kb0ZkAM2Q0g3fM5wtS','011-23456789','Customer','Active',NULL,NULL,'2026-12-05 09:10:00'),
+('U0012','kevin_lee','kevin.lee@gmail.com','$2y$12$6glq3Hg0IePRwoRZ9ynB4.d7RVEgP.H.zQ/kb0ZkAM2Q0g3fM5wtS','014-9032847','Customer','Active',NULL,NULL,'2026-12-05 11:25:00'),
+('U0013','nurul_huda','nurul.huda@gmail.com','$2y$12$6glq3Hg0IePRwoRZ9ynB4.d7RVEgP.H.zQ/kb0ZkAM2Q0g3fM5wtS','018-7764312','Customer','Active',NULL,NULL,'2026-12-05 13:50:00'),
+('U0014','marcus_yeoh','marcus.yeoh@gmail.com','$2y$12$6glq3Hg0IePRwoRZ9ynB4.d7RVEgP.H.zQ/kb0ZkAM2Q0g3fM5wtS','012-9914506','Customer','Active',NULL,NULL,'2026-12-05 15:45:00'),
+('U0015','tech_haziq','haziq@pistonpro.com','$2y$12$6glq3Hg0IePRwoRZ9ynB4.d7RVEgP.H.zQ/kb0ZkAM2Q0g3fM5wtS','013-8821045','Technician','Active',NULL,NULL,'2026-12-05 17:00:00'),
+('U0016','tech_jason','jason@pistonpro.com','$2y$12$6glq3Hg0IePRwoRZ9ynB4.d7RVEgP.H.zQ/kb0ZkAM2Q0g3fM5wtS','016-5549201','Technician','Active',NULL,NULL,'2026-12-05 17:20:00'),
+('U0017','tech_mei_ling','meiling@pistonpro.com','$2y$12$6glq3Hg0IePRwoRZ9ynB4.d7RVEgP.H.zQ/kb0ZkAM2Q0g3fM5wtS','017-6632819','Technician','Active',NULL,NULL,'2026-12-05 17:40:00');
 /*!40000 ALTER TABLE `user` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -882,4 +883,4 @@ UNLOCK TABLES;
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
--- Dump completed on 2026-12-11 23:24:18
+-- Dump completed on 2026-12-12 12:12:49
