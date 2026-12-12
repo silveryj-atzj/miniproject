@@ -121,8 +121,70 @@ if (is_post()) {
                     $pending['phone'],
                 ]);
 
+                // Auto-link any prior Walk-In Work Orders / Vehicles created with this email before registration
+                $walkStmt = $_db->prepare("
+                    SELECT WorkOrderID, VehicleID, LicensePlate, WalkInVin, WalkInMake, WalkInModel, WalkInYear, IntakeMileage
+                    FROM `WORK_ORDER`
+                    WHERE LOWER(CustomerEmail) = LOWER(?) AND CustomerID IS NULL
+                ");
+                $walkStmt->execute([$pending['email']]);
+                $walkOrders  = $walkStmt->fetchAll();
+                $linkedCount = 0;
+
+                foreach ($walkOrders as $woRow) {
+                    $vehId = $woRow->VehicleID;
+                    if (empty($vehId) && !empty($woRow->LicensePlate)) {
+                        $exVehStmt = $_db->prepare("
+                            SELECT VehicleID FROM `VEHICLE`
+                            WHERE REPLACE(UPPER(LicensePlate), ' ', '') = REPLACE(UPPER(?), ' ', '')
+                            LIMIT 1
+                        ");
+                        $exVehStmt->execute([$woRow->LicensePlate]);
+                        $vehId = $exVehStmt->fetchColumn() ?: null;
+
+                        if (!$vehId) {
+                            $vehId     = generate_id('VEHICLE');
+                            $rawVin    = !empty($woRow->WalkInVin) ? (string) $woRow->WalkInVin : 'NO_VIN';
+                            $makeVal   = !empty($woRow->WalkInMake) ? (string) $woRow->WalkInMake : 'Pending Update';
+                            $modelVal  = !empty($woRow->WalkInModel) ? (string) $woRow->WalkInModel : 'Walk-In Vehicle';
+                            $yearVal   = !empty($woRow->WalkInYear) ? (int) $woRow->WalkInYear : (int) date('Y');
+                            $_db->prepare("
+                                INSERT INTO `VEHICLE` (VehicleID, LicensePlate, VIN, Make, Model, Year, CurrentMileage, IsActive, CustomerID)
+                                VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)
+                            ")->execute([
+                                $vehId,
+                                strtoupper(trim((string) $woRow->LicensePlate)),
+                                storage_vin_for_vehicle($rawVin, $vehId),
+                                $makeVal,
+                                $modelVal,
+                                $yearVal,
+                                (int) $woRow->IntakeMileage,
+                                $newId,
+                            ]);
+                        }
+                    }
+
+                    $_db->prepare("
+                        UPDATE `WORK_ORDER`
+                        SET CustomerID = ?, VehicleID = COALESCE(VehicleID, ?)
+                        WHERE WorkOrderID = ?
+                    ")->execute([$newId, $vehId, $woRow->WorkOrderID]);
+
+                    if ($vehId) {
+                        $_db->prepare("UPDATE `inspection` SET VehicleID = COALESCE(VehicleID, ?) WHERE WorkOrderID = ?")
+                            ->execute([$vehId, $woRow->WorkOrderID]);
+                    }
+                    $_db->prepare("UPDATE `INVOICE` SET CustomerID = COALESCE(CustomerID, ?) WHERE WorkOrderID = ?")
+                        ->execute([$newId, $woRow->WorkOrderID]);
+
+                    $linkedCount++;
+                }
+
                 unset($_SESSION['pending_register']);
-                temp('success', "Account {$newId} verified and created! Please sign in.");
+                $extraMsg = $linkedCount > 0
+                    ? " {$linkedCount} prior walk-in record(s) matched to your email were automatically linked."
+                    : '';
+                temp('success', "Account {$newId} verified and created!{$extraMsg} Please sign in.");
                 redirect('/pages/account/login.php');
             } catch (Throwable $e) {
                 $_err['otp_code'] = 'Could not finalize registration. A field may already be in use.';

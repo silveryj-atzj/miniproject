@@ -277,14 +277,65 @@ if (is_post()) {
             ajax_response('error', "Vehicle {$plate} already has an open work order ({$openPlateWo->WorkOrderID} — {$openPlateWo->WorkOrderStatus}).");
         }
 
-        // Optional vehicle & customer match if plate already exists
+        // Optional vehicle & customer match if plate already exists, or match registered user by email
         $vehStmt = $_db->prepare("SELECT VehicleID, CustomerID, CurrentMileage FROM `VEHICLE` WHERE REPLACE(UPPER(LicensePlate), ' ', '') = REPLACE(?, ' ', '') AND IsActive = 1 LIMIT 1");
         $vehStmt->execute([$plate]);
         $matchedVeh = $vehStmt->fetch();
 
+        $matchedCustomerId = $matchedVeh ? $matchedVeh->CustomerID : null;
+        if (!$matchedCustomerId && $custEmail !== '') {
+            $uStmt = $_db->prepare("SELECT UserID FROM `USER` WHERE LOWER(Email) = LOWER(?) AND Role = 'Customer' LIMIT 1");
+            $uStmt->execute([$custEmail]);
+            $matchedCustomerId = $uStmt->fetchColumn() ?: null;
+        }
+
         if ($matchedVeh && (int) $intakeMileage < (int) $matchedVeh->CurrentMileage) {
             ajax_response('error', 'Intake mileage cannot be lower than the vehicle\'s last recorded odometer (' . number_format((int) $matchedVeh->CurrentMileage) . ' km).');
         }
+
+        $walkInVin   = null;
+        $walkInMake  = null;
+        $walkInModel = null;
+        $walkInYear  = null;
+        if (!$matchedVeh) {
+            $rawVin  = strtoupper(trim((string) post('vin')));
+            $isNoVin = is_no_vin($rawVin);
+            if ($rawVin === '') {
+                ajax_response('error', 'VIN is required for an unregistered vehicle (enter a 17-character VIN or NO_VIN).');
+            }
+            if (!$isNoVin && !preg_match('/^[A-HJ-NPR-Z0-9]{17}$/', $rawVin)) {
+                ajax_response('error', 'VIN must be 17 valid characters (A-Z excluding I, O, Q, and 0-9), or type NO_VIN for manual entry.');
+            }
+            if (!$isNoVin && !is_unique($rawVin, 'VEHICLE', 'VIN')) {
+                ajax_response('error', 'This VIN is already registered to another vehicle.');
+            }
+
+            if ($isNoVin) {
+                $walkInMake  = trim((string) post('make'));
+                $walkInModel = trim((string) post('model'));
+                $yearStr     = trim((string) post('year'));
+                $maxYear     = (int) date('Y') + 2;
+                if ($walkInMake === '' || strlen($walkInMake) > 50 || $walkInModel === '' || strlen($walkInModel) > 50) {
+                    ajax_response('error', 'Please select or enter the vehicle Brand (Make) and Model.');
+                }
+                if ($yearStr === '' || !ctype_digit($yearStr) || (int) $yearStr < 1900 || (int) $yearStr > $maxYear) {
+                    ajax_response('error', "Vehicle year must be between 1900 and {$maxYear}.");
+                }
+                $walkInYear = (int) $yearStr;
+                $walkInVin  = 'NO_VIN';
+            } else {
+                $decoded = decode_vin_server($rawVin);
+                if (!$decoded || empty($decoded['make']) || empty($decoded['model']) || empty($decoded['year'])) {
+                    ajax_response('error', 'VIN could not be decoded. Enter a valid 17-character VIN or type NO_VIN to select Brand/Model/Year manually.');
+                }
+                $walkInMake  = (string) $decoded['make'];
+                $walkInModel = (string) $decoded['model'];
+                $walkInYear  = (int) $decoded['year'];
+                $walkInVin   = $rawVin;
+            }
+        }
+
+        wo_ensure_walkin_vehicle_meta_columns($_db);
 
         $_db->beginTransaction();
         try {
@@ -296,23 +347,45 @@ if (is_post()) {
                 ajax_response('error', "Double-booking prevented: Bay {$bayId} is not Available.");
             }
 
+            $matchedVehicleId = $matchedVeh ? $matchedVeh->VehicleID : null;
+            if (!$matchedVehicleId && $matchedCustomerId) {
+                $matchedVehicleId = generate_id('VEHICLE');
+                $_db->prepare("
+                    INSERT INTO `VEHICLE` (VehicleID, LicensePlate, VIN, Make, Model, Year, CurrentMileage, IsActive, CustomerID)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)
+                ")->execute([
+                    $matchedVehicleId,
+                    $plate,
+                    storage_vin_for_vehicle((string) $walkInVin, $matchedVehicleId),
+                    $walkInMake,
+                    $walkInModel,
+                    $walkInYear,
+                    (int) $intakeMileage,
+                    $matchedCustomerId,
+                ]);
+            }
+
             $woId = generate_id('WORK_ORDER');
             $_db->prepare("UPDATE `SERVICE_BAY` SET BayStatus = 'Occupied' WHERE BayID = ?")->execute([$bayId]);
 
             $_db->prepare("
                 INSERT INTO `WORK_ORDER`
-                (WorkOrderID, VehicleID, CustomerID, TechnicianID, BayID, IsWalkIn, CustomerName, CustomerPhone, CustomerEmail, LicensePlate, IntakeMileage, ServiceScope, PreferredSlot, WorkOrderStatus, QcReworkRequired, EstimatedHours, EstimatedCompletionTime, StartedAt)
-                VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, NOW(), 'Checked In', 0, ?, ?, NOW())
+                (WorkOrderID, VehicleID, CustomerID, TechnicianID, BayID, IsWalkIn, CustomerName, CustomerPhone, CustomerEmail, LicensePlate, WalkInVin, WalkInMake, WalkInModel, WalkInYear, IntakeMileage, ServiceScope, PreferredSlot, WorkOrderStatus, QcReworkRequired, EstimatedHours, EstimatedCompletionTime, StartedAt)
+                VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), 'Checked In', 0, ?, ?, NOW())
             ")->execute([
                 $woId,
-                $matchedVeh ? $matchedVeh->VehicleID : null,
-                $matchedVeh ? $matchedVeh->CustomerID : null,
+                $matchedVehicleId,
+                $matchedCustomerId,
                 $_user->UserID,
                 $bayId,
                 $custName,
                 $custPhone,
                 $custEmail,
                 $plate,
+                $matchedVehicleId ? null : $walkInVin,
+                $matchedVehicleId ? null : $walkInMake,
+                $matchedVehicleId ? null : $walkInModel,
+                $matchedVehicleId ? null : $walkInYear,
                 (int) $intakeMileage,
                 $serviceScope,
                 $estHrs,
@@ -625,6 +698,45 @@ require __DIR__ . '/../_header.php';
                     <input type="number" step="0.5" min="0.5" class="form-input" id="walkInEstHours" name="estimated_hours" required value="2.0">
                 </div>
             </div>
+
+            <!-- Shown only for unregistered/new license plates so vehicle registry rules stay consistent -->
+            <div id="walkInNewVehicleSection" style="margin-top: 10px; padding: 12px; border: 1px solid rgba(255,188,13,0.28); border-radius: 10px; background: rgba(255,188,13,0.04);" hidden>
+                <div style="font-size: 0.82rem; font-weight: 700; color: #ffbc0d; margin-bottom: 8px;">
+                    <i class="fa-solid fa-car"></i> New Vehicle Registration Details (Required for New Plate)
+                </div>
+                <div class="form-row" style="margin-bottom: 10px;">
+                    <label class="form-label" for="walkInVin">VIN (17 Characters or NO_VIN) *</label>
+                    <input type="text" id="walkInVin" name="vin" class="form-input" maxlength="17" data-upper data-trim data-input-guard="vin" data-vin-decode placeholder="e.g. 1HGCM82633A004352 or NO_VIN">
+                    <div class="vin-decode-box" hidden></div>
+                </div>
+                <?php $walkInBrands = array_keys(vehicle_catalog()); ?>
+                <div class="form-grid-2">
+                    <div class="form-row">
+                        <label class="form-label" for="walkInMake">Brand (Make) *</label>
+                        <select id="walkInMake" name="make" class="form-input" data-vehicle-make>
+                            <option value="">-- Select brand --</option>
+                            <?php foreach ($walkInBrands as $brand): ?>
+                                <option value="<?= encode($brand) ?>"><?= encode($brand) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="form-row">
+                        <label class="form-label" for="walkInModel">Model *</label>
+                        <select id="walkInModel" name="model" class="form-input" data-vehicle-model>
+                            <option value="">-- Select brand first --</option>
+                        </select>
+                    </div>
+                    <div class="form-row">
+                        <label class="form-label" for="walkInYear">Year *</label>
+                        <select id="walkInYear" name="year" class="form-input" data-vehicle-year>
+                            <option value="">-- Select year --</option>
+                            <?php for ($yr = (int) date('Y') + 1; $yr >= 1980; $yr--): ?>
+                                <option value="<?= $yr ?>"><?= $yr ?></option>
+                            <?php endfor; ?>
+                        </select>
+                    </div>
+                </div>
+            </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-glass btn-sm" data-close-modal="walkInModal">Cancel</button>
                 <button type="submit" class="btn btn-primary btn-sm">Create Work Order &amp; Lock Bay</button>
@@ -872,9 +984,16 @@ require __DIR__ . '/../_header.php';
         $('#bookServiceModal').prop('hidden', false);
     });
 
+    function setWalkInNewVehicleRequired(show) {
+        const $sec = $('#walkInNewVehicleSection');
+        $sec.prop('hidden', !show);
+        $('#walkInVin, #walkInMake, #walkInModel, #walkInYear').prop('required', !!show);
+    }
+
     $('#openWalkInBtn').on('click', function () {
         populateBaySelect($('#walkInBaySelect'), '');
         $('#walkInPlateLookupHint').text('Enter plate to auto-fill registered vehicle & owner.').css('color', '');
+        setWalkInNewVehicleRequired(false);
         $('#walkInModal').prop('hidden', false);
     });
 
@@ -892,6 +1011,7 @@ require __DIR__ . '/../_header.php';
         clearTimeout(plateLookupTimer);
         if (plate.length < 3) {
             $('#walkInPlateLookupHint').text('Enter plate to auto-fill registered vehicle & owner.').css('color', '');
+            setWalkInNewVehicleRequired(false);
             return;
         }
         plateLookupTimer = setTimeout(() => {
@@ -903,13 +1023,15 @@ require __DIR__ . '/../_header.php';
                     $('#walkInEmail').val(v.CustomerEmail || '');
                     $('#walkInMileage').val(window.formatMileageCommas ? window.formatMileageCommas(v.CurrentMileage ?? 0) : (v.CurrentMileage ?? 0));
                     $('#walkInQuickCustomer').val(v.CustomerID || '');
+                    setWalkInNewVehicleRequired(false);
                     $('#walkInPlateLookupHint')
                         .text(`Matched: ${v.Make} ${v.Model} (${v.Year}) • Owner: ${v.CustomerName}`)
                         .css('color', '#4ade80');
                 } else {
+                    setWalkInNewVehicleRequired(true);
                     $('#walkInPlateLookupHint')
-                        .text('New / unregistered plate — enter customer details manually.')
-                        .css('color', '');
+                        .text('New / unregistered plate — enter customer & new vehicle details below.')
+                        .css('color', '#fbbf24');
                 }
             });
         }, 280);

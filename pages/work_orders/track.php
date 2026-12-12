@@ -212,6 +212,8 @@ require __DIR__ . '/../_header.php';
     </h2>
     <div class="parcel-pipeline" id="parcelPipeline"></div>
 
+    <div id="trackPartQcBox" style="margin-bottom:22px;"></div>
+
     <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap:20px;">
         <!-- Milestone Timeline -->
         <div>
@@ -332,6 +334,51 @@ require __DIR__ . '/../_header.php';
             `;
         }).join('');
         $('#parcelPipeline').html(pipeHtml);
+
+        const parts = res.repairVerifications || [];
+        const finalQcItems = (res.qcItems || []).filter(q => Number(q.IsMandatory) === 1);
+        if (parts.length || finalQcItems.length) {
+            const partsHtml = parts.map(p => {
+                let badge = '<span class="status-pill" style="background:rgba(255,255,255,0.06); color:var(--text-muted);">Pending Verification</span>';
+                if (p.VerifyResult === 'Pass') {
+                    badge = '<span class="status-pill stage-ready"><i class="fa-solid fa-check"></i> Repaired &amp; Passed</span>';
+                } else if (p.VerifyResult === 'Fail') {
+                    badge = '<span class="status-pill stage-cancelled"><i class="fa-solid fa-xmark"></i> Rework Needed (Fail)</span>';
+                }
+                return `
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:10px 0; border-bottom:1px solid rgba(255,255,255,0.06);">
+                        <div>
+                            <strong>[${esc(p.Subsystem)}] ${esc(p.ItemDescription)}</strong>
+                            <div class="text-muted" style="font-size:0.78rem; margin-top:2px;">
+                                Initial Inspection: ${esc(p.ConditionRating)}${p.VerifyNotes ? ' • Note: ' + esc(p.VerifyNotes) : ''}
+                            </div>
+                        </div>
+                        ${badge}
+                    </div>
+                `;
+            }).join('');
+
+            const finalPassedCount = finalQcItems.filter(q => q.QcResult === 'Pass').length;
+            const finalBadge = finalQcItems.length
+                ? (finalPassedCount >= 4 && Number(wo.QcReworkRequired) === 0
+                    ? '<span class="status-pill stage-ready"><i class="fa-solid fa-shield-halved"></i> Final QC Passed</span>'
+                    : '<span class="status-pill stage-qc"><i class="fa-solid fa-shield-halved"></i> Final QC In Progress</span>')
+                : '';
+
+            $('#trackPartQcBox').html(`
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                    <h2 style="font-family:var(--font-display); font-size:1.25rem; margin:0;">
+                        <i class="fa-solid fa-clipboard-check" style="color:#ffbc0d;"></i> Repaired Parts &amp; Quality Check Status
+                    </h2>
+                    ${finalBadge}
+                </div>
+                <div class="table-card" style="padding:14px;">
+                    ${partsHtml || '<div class="text-muted" style="font-size:0.84rem;">Standard maintenance scope — Final Mandatory QC checkpoints apply.</div>'}
+                </div>
+            `);
+        } else {
+            $('#trackPartQcBox').empty();
+        }
 
         if (!logs.length) {
             $('#trackLogsList').html('<div class="text-muted">Waiting for technician check-in...</div>');

@@ -116,8 +116,123 @@ function wo_can_manage(object $wo, object $user): bool
         && $wo->TechnicianID === $user->UserID;
 }
 
+function wo_ensure_walkin_vehicle_meta_columns(PDO $db): void
+{
+    static $checked = false;
+    if ($checked) {
+        return;
+    }
+    $checked = true;
+    try {
+        $col = $db->query("SHOW COLUMNS FROM `WORK_ORDER` LIKE 'WalkInVin'")->fetch();
+        if (!$col) {
+            $db->exec("
+                ALTER TABLE `WORK_ORDER`
+                ADD COLUMN `WalkInVin` VARCHAR(17) NULL DEFAULT NULL AFTER `LicensePlate`,
+                ADD COLUMN `WalkInMake` VARCHAR(50) NULL DEFAULT NULL AFTER `WalkInVin`,
+                ADD COLUMN `WalkInModel` VARCHAR(50) NULL DEFAULT NULL AFTER `WalkInMake`,
+                ADD COLUMN `WalkInYear` INT NULL DEFAULT NULL AFTER `WalkInModel`
+            ");
+        }
+    } catch (Throwable $e) {
+        // Non-fatal
+    }
+}
+
+function wo_ensure_qc_inspection_link_column(PDO $db): void
+{
+    static $checked = false;
+    if ($checked) {
+        return;
+    }
+    $checked = true;
+    try {
+        $col = $db->query("SHOW COLUMNS FROM `QC_INSPECTION` LIKE 'InspectionItemID'")->fetch();
+        if (!$col) {
+            $db->exec("ALTER TABLE `QC_INSPECTION` ADD COLUMN `InspectionItemID` INT NULL DEFAULT NULL AFTER `WorkOrderID`, ADD INDEX `idx_qc_insp_item` (`InspectionItemID`)");
+        }
+    } catch (Throwable $e) {
+        // Non-fatal if privileges or concurrent ALTER occur
+    }
+}
+
+/**
+ * Fetch inspection items requiring post-repair Pass/Fail verification for a work order,
+ * along with each item's latest verification result from QC_INSPECTION.
+ */
+function wo_get_repair_verification_items(PDO $db, string $woId): array
+{
+    wo_ensure_qc_inspection_link_column($db);
+
+    $inspStmt = $db->prepare("
+        SELECT InspectionID, ReportStatus
+        FROM `inspection`
+        WHERE WorkOrderID = ? AND ReportStatus != 'Rejected'
+        ORDER BY (ReportStatus = 'Approved') DESC, CreatedAt DESC, InspectionID DESC
+        LIMIT 1
+    ");
+    $inspStmt->execute([$woId]);
+    $insp = $inspStmt->fetch();
+    if (!$insp) {
+        return [];
+    }
+
+    $itemsStmt = $db->prepare("
+        SELECT ItemID, InspectionID, Subsystem, ItemDescription, ConditionRating, CustomerApproved
+        FROM `inspection_item`
+        WHERE InspectionID = ?
+          AND ConditionRating IN ('Fail', 'Attention Required')
+          AND CustomerApproved = 1
+        ORDER BY (ConditionRating = 'Fail') DESC, ItemID ASC
+    ");
+    $itemsStmt->execute([$insp->InspectionID]);
+    $items = $itemsStmt->fetchAll();
+    if (!$items) {
+        return [];
+    }
+
+    $qcStmt = $db->prepare("
+        SELECT q.InspectionItemID, q.QcResult, q.Notes, q.CheckedAt, u.Username AS TechName
+        FROM `QC_INSPECTION` q
+        LEFT JOIN `USER` u ON q.TechnicianID = u.UserID
+        WHERE q.WorkOrderID = ? AND q.InspectionItemID IS NOT NULL
+        ORDER BY q.CheckedAt ASC, q.QcID ASC
+    ");
+    $qcStmt->execute([$woId]);
+    $latestByItem = [];
+    foreach ($qcStmt->fetchAll() as $q) {
+        $latestByItem[(int) $q->InspectionItemID] = $q;
+    }
+
+    foreach ($items as $it) {
+        $latest               = $latestByItem[(int) $it->ItemID] ?? null;
+        $it->VerifyResult     = $latest->QcResult ?? null;
+        $it->VerifyNotes      = $latest->Notes ?? null;
+        $it->VerifyCheckedAt  = $latest->CheckedAt ?? null;
+        $it->VerifyTechName   = $latest->TechName ?? null;
+    }
+    return $items;
+}
+
+function wo_repair_items_all_passed(PDO $db, string $woId): bool
+{
+    $items = wo_get_repair_verification_items($db, $woId);
+    if (!$items) {
+        return true;
+    }
+    foreach ($items as $it) {
+        if ($it->VerifyResult !== 'Pass') {
+            return false;
+        }
+    }
+    return true;
+}
+
 function wo_qc_all_passed(PDO $db, string $woId): bool
 {
+    if (!wo_repair_items_all_passed($db, $woId)) {
+        return false;
+    }
     $rows = $db->prepare("
         SELECT CheckItem, QcResult
         FROM `QC_INSPECTION`

@@ -23,7 +23,7 @@ define('ADMIN_PASSWORD_HASH', '$2y$12$E95jioI02v5WvK8p32A2v.K9VnkQepl2qx/GTAv9gF
 define('REMEMBER_COOKIE_NAME', 'pistonpro_remember');
 define('REMEMBER_SECRET', 'PistonPro_AMCS2194_RememberSecret_2026_!#9f');
 define('MAX_VEHICLE_MILEAGE', 999999);
-define('HOURLY_LABOR_RATE', 120.00);
+define('HOURLY_LABOR_RATE', 80.00);
 define('INVOICE_TAX_RATE', 8.00);
 
 function vehicle_catalog(): array
@@ -657,6 +657,7 @@ function decode_vin_server(string $vin): ?array
         'JN1AR5EF' => ['make' => 'Nissan', 'model' => 'GT-R R35'],
         'WZ1DB0C0' => ['make' => 'Toyota', 'model' => 'GR Supra'],
         'PM2L200S' => ['make' => 'Perodua', 'model' => 'Myvi'],
+        'PM2B200S' => ['make' => 'Perodua', 'model' => 'Axia'],
         'PL1CF6CR' => ['make' => 'Proton', 'model' => 'X50'],
     ];
 

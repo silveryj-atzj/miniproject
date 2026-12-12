@@ -187,7 +187,9 @@ function generate_invoice_pdf_receipt(PDO $db, string $invoiceId): array
         }
         $descLines = pdf_wrap_text((string) $ln->Description, 44);
         $sign      = $ln->ItemType === 'Discount' ? '-' : '';
-        $qtyStr    = rtrim(rtrim(number_format((float) $ln->Quantity, 2, '.', ''), '0'), '.');
+        $qtyStr    = $ln->ItemType === 'Labor'
+            ? number_format((float) $ln->Quantity, 2, '.', '') . ' hrs'
+            : rtrim(rtrim(number_format((float) $ln->Quantity, 2, '.', ''), '0'), '.');
 
         $addText(48, $y, strtoupper((string) $ln->ItemType), 'F2', 8.5, [0.25, 0.25, 0.25]);
         $addText(105, $y, $descLines[0], 'F1', 9, [0.1, 0.1, 0.1]);

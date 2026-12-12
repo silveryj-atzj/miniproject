@@ -165,16 +165,19 @@ try {
         $inspStmt->execute([$woId]);
         $linkedInspection = $inspStmt->fetch() ?: null;
 
+        $repairVerifications = wo_get_repair_verification_items($_db, $woId);
+
         ajax_response('success', 'OK', [
-            'workOrder'      => $wo,
-            'inspection'     => $linkedInspection,
-            'stageLogs'      => $stageLogs,
-            'qcItems'        => $qcItems,
-            'notifications'  => $notifications,
-            'selectableBays' => $selectableBays,
-            'totalHours'     => round($totalHours, 2),
-            'stages'         => WO_ACTIVE_STAGES,
-            'updatedAt'      => date('H:i:s'),
+            'workOrder'           => $wo,
+            'inspection'          => $linkedInspection,
+            'repairVerifications' => $repairVerifications,
+            'stageLogs'           => $stageLogs,
+            'qcItems'             => $qcItems,
+            'notifications'       => $notifications,
+            'selectableBays'      => $selectableBays,
+            'totalHours'          => round($totalHours, 2),
+            'stages'              => WO_ACTIVE_STAGES,
+            'updatedAt'           => date('H:i:s'),
         ]);
     }
 

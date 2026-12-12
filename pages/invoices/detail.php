@@ -232,7 +232,7 @@ require __DIR__ . '/../_header.php';
                                                 <span class="status-pill status-danger" style="margin-left: 6px;">Voided</span>
                                             <?php endif; ?>
                                         </td>
-                                        <td><?= rtrim(rtrim(number_format((float) $ln->Quantity, 2, '.', ''), '0'), '.') ?></td>
+                                        <td><?= $ln->ItemType === 'Labor' ? number_format((float) $ln->Quantity, 2, '.', '') . ' hrs' : rtrim(rtrim(number_format((float) $ln->Quantity, 2, '.', ''), '0'), '.') ?></td>
                                         <td>RM <?= number_format((float) $ln->UnitPrice, 2) ?></td>
                                         <td class="text-right">
                                             <strong style="<?= $isDisc ? 'color: #4ade80;' : '' ?>">
