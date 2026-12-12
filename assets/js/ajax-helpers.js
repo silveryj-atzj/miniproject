@@ -23,6 +23,11 @@ function setFieldHint($input, state, message) {
     const $target  = $pwdWrap.length ? $pwdWrap : $input;
 
     $target.siblings('.err, .ok').remove();
+    if (state === 'err' && message) {
+        $input.addClass('is-invalid');
+    } else {
+        $input.removeClass('input-shake is-invalid');
+    }
 
     if (!message) return;
 
@@ -37,6 +42,7 @@ function escapeHtml(text) {
 function clearFormHints($form) {
     if (!$form || !$form.length) return;
     $form.find('.err, .ok').remove();
+    $form.find('.input-shake, .is-invalid').removeClass('input-shake is-invalid');
     $form.find('.ajax-inline-alert').remove();
 }
 

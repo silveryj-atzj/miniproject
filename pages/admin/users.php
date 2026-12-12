@@ -16,12 +16,31 @@ if (is_post()) {
     if ($action === 'reactivate_user' || $action === 'deactivate_user') {
         $targetId     = post('user_id');
         $isReactivate = $action === 'reactivate_user';
+        $remark       = trim((string) post('remark', ''));
 
         if ($targetId === '') {
             if (is_ajax()) {
                 ajax_response('error', 'Missing user account ID.');
             }
             temp('error', 'Missing user account ID.');
+            redirect('/pages/admin/users.php');
+        }
+
+        if (!$isReactivate && $remark === '') {
+            $remErr = 'Please provide a reason/remark for deactivating this account.';
+            if (is_ajax()) {
+                ajax_response('error', $remErr, ['errors' => ['remark' => $remErr]]);
+            }
+            temp('error', $remErr);
+            redirect('/pages/admin/users.php');
+        }
+
+        if (!$isReactivate && strlen($remark) > 255) {
+            $remErr = 'Deactivation remark must be 255 characters or fewer.';
+            if (is_ajax()) {
+                ajax_response('error', $remErr, ['errors' => ['remark' => $remErr]]);
+            }
+            temp('error', $remErr);
             redirect('/pages/admin/users.php');
         }
 
@@ -55,14 +74,23 @@ if (is_post()) {
             redirect('/pages/admin/users.php');
         }
 
-        $_db->prepare("UPDATE `USER` SET AccountStatus = ? WHERE UserID = ? AND Role != 'Admin'")
-            ->execute([$newStatus, $target->UserID]);
+        if ($isReactivate) {
+            $_db->prepare("UPDATE `USER` SET AccountStatus = 'Active', DeactivationRemark = NULL WHERE UserID = ? AND Role != 'Admin'")
+                ->execute([$target->UserID]);
+        } else {
+            $_db->prepare("UPDATE `USER` SET AccountStatus = 'Deactivated', DeactivationRemark = ? WHERE UserID = ? AND Role != 'Admin'")
+                ->execute([$remark, $target->UserID]);
+        }
 
         $okMsg = $isReactivate
             ? "Account {$target->UserID} ({$target->Username}) has been reactivated."
             : "Account {$target->UserID} ({$target->Username}) has been deactivated.";
         if (is_ajax()) {
-            ajax_response('success', $okMsg, ['user_id' => $target->UserID, 'status' => $newStatus]);
+            ajax_response('success', $okMsg, [
+                'user_id'             => $target->UserID,
+                'account_status'      => $newStatus,
+                'deactivation_remark' => $isReactivate ? null : $remark,
+            ]);
         }
         temp('success', $okMsg);
         redirect('/pages/admin/users.php');
@@ -173,7 +201,7 @@ $countStmt->execute($params);
 $totalUsers = (int) $countStmt->fetchColumn();
 $totalPages = max(1, (int) ceil($totalUsers / $perPage));
 
-$sql = "SELECT UserID, Username, Email, PhoneNumber, Role, AccountStatus, AvatarUrl, CreatedAt
+$sql = "SELECT UserID, Username, Email, PhoneNumber, Role, AccountStatus, DeactivationRemark, AvatarUrl, CreatedAt
         FROM `USER`" . $whereSql . "
         ORDER BY CreatedAt DESC, UserID DESC
         LIMIT {$perPage} OFFSET 0";
@@ -275,6 +303,11 @@ require __DIR__ . '/../_header.php';
                                             <span class="status-pill <?= $isActive ? 'status-available' : 'status-danger' ?>">
                                                 <?= encode($u->AccountStatus) ?>
                                             </span>
+                                            <?php if (!$isActive && !empty($u->DeactivationRemark)): ?>
+                                                <div class="text-muted" style="font-size: 0.75rem; margin-top: 4px; max-width: 220px; line-height: 1.3;">
+                                                    Reason: <?= encode($u->DeactivationRemark) ?>
+                                                </div>
+                                            <?php endif; ?>
                                         </td>
                                         <td class="text-muted"><?= encode(substr($u->CreatedAt, 0, 10)) ?></td>
                                         <td class="text-right">
@@ -374,6 +407,33 @@ require __DIR__ . '/../_header.php';
             <div class="modal-footer">
                 <button type="button" class="btn btn-glass btn-sm" data-close-modal="createTechModal">Cancel</button>
                 <button type="submit" class="btn btn-primary btn-sm">Create Technician Account</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Deactivate User Modal -->
+<div class="modal-backdrop" id="deactivateUserModal" hidden>
+    <div class="modal-dialog" style="max-width: 460px;" role="dialog" aria-modal="true" aria-labelledby="deactivateUserModalTitle">
+        <div class="modal-header">
+            <h2 class="modal-title" id="deactivateUserModalTitle"><i class="fa-solid fa-user-slash"></i> Deactivate User</h2>
+            <button type="button" class="modal-close" data-close-modal="deactivateUserModal" aria-label="Close modal">&times;</button>
+        </div>
+        <form method="post" id="deactivateUserForm" class="modal-body" novalidate>
+            <input type="hidden" name="action" value="deactivate_user">
+            <input type="hidden" name="user_id" id="deactivateUserId" value="">
+            <p class="text-muted" style="margin-bottom: 14px; font-size: 0.9rem;">
+                Deactivating <strong id="deactivateUserLabel" style="color: var(--text-primary);"></strong> will block sign-in access until reactivated.
+            </p>
+            <div class="form-row">
+                <label class="form-label" for="deactivateRemark">Reason / Remark <span style="color: var(--accent-red);">*</span></label>
+                <textarea id="deactivateRemark" name="remark" class="form-input" rows="3" maxlength="255"
+                          placeholder="Enter why this account is being deactivated (e.g. resigned, policy violation, duplicate account)..." required></textarea>
+                <div class="field-error" id="deactivateRemarkErr" hidden></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-glass btn-sm" data-close-modal="deactivateUserModal">Cancel</button>
+                <button type="submit" class="btn btn-primary btn-sm" style="background: #dc2626; border-color: #dc2626; color: #fff;">Confirm Deactivate</button>
             </div>
         </form>
     </div>

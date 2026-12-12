@@ -18,9 +18,17 @@ $(() => {
         $('#' + modalId).prop('hidden', true);
     });
 
-    // Close modal when clicking outside the dialog
+    // Track where pointer press started so dragging out of a modal never closes it
+    window._pistonModalMousedownTarget = null;
+    $(document).on('mousedown', (e) => {
+        window._pistonModalMousedownTarget = e.target;
+    });
+
+    // Close modal only when both mousedown and click occurred on the backdrop
     $(document).on('click', '.modal-backdrop', function (e) {
-        if (e.target === this) {
+        const startedOnBackdrop = window._pistonModalMousedownTarget === this;
+        window._pistonModalMousedownTarget = null;
+        if (e.target === this && startedOnBackdrop) {
             $(this).prop('hidden', true);
         }
     });
@@ -32,7 +40,7 @@ $(() => {
         }
     });
 
-    // Password show/hide toggle (sync paired password + confirm fields in same form)
+    // Password show/hide toggle (sync all password fields inside the same form)
     $(document).on('click', '.password-toggle-btn', function () {
         const $btn   = $(this);
         const $input = $btn.closest('.password-field').find('input');
@@ -40,17 +48,8 @@ $(() => {
 
         const show     = $input.attr('type') === 'password';
         const nextType = show ? 'text' : 'password';
-        const name     = $input.attr('name') || '';
         const $form    = $btn.closest('form');
-
-        let $targets = $input;
-        if ($form.length && (name === 'password' || name === 'confirm')) {
-            const $paired = $form.find('input[name="password"], input[name="confirm"]');
-            if ($paired.length) $targets = $paired;
-        } else if ($form.length && (name === 'new_password' || name === 'confirm_password')) {
-            const $paired = $form.find('input[name="new_password"], input[name="confirm_password"]');
-            if ($paired.length) $targets = $paired;
-        }
+        const $targets = $form.length ? $form.find('.password-field input') : $input;
 
         $targets.each(function () {
             const $fieldInput = $(this);
@@ -163,10 +162,10 @@ $(() => {
             message: 'Allowed: letters, numbers, @, dot (.), underscore (_), and hyphen (-) only. Symbols like + * & and spaces are blocked.',
         },
         identifier: {
-            charRegex: /^[A-Za-z0-9@._ -]$/,
-            stripRegex: /[^A-Za-z0-9@._ -]/g,
+            charRegex: /^[A-Za-z0-9@._-]$/,
+            stripRegex: /[^A-Za-z0-9@._-]/g,
             title: 'Username / Email Input Rule',
-            message: 'Allowed: letters, numbers, spaces, @, dot (.), underscore (_), and hyphen (-) only.',
+            message: 'Allowed: letters, numbers, @, dot (.), underscore (_), and hyphen (-) only. Spaces and other symbols are blocked.',
         },
         otp: {
             charRegex: /^[0-9]$/,
@@ -193,21 +192,56 @@ $(() => {
             stripRegex: /[^A-HJ-NPR-Za-hj-npr-z0-9]/g,
             uppercase: true,
             title: 'VIN Input Rule',
-            message: 'Allowed: 17 valid characters (A–Z excluding I, O, Q, and digits 0–9). Special symbols and spaces are blocked.',
+            message: 'Allowed: 17 valid VIN characters (A–Z excluding I, O, Q, and digits 0–9), or type NO_VIN to select Brand, Model & Year manually.',
         },
         mileage: {
             charRegex: /^[0-9]$/,
             stripRegex: /[^0-9]/g,
             title: 'Mileage Input Rule',
-            message: 'Allowed: digits (0–9) only, from 0 up to 999,999 km. Letters, decimals, and symbols (+ - * &) are blocked.',
+            message: 'Allowed: digits (0–9) only, auto-formatted with commas up to 999,999 km. Letters and symbols (+ - * &) are blocked.',
         },
     };
 
+    window.parseMileageNumber = function (raw) {
+        const digits = String(raw || '').replace(/\D/g, '');
+        return digits ? Number(digits) : 0;
+    };
+
+    window.formatMileageCommas = function (raw) {
+        let digits = String(raw || '').replace(/\D/g, '');
+        if (!digits) return '';
+        digits = (digits.replace(/^0+/, '') || '0').slice(0, 6);
+        return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    };
+
+    function formatLicensePlate(raw) {
+        let next = String(raw || '').toUpperCase().replace(/[^A-Z0-9 ]/g, '');
+        next = next.replace(/^\s+/, '').replace(/\s{2,}/g, ' ');
+        const m = /^([A-Z]{3})(\d{4})$/.exec(next);
+        if (m) {
+            return `${m[1]} ${m[2]}`;
+        }
+        return next;
+    }
+
+    function clearShakeState(el) {
+        if (!el) return;
+        if (el._shakeTimer) {
+            clearTimeout(el._shakeTimer);
+            el._shakeTimer = null;
+        }
+        $(el).removeClass('input-shake');
+    }
+
     function triggerBlockedFeedback(el, rule, blockedChar) {
         const $el = $(el);
-        $el.removeClass('input-shake');
+        clearShakeState(el);
         void el.offsetWidth;
         $el.addClass('input-shake');
+        el._shakeTimer = setTimeout(() => {
+            $el.removeClass('input-shake');
+            el._shakeTimer = null;
+        }, 900);
         window.showInputRuleDialog(rule.title, rule.message, blockedChar);
     }
 
@@ -229,6 +263,30 @@ $(() => {
         return clipped.slice(0, prefixN) + '-' + clipped.slice(prefixN);
     }
 
+    function isNoVinPrefix(val) {
+        const up = String(val || '').toUpperCase();
+        return up.length > 0 && 'NO_VIN'.startsWith(up);
+    }
+
+    function isNoVinExact(val) {
+        return String(val || '').trim().toUpperCase() === 'NO_VIN';
+    }
+
+    function canAcceptVinInsert(el, incoming) {
+        const up    = String(incoming || '').toUpperCase();
+        const start = typeof el.selectionStart === 'number' ? el.selectionStart : el.value.length;
+        const end   = typeof el.selectionEnd === 'number' ? el.selectionEnd : el.value.length;
+        const cand  = (el.value.slice(0, start) + up + el.value.slice(end)).toUpperCase();
+        if (isNoVinPrefix(cand)) {
+            return true;
+        }
+        const rest = (el.value.slice(0, start) + el.value.slice(end)).toUpperCase();
+        if (/[IO_]/.test(rest)) {
+            return false;
+        }
+        return /^[A-HJ-NPR-Z0-9]+$/.test(up);
+    }
+
     $(document).on('keydown', '[data-input-guard]', function (e) {
         if (e.ctrlKey || e.metaKey || e.altKey) return;
         if (!e.key || e.key.length !== 1) return;
@@ -236,6 +294,14 @@ $(() => {
         const key  = String($(this).data('input-guard'));
         const rule = INPUT_GUARD_RULES[key];
         if (!rule) return;
+
+        if (key === 'vin') {
+            if (!canAcceptVinInsert(this, e.key)) {
+                e.preventDefault();
+                triggerBlockedFeedback(this, rule, e.key);
+            }
+            return;
+        }
 
         if (!rule.charRegex.test(e.key)) {
             e.preventDefault();
@@ -255,6 +321,13 @@ $(() => {
         if (!rule) return;
 
         if (orig.inputType && orig.inputType.startsWith('insert') && orig.inputType !== 'insertFromPaste' && orig.data) {
+            if (key === 'vin') {
+                if (!canAcceptVinInsert(this, orig.data)) {
+                    e.preventDefault();
+                    triggerBlockedFeedback(this, rule, orig.data);
+                }
+                return;
+            }
             const invalid = [...orig.data].filter((ch) => !rule.charRegex.test(ch));
             if (invalid.length) {
                 e.preventDefault();
@@ -274,23 +347,37 @@ $(() => {
 
         e.preventDefault();
 
+        const el    = this;
+        const start = typeof el.selectionStart === 'number' ? el.selectionStart : el.value.length;
+        const end   = typeof el.selectionEnd === 'number' ? el.selectionEnd : el.value.length;
+
+        if (key === 'vin') {
+            const trimmedUpper = text.trim().toUpperCase();
+            const cand = (el.value.slice(0, start) + trimmedUpper + el.value.slice(end)).trim().toUpperCase();
+            if (isNoVinPrefix(cand)) {
+                el.value = cand;
+                if (typeof el.setSelectionRange === 'function') {
+                    el.setSelectionRange(cand.length, cand.length);
+                }
+                $(el).trigger('input');
+                return;
+            }
+        }
+
         const removed = text.match(rule.stripRegex);
         let cleaned   = text.replace(rule.stripRegex, '');
         if (rule.uppercase) {
             cleaned = cleaned.toUpperCase();
         }
 
-        const el    = this;
-        const start = typeof el.selectionStart === 'number' ? el.selectionStart : el.value.length;
-        const end   = typeof el.selectionEnd === 'number' ? el.selectionEnd : el.value.length;
         let nextVal = el.value.slice(0, start) + cleaned + el.value.slice(end);
 
         if (key === 'phone') {
             nextVal = formatMalaysianPhone(nextVal, false);
         } else if (key === 'plate') {
-            nextVal = nextVal.replace(/^\s+/, '').replace(/\s{2,}/g, ' ');
+            nextVal = formatLicensePlate(nextVal);
         } else if (key === 'mileage') {
-            nextVal = nextVal.replace(/^0+(\d)/, '$1');
+            nextVal = window.formatMileageCommas(nextVal);
         }
 
         const maxAttr = parseInt(el.getAttribute('maxlength') || '0', 10);
@@ -310,22 +397,62 @@ $(() => {
     });
 
     $(document).on('input', '[data-input-guard]', function () {
+        clearShakeState(this);
+
         const key  = String($(this).data('input-guard'));
         const rule = INPUT_GUARD_RULES[key];
         if (!rule) return;
 
         const el           = this;
-        const prevCaret    = typeof el.selectionStart === 'number' ? el.selectionStart : el.value.length;
+        const prevRaw      = el.value;
+        const prevCaret    = typeof el.selectionStart === 'number' ? el.selectionStart : prevRaw.length;
         const isDeleteBack = el.dataset.lastInputType === 'deleteContentBackward' && el.dataset.wasTrailingDash === '1';
 
-        let next = el.value.replace(rule.stripRegex, '');
+        if (key === 'mileage') {
+            const digitsBefore = prevRaw.slice(0, prevCaret).replace(/\D/g, '').length;
+            const next = window.formatMileageCommas(prevRaw);
+            if (prevRaw !== next) {
+                el.value = next;
+                if (typeof el.setSelectionRange === 'function') {
+                    let pos = next.length;
+                    if (digitsBefore === 0) {
+                        pos = 0;
+                    } else {
+                        let seen = 0;
+                        for (let i = 0; i < next.length; i++) {
+                            if (/\d/.test(next[i])) {
+                                seen++;
+                                if (seen === digitsBefore) {
+                                    pos = i + 1;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    el.setSelectionRange(pos, pos);
+                }
+            }
+            return;
+        }
+
+        if (key === 'vin') {
+            const upperRaw = prevRaw.trim().toUpperCase();
+            if (isNoVinPrefix(upperRaw)) {
+                if (prevRaw !== upperRaw) {
+                    el.value = upperRaw;
+                }
+                return;
+            }
+        }
+
+        let next = prevRaw.replace(rule.stripRegex, '');
         if (rule.uppercase) {
             next = next.toUpperCase();
         }
 
         if (key === 'phone') {
             next = formatMalaysianPhone(next, isDeleteBack);
-            if (el.value !== next) {
+            if (prevRaw !== next) {
                 el.value = next;
                 if (typeof el.setSelectionRange === 'function') {
                     el.setSelectionRange(next.length, next.length);
@@ -335,9 +462,23 @@ $(() => {
         }
 
         if (key === 'plate') {
-            next = next.replace(/^\s+/, '').replace(/\s{2,}/g, ' ');
-        } else if (key === 'mileage') {
-            next = next.replace(/^0+(\d)/, '$1');
+            const normalizedNoAutoSpace = next.replace(/^\s+/, '').replace(/\s{2,}/g, ' ');
+            next = formatLicensePlate(normalizedNoAutoSpace);
+            const maxAttr = parseInt(el.getAttribute('maxlength') || '0', 10);
+            if (maxAttr > 0 && next.length > maxAttr) {
+                next = next.slice(0, maxAttr);
+            }
+            if (prevRaw !== next) {
+                const insertedAutoSpace = normalizedNoAutoSpace.length + 1 === next.length && /^[A-Z]{3} \d{4}$/.test(next);
+                el.value = next;
+                if (typeof el.setSelectionRange === 'function') {
+                    const pos = insertedAutoSpace && prevCaret >= 3
+                        ? Math.min(next.length, prevCaret + 1)
+                        : Math.min(prevCaret, next.length);
+                    el.setSelectionRange(pos, pos);
+                }
+            }
+            return;
         }
 
         const maxAttr = parseInt(el.getAttribute('maxlength') || '0', 10);
@@ -345,12 +486,27 @@ $(() => {
             next = next.slice(0, maxAttr);
         }
 
-        if (el.value !== next) {
+        if (prevRaw !== next) {
             el.value = next;
             if (typeof el.setSelectionRange === 'function') {
                 const pos = Math.min(prevCaret, next.length);
                 el.setSelectionRange(pos, pos);
             }
+        }
+    });
+
+    $(document).on('input', '.form-input.is-invalid', function () {
+        $(this).removeClass('is-invalid');
+    });
+
+    $(document).on('blur', '[data-input-guard]', function () {
+        clearShakeState(this);
+    });
+
+    // Format pre-filled mileage inputs on initial load
+    $('[data-input-guard="mileage"]').each(function () {
+        if (this.value !== '') {
+            this.value = window.formatMileageCommas(this.value);
         }
     });
 
@@ -947,12 +1103,110 @@ $(() => {
         };
     };
 
-    function refreshVinDecodeBox($input) {
-        const $row = $input.closest('.form-row');
-        const $box = $row.find('.vin-decode-box');
-        if (!$box.length) return;
+    window.setVehicleFieldsLocked = function ($form, locked) {
+        if (!$form || !$form.length) return;
+        const $selects = $form.find('select[data-vehicle-make], select[data-vehicle-model], select[data-vehicle-year]');
+        const $hint    = $form.find('.js-vin-lock-hint');
 
-        const info = window.decodeVIN($input.val());
+        if (locked) {
+            $selects
+                .prop('disabled', false)
+                .addClass('vin-locked-select')
+                .attr('tabindex', '-1')
+                .attr('aria-disabled', 'true')
+                .attr('data-vin-locked', '1');
+            if ($hint.length) {
+                $hint.html('Brand, Model &amp; Year are locked to VIN decoding. Type <strong>NO_VIN</strong> above to select manually.');
+            }
+        } else {
+            $selects
+                .removeClass('vin-locked-select')
+                .removeAttr('tabindex')
+                .removeAttr('aria-disabled')
+                .removeAttr('data-vin-locked');
+            const $make  = $form.find('select[data-vehicle-make]');
+            const $model = $form.find('select[data-vehicle-model]');
+            const $year  = $form.find('select[data-vehicle-year]');
+            $make.prop('disabled', false);
+            $model.prop('disabled', !$make.val());
+            $year.prop('disabled', !($make.val() && $model.val()));
+            if ($hint.length) {
+                $hint.html('Manual mode active (<strong>NO_VIN</strong>): select Brand, Model &amp; Year below.');
+            }
+        }
+    };
+
+    function clearVehicleSelects($form) {
+        const $makeEl = $form.find('select[data-vehicle-make]');
+        if ($makeEl.length) {
+            $makeEl.val('');
+            populateVehicleModels($form, '', '', '');
+        }
+    }
+
+    function applyDecodedVehicleToForm($form, info) {
+        if (!$form || !$form.length || !info) return;
+        const make  = info.make ? String(info.make) : '';
+        const model = info.model ? String(info.model) : '';
+        const year  = info.year ? String(info.year) : '';
+
+        if (make) {
+            const $makeEl = $form.find('[name="make"]');
+            if ($makeEl.is('select') && !$makeEl.find('option').filter(function () { return this.value === make; }).length) {
+                $makeEl.append($('<option>').val(make).text(make));
+            }
+            $makeEl.val(make);
+            populateVehicleModels($form, make, model, year);
+        } else {
+            if (model) {
+                const $modelEl = $form.find('[name="model"]');
+                if ($modelEl.is('select') && !$modelEl.find('option').filter(function () { return this.value === model; }).length) {
+                    $modelEl.append($('<option>').val(model).text(model));
+                }
+                $modelEl.val(model);
+            }
+            if (year) {
+                const $yearEl = $form.find('[name="year"]');
+                if ($yearEl.is('select') && !$yearEl.find('option').filter(function () { return this.value === year; }).length) {
+                    $yearEl.append($('<option>').val(year).text(year));
+                }
+                $yearEl.val(year);
+            }
+        }
+
+        window.setVehicleFieldsLocked($form, true);
+    }
+
+    $(document).on('mousedown keydown', 'select[data-vin-locked="1"]', function (e) {
+        e.preventDefault();
+        this.blur();
+    });
+
+    $(document).on('focus', 'select[data-vin-locked="1"]', function () {
+        this.blur();
+    });
+
+    function renderVinDecodeBox($box, info, sourceLabel, mode) {
+        $box.removeClass('vin-decode-error vin-decode-manual');
+        if (mode === 'error') {
+            $box.addClass('vin-decode-error');
+            $box.html(`
+                <div class="vin-decode-inner">
+                    <span><i class="fa-solid fa-triangle-exclamation"></i> ${$('<div>').text(sourceLabel || 'VIN could not be matched.').html()}</span>
+                </div>
+            `).prop('hidden', false);
+            return;
+        }
+        if (mode === 'manual') {
+            $box.addClass('vin-decode-manual');
+            $box.html(`
+                <div class="vin-decode-inner">
+                    <span><i class="fa-solid fa-sliders"></i> Manual Selection Mode (<strong>NO_VIN</strong>) &mdash; Select Brand, Model &amp; Year below.</span>
+                </div>
+            `).prop('hidden', false);
+            return;
+        }
+
         if (!info || (!info.make && !info.model && !info.year)) {
             $box.prop('hidden', true).empty();
             return;
@@ -960,79 +1214,135 @@ $(() => {
 
         const parts = [];
         if (info.make) {
-            parts.push(`Manufacturer: <strong>${info.make}</strong>${info.origin ? ` (${info.origin})` : ''}`);
+            parts.push(`Manufacturer: <strong>${$('<div>').text(info.make).html()}</strong>${info.origin ? ` (${$('<div>').text(info.origin).html()})` : ''}`);
         }
         if (info.model) {
-            parts.push(`Model: <strong>${info.model}</strong>`);
+            parts.push(`Model: <strong>${$('<div>').text(info.model).html()}</strong>`);
         }
         if (info.year) {
-            parts.push(`Model Year: <strong>${info.year}</strong>`);
+            parts.push(`Model Year: <strong>${$('<div>').text(info.year).html()}</strong>`);
         }
+        const badge = sourceLabel ? ` <small class="text-muted">[${$('<div>').text(sourceLabel).html()}]</small>` : '';
 
         $box.html(`
             <div class="vin-decode-inner">
-                <span><i class="fa-solid fa-microchip"></i> VIN Decoded &mdash; ${parts.join(' &bull; ')}</span>
-                <button type="button" class="btn btn-glass btn-sm js-apply-vin-decode"
-                        data-make="${info.make || ''}" data-model="${info.model || ''}" data-year="${info.year || ''}">
-                    Auto-fill
-                </button>
+                <span><i class="fa-solid fa-lock"></i> VIN Matched &amp; Locked &mdash; ${parts.join(' &bull; ')}${badge}</span>
             </div>
         `).prop('hidden', false);
     }
 
-    $(document).on('input blur', 'input[data-vin-decode]', function () {
-        refreshVinDecodeBox($(this));
+    function refreshVinDecodeBox($input, immediateLookup, isInitialLoad) {
+        const $form = $input.closest('form');
+        const $row  = $input.closest('.form-row');
+        const $box  = $row.find('.vin-decode-box');
+        if (!$box.length) return;
+
+        const vin = String($input.val() || '').trim().toUpperCase();
+        const prevTimer = $input.data('vinTimer');
+        if (prevTimer) clearTimeout(prevTimer);
+
+        const reqId = Number($input.data('vinReqId') || 0) + 1;
+        $input.data('vinReqId', reqId);
+
+        if (isNoVinExact(vin)) {
+            window.setVehicleFieldsLocked($form, false);
+            renderVinDecodeBox($box, null, '', 'manual');
+            return;
+        }
+
+        window.setVehicleFieldsLocked($form, true);
+
+        if (!/^[A-HJ-NPR-Z0-9]{17}$/.test(vin)) {
+            $box.removeClass('vin-decode-error vin-decode-manual').prop('hidden', true).empty();
+            if ($form.is('#registerVehicleForm') || !isInitialLoad) {
+                if ($form.is('#registerVehicleForm')) {
+                    clearVehicleSelects($form);
+                }
+            }
+            return;
+        }
+
+        const info = window.decodeVIN(vin);
+        if (info && info.make && info.model && info.year) {
+            applyDecodedVehicleToForm($form, info);
+            renderVinDecodeBox($box, info, 'ISO 3779');
+            return;
+        }
+
+        $box.removeClass('vin-decode-error vin-decode-manual').html(`
+            <div class="vin-decode-inner">
+                <span><i class="fa-solid fa-spinner fa-spin"></i> Matching VIN via NHTSA vPIC...</span>
+            </div>
+        `).prop('hidden', false);
+
+        const timer = setTimeout(() => {
+            $.getJSON('/api/vehicles/decode_vin.php', { vin }, (res) => {
+                if (Number($input.data('vinReqId')) !== reqId) return;
+                if ($input.val().trim().toUpperCase() !== vin) return;
+
+                if (res && res.status === 'success' && res.make && res.model && res.year) {
+                    const merged = {
+                        make:   res.make,
+                        model:  res.model,
+                        year:   res.year,
+                        origin: res.origin || (info ? info.origin : ''),
+                    };
+                    applyDecodedVehicleToForm($form, merged);
+                    renderVinDecodeBox($box, merged, res.source || 'NHTSA vPIC');
+                } else {
+                    if ($form.is('#registerVehicleForm')) {
+                        clearVehicleSelects($form);
+                    }
+                    if (isInitialLoad && $form.is('#updateVehicleForm')) {
+                        $box.removeClass('vin-decode-error vin-decode-manual').prop('hidden', true).empty();
+                    } else {
+                        renderVinDecodeBox(
+                            $box,
+                            null,
+                            'VIN could not be matched to Brand, Model & Year. Enter a valid VIN or type NO_VIN to select manually.',
+                            'error'
+                        );
+                    }
+                }
+            }).fail(() => {
+                if (Number($input.data('vinReqId')) !== reqId) return;
+                if ($form.is('#registerVehicleForm')) {
+                    clearVehicleSelects($form);
+                }
+                renderVinDecodeBox(
+                    $box,
+                    null,
+                    'Unable to match VIN right now. Enter a valid VIN or type NO_VIN to select manually.',
+                    'error'
+                );
+            });
+        }, immediateLookup ? 0 : 280);
+
+        $input.data('vinTimer', timer);
+    }
+
+    $(document).on('input', 'input[data-vin-decode]', function () {
+        refreshVinDecodeBox($(this), false, false);
+    });
+
+    $(document).on('blur', 'input[data-vin-decode]', function () {
+        refreshVinDecodeBox($(this), true, false);
     });
 
     $(document).on('reset', 'form', function () {
         const $form = $(this);
         setTimeout(() => {
-            $form.find('.vin-decode-box').prop('hidden', true).empty();
+            $form.find('.input-shake, .is-invalid').removeClass('input-shake is-invalid');
+            $form.find('.vin-decode-box').removeClass('vin-decode-error vin-decode-manual').prop('hidden', true).empty();
             const $makeSelect = $form.find('select[data-vehicle-make]');
             if ($makeSelect.length) {
                 populateVehicleModels($form, $makeSelect.val(), '', '');
+                window.setVehicleFieldsLocked($form, true);
             }
         }, 0);
     });
 
     $('input[data-vin-decode]').each(function () {
-        refreshVinDecodeBox($(this));
-    });
-
-    $(document).on('click', '.js-apply-vin-decode', function () {
-        const $btn  = $(this);
-        const $form = $btn.closest('form');
-        const make  = $btn.data('make') || '';
-        const model = $btn.data('model') || '';
-        const year  = $btn.data('year') || '';
-
-        if (make) {
-            const $makeEl = $form.find('[name="make"]');
-            if ($makeEl.is('select') && !$makeEl.find(`option[value="${make}"]`).length) {
-                $makeEl.append($('<option>').val(make).text(make));
-            }
-            $makeEl.val(make);
-            populateVehicleModels($form, make, model, String(year));
-            $makeEl.trigger('input');
-        } else {
-            if (model) {
-                const $modelEl = $form.find('[name="model"]');
-                if ($modelEl.is('select') && !$modelEl.find(`option[value="${model}"]`).length) {
-                    $modelEl.append($('<option>').val(model).text(model));
-                }
-                $modelEl.val(model);
-            }
-            if (year) {
-                const $yearEl = $form.find('[name="year"]');
-                if ($yearEl.is('select') && !$yearEl.find(`option[value="${year}"]`).length) {
-                    $yearEl.append($('<option>').val(year).text(year));
-                }
-                $yearEl.val(String(year));
-            }
-        }
-
-        if (typeof showAjaxNotification === 'function') {
-            showAjaxNotification('success', 'Applied decoded Brand, Model & Year from VIN.');
-        }
+        refreshVinDecodeBox($(this), true, true);
     });
 });

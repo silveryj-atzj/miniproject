@@ -34,6 +34,8 @@ if (is_post()) {
 
         if ($identifier === '') {
             $_err['identifier'] = 'Please enter your registered email or username.';
+        } elseif (preg_match('/\s/', $identifier)) {
+            $_err['identifier'] = 'Email or username cannot contain spaces.';
         } elseif (strcasecmp($identifier, ADMIN_EMAIL) === 0 || strcasecmp($identifier, ADMIN_USERNAME) === 0) {
             $_err['identifier'] = 'System Admin password cannot be reset via this portal.';
         } else {

@@ -545,6 +545,287 @@ function encode(mixed $value): string
     return htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }
 
+function normalize_mileage_input(string $raw): string
+{
+    return str_replace(',', '', trim($raw));
+}
+
+function normalize_license_plate(string $raw): string
+{
+    $plate = preg_replace('/\s+/', ' ', strtoupper(trim($raw))) ?? '';
+    if (preg_match('/^([A-Z]{3})(\d{4})$/', $plate, $m)) {
+        return $m[1] . ' ' . $m[2];
+    }
+    return $plate;
+}
+
+function is_no_vin(string $vin): bool
+{
+    $u = strtoupper(trim($vin));
+    return $u === 'NO_VIN' || (bool) preg_match('/^NO_VIN-V\d+$/', $u);
+}
+
+function format_vin_display(string $vin): string
+{
+    return is_no_vin($vin) ? 'NO_VIN' : strtoupper(trim($vin));
+}
+
+function storage_vin_for_vehicle(string $vin, string $vehicleId): string
+{
+    return is_no_vin($vin) ? ('NO_VIN-' . $vehicleId) : strtoupper(trim($vin));
+}
+
+function decode_vin_server(string $vin): ?array
+{
+    $vin = strtoupper(trim($vin));
+    if (!preg_match('/^[A-HJ-NPR-Z0-9]{17}$/', $vin)) {
+        return null;
+    }
+
+    $wmiMap = [
+        'PM2' => ['make' => 'Perodua', 'origin' => 'Malaysia'],
+        'PL1' => ['make' => 'Proton', 'origin' => 'Malaysia'],
+        'PN1' => ['make' => 'Toyota', 'origin' => 'Malaysia'],
+        'PN8' => ['make' => 'Toyota', 'origin' => 'Malaysia'],
+        'PMH' => ['make' => 'Honda', 'origin' => 'Malaysia'],
+        'PM1' => ['make' => 'Honda', 'origin' => 'Malaysia'],
+        'PP1' => ['make' => 'Mazda', 'origin' => 'Malaysia'],
+        'PM9' => ['make' => 'BMW', 'origin' => 'Malaysia'],
+        'JHM' => ['make' => 'Honda', 'origin' => 'Japan'],
+        '1HG' => ['make' => 'Honda', 'origin' => 'USA'],
+        '2HG' => ['make' => 'Honda', 'origin' => 'Canada'],
+        'JTD' => ['make' => 'Toyota', 'origin' => 'Japan'],
+        'JTE' => ['make' => 'Toyota', 'origin' => 'Japan'],
+        '4T1' => ['make' => 'Toyota', 'origin' => 'USA'],
+        'MR0' => ['make' => 'Toyota', 'origin' => 'Thailand'],
+        'WZ1' => ['make' => 'Toyota', 'origin' => 'Austria/Japan'],
+        'JTH' => ['make' => 'Lexus', 'origin' => 'Japan'],
+        'JN1' => ['make' => 'Nissan', 'origin' => 'Japan'],
+        'MNT' => ['make' => 'Nissan', 'origin' => 'Thailand'],
+        'JMZ' => ['make' => 'Mazda', 'origin' => 'Japan'],
+        'JM1' => ['make' => 'Mazda', 'origin' => 'Japan'],
+        'MM8' => ['make' => 'Mazda', 'origin' => 'Thailand'],
+        'JA3' => ['make' => 'Mitsubishi', 'origin' => 'Japan'],
+        'MMB' => ['make' => 'Mitsubishi', 'origin' => 'Thailand'],
+        'JS2' => ['make' => 'Suzuki', 'origin' => 'Japan'],
+        'JF1' => ['make' => 'Subaru', 'origin' => 'Japan'],
+        'WBA' => ['make' => 'BMW', 'origin' => 'Germany'],
+        'WBS' => ['make' => 'BMW', 'origin' => 'Germany'],
+        'WDB' => ['make' => 'Mercedes-Benz', 'origin' => 'Germany'],
+        'WDD' => ['make' => 'Mercedes-Benz', 'origin' => 'Germany'],
+        'W1K' => ['make' => 'Mercedes-Benz', 'origin' => 'Germany'],
+        'WP0' => ['make' => 'Porsche', 'origin' => 'Germany'],
+        'WP1' => ['make' => 'Porsche', 'origin' => 'Germany'],
+        'WAU' => ['make' => 'Audi', 'origin' => 'Germany'],
+        'WVW' => ['make' => 'Volkswagen', 'origin' => 'Germany'],
+        'YV1' => ['make' => 'Volvo', 'origin' => 'Sweden'],
+        'ZHW' => ['make' => 'Lamborghini', 'origin' => 'Italy'],
+        'ZFF' => ['make' => 'Ferrari', 'origin' => 'Italy'],
+        'SBM' => ['make' => 'McLaren', 'origin' => 'United Kingdom'],
+        'SCF' => ['make' => 'Aston Martin', 'origin' => 'United Kingdom'],
+        'KMH' => ['make' => 'Hyundai', 'origin' => 'South Korea'],
+        'KNA' => ['make' => 'Kia', 'origin' => 'South Korea'],
+        '1FA' => ['make' => 'Ford', 'origin' => 'USA'],
+        '1FT' => ['make' => 'Ford', 'origin' => 'USA'],
+        'MNB' => ['make' => 'Ford', 'origin' => 'Thailand'],
+        '1G1' => ['make' => 'Chevrolet', 'origin' => 'USA'],
+        '5YJ' => ['make' => 'Tesla', 'origin' => 'USA'],
+        '7SA' => ['make' => 'Tesla', 'origin' => 'USA'],
+        'LRW' => ['make' => 'Tesla', 'origin' => 'China'],
+        'LGX' => ['make' => 'BYD', 'origin' => 'China'],
+        'LVV' => ['make' => 'Chery', 'origin' => 'China'],
+        'L6T' => ['make' => 'Geely', 'origin' => 'China'],
+    ];
+
+    $vdsModelMap = [
+        '1HGCM826' => ['make' => 'Honda', 'model' => 'Accord'],
+        '2HGFE2F5' => ['make' => 'Honda', 'model' => 'Civic'],
+        'PMHFC165' => ['make' => 'Honda', 'model' => 'Civic'],
+        'ZHWUC1ZF' => ['make' => 'Lamborghini', 'model' => 'Revuelto'],
+        'ZHWUF4ZF' => ['make' => 'Lamborghini', 'model' => 'Huracan'],
+        'ZHWUA1ZL' => ['make' => 'Lamborghini', 'model' => 'Urus'],
+        'WP0ZZZ99' => ['make' => 'Porsche', 'model' => '911 GT3 RS'],
+        'WP0AB2A9' => ['make' => 'Porsche', 'model' => '911 Carrera'],
+        'WP0AD2A9' => ['make' => 'Porsche', 'model' => '911 Turbo S'],
+        'ZFF92LLA' => ['make' => 'Ferrari', 'model' => '296 GTB'],
+        'ZFF95NLA' => ['make' => 'Ferrari', 'model' => 'SF90 Stradale'],
+        'SBM14DCA' => ['make' => 'McLaren', 'model' => '750S'],
+        'SBM13DAA' => ['make' => 'McLaren', 'model' => '720S'],
+        'SCFHDDAJ' => ['make' => 'Aston Martin', 'model' => 'Vantage'],
+        'WBS43AZ0' => ['make' => 'BMW', 'model' => 'M4 Competition'],
+        'W1K7X8KB' => ['make' => 'Mercedes-Benz', 'model' => 'AMG GT'],
+        'JN1AR5EF' => ['make' => 'Nissan', 'model' => 'GT-R R35'],
+        'WZ1DB0C0' => ['make' => 'Toyota', 'model' => 'GR Supra'],
+        'PM2L200S' => ['make' => 'Perodua', 'model' => 'Myvi'],
+        'PL1CF6CR' => ['make' => 'Proton', 'model' => 'X50'],
+    ];
+
+    $yearCodes = 'ABCDEFGHJKLMNPRSTVWXY123456789';
+    $code10    = $vin[9];
+    $char7     = $vin[6];
+    $yIdx      = strpos($yearCodes, $code10);
+    $curMax    = (int) date('Y') + 1;
+
+    $offYear = null;
+    if ($yIdx !== false) {
+        $candidateModern = 2010 + $yIdx;
+        $candidateLegacy = 1980 + $yIdx;
+        $isNa            = (bool) preg_match('/^[1-5]/', $vin);
+        if (!$isNa) {
+            $offYear = $candidateModern <= $curMax ? $candidateModern : $candidateLegacy;
+        } else {
+            $offYear = (ctype_alpha($char7) && $candidateModern <= $curMax) ? $candidateModern : $candidateLegacy;
+        }
+    }
+
+    $wmi      = $wmiMap[substr($vin, 0, 3)] ?? null;
+    $vdsMatch = $vdsModelMap[substr($vin, 0, 8)] ?? null;
+    $offMake  = $vdsMatch['make'] ?? ($wmi['make'] ?? null);
+    $offModel = $vdsMatch['model'] ?? null;
+    $offOrig  = $wmi['origin'] ?? null;
+
+    if ($offMake !== null && $offModel !== null && $offYear !== null) {
+        return [
+            'vin'       => $vin,
+            'make'      => $offMake,
+            'model'     => $offModel,
+            'year'      => $offYear,
+            'origin'    => $offOrig,
+            'inCatalog' => true,
+            'source'    => 'ISO 3779',
+        ];
+    }
+
+    $url = 'https://vpic.nhtsa.dot.gov/api/vehicles/DecodeVinValuesExtended/' . rawurlencode($vin) . '?format=json';
+    $raw = false;
+
+    if (function_exists('curl_init')) {
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT        => 6,
+            CURLOPT_CONNECTTIMEOUT => 4,
+            CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_USERAGENT      => 'PistonPro-Workshop/1.0',
+        ]);
+        $raw      = curl_exec($ch);
+        $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+        if ($httpCode < 200 || $httpCode >= 300) {
+            $raw = false;
+        }
+    }
+
+    if ($raw === false || $raw === '') {
+        $ctx = stream_context_create([
+            'http' => [
+                'method'  => 'GET',
+                'timeout' => 6,
+                'header'  => "User-Agent: PistonPro-Workshop/1.0\r\n",
+            ],
+        ]);
+        $raw = @file_get_contents($url, false, $ctx);
+    }
+
+    $extMake   = null;
+    $extModel  = null;
+    $extYear   = null;
+    $extOrigin = null;
+    $inCatalog = false;
+
+    if (is_string($raw) && $raw !== '') {
+        $json = json_decode($raw, true);
+        $row  = $json['Results'][0] ?? null;
+        if (is_array($row)) {
+            $cleanVal = static function ($v): string {
+                $s = trim((string) $v);
+                if ($s === '' || strcasecmp($s, 'Not Applicable') === 0 || strcasecmp($s, 'N/A') === 0 || strcasecmp($s, 'null') === 0) {
+                    return '';
+                }
+                return $s;
+            };
+
+            $rawMake    = $cleanVal($row['Make'] ?? '');
+            $rawModel   = $cleanVal($row['Model'] ?? '');
+            $rawYear    = $cleanVal($row['ModelYear'] ?? '');
+            $rawCountry = $cleanVal($row['PlantCountry'] ?? '');
+
+            $catalog      = vehicle_catalog();
+            $brandAliases = [
+                'MERCEDES-BENZ' => 'Mercedes-Benz',
+                'MERCEDES BENZ' => 'Mercedes-Benz',
+                'MERCEDES'      => 'Mercedes-Benz',
+                'ASTON MARTIN'  => 'Aston Martin',
+                'VW'            => 'Volkswagen',
+            ];
+
+            $canonMake = '';
+            $upperMake = strtoupper($rawMake);
+            if (isset($brandAliases[$upperMake])) {
+                $canonMake = $brandAliases[$upperMake];
+            } else {
+                foreach ($catalog as $catMake => $_models) {
+                    if (strcasecmp($catMake, $rawMake) === 0) {
+                        $canonMake = $catMake;
+                        break;
+                    }
+                }
+            }
+
+            $canonModel = '';
+            if ($canonMake !== '' && isset($catalog[$canonMake]) && $rawModel !== '') {
+                $models = array_keys($catalog[$canonMake]);
+                foreach ($models as $m) {
+                    if (strcasecmp($m, $rawModel) === 0) {
+                        $canonModel = $m;
+                        break;
+                    }
+                }
+                if ($canonModel === '') {
+                    foreach ($models as $m) {
+                        if (stripos($m, $rawModel) !== false || stripos($rawModel, $m) !== false) {
+                            $canonModel = $m;
+                            break;
+                        }
+                    }
+                }
+                if ($canonModel === '' && $canonMake === 'Porsche' && str_contains($rawModel, '911')) {
+                    $canonModel = '911 Carrera';
+                }
+            }
+
+            $yearInt = (ctype_digit($rawYear) && (int) $rawYear >= 1900 && (int) $rawYear <= ((int) date('Y') + 2))
+                ? (int) $rawYear
+                : null;
+
+            $extMake   = $canonMake !== '' ? $canonMake : ($rawMake !== '' ? ucwords(strtolower($rawMake)) : null);
+            $extModel  = $canonModel !== '' ? $canonModel : ($rawModel !== '' ? $rawModel : null);
+            $extYear   = $yearInt;
+            $extOrigin = $rawCountry !== '' ? ucwords(strtolower($rawCountry)) : null;
+            $inCatalog = $canonMake !== '' && $canonModel !== '';
+        }
+    }
+
+    $finalMake   = $extMake ?? $offMake;
+    $finalModel  = $extModel ?? $offModel;
+    $finalYear   = $extYear ?? $offYear;
+    $finalOrigin = $extOrigin ?? $offOrig;
+
+    if ($finalMake === null && $finalModel === null && $finalYear === null) {
+        return null;
+    }
+
+    return [
+        'vin'       => $vin,
+        'make'      => $finalMake,
+        'model'     => $finalModel,
+        'year'      => $finalYear,
+        'origin'    => $finalOrigin,
+        'inCatalog' => $inCatalog,
+        'source'    => ($extMake || $extModel || $extYear) ? 'NHTSA vPIC' : 'ISO 3779',
+    ];
+}
+
 function temp(string $key, mixed $value = null)
 {
     if ($value !== null) {

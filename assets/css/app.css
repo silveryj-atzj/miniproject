@@ -1035,8 +1035,22 @@ textarea {
     background-color: #1a1a1a;
     color: var(--text-primary);
     font-size: 0.9rem;
+    line-height: 1.4;
+    box-sizing: border-box;
     outline: none;
     transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+input.form-input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+select.form-input:not([multiple]) {
+    height: 42px;
+}
+
+textarea.form-input {
+    height: auto;
+    max-width: 100%;
+    min-width: 0;
+    resize: vertical;
 }
 
 .form-input::placeholder {
@@ -1046,6 +1060,12 @@ textarea {
 .form-input:focus {
     border-color: var(--accent-cyan);
     box-shadow: 0 0 0 3px rgba(255, 188, 13, 0.16);
+}
+
+.form-input.is-invalid,
+.form-input.is-invalid:focus {
+    border-color: #ff4444;
+    box-shadow: 0 0 0 3px rgba(255, 68, 68, 0.2);
 }
 
 .form-input:disabled {
@@ -1103,12 +1123,15 @@ textarea {
 
 .toast-container {
     position: fixed;
-    right: 24px;
-    bottom: 24px;
-    z-index: 300;
+    top: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 400;
     display: flex;
     flex-direction: column;
+    align-items: center;
     gap: 10px;
+    max-width: calc(100vw - 32px);
     pointer-events: none;
 }
 
@@ -1118,7 +1141,7 @@ textarea {
     align-items: center;
     gap: 10px;
     min-width: 280px;
-    max-width: 380px;
+    max-width: 460px;
     padding: 12px 16px;
     border-radius: var(--radius-md);
     background-color: var(--bg-elevated);
@@ -1141,7 +1164,7 @@ textarea {
 @keyframes toastIn {
     from {
         opacity: 0;
-        transform: translateY(10px);
+        transform: translateY(-12px);
     }
     to {
         opacity: 1;
@@ -2003,6 +2026,26 @@ textarea {
     color: var(--text-primary);
 }
 
+.vin-decode-box.vin-decode-error {
+    background-color: rgba(220, 53, 69, 0.14);
+    border-color: rgba(255, 68, 68, 0.45);
+    color: #fca5a5;
+}
+
+.vin-decode-box.vin-decode-manual {
+    background-color: rgba(74, 222, 128, 0.1);
+    border-color: rgba(74, 222, 128, 0.4);
+}
+
+.form-input.vin-locked-select {
+    opacity: 0.72;
+    background-color: #121212;
+    border-color: rgba(255, 255, 255, 0.14);
+    color: var(--text-secondary);
+    pointer-events: none;
+    cursor: not-allowed;
+}
+
 .vin-decode-inner {
     display: flex;
     align-items: center;
@@ -2805,4 +2848,33 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator,
 input[type="time"]::-webkit-calendar-picker-indicator {
     cursor: pointer;
     opacity: 0.9;
+}
+
+.plate-hover-wrap {
+    position: relative;
+    display: inline-block;
+    cursor: default;
+}
+.plate-hover-tip {
+    position: absolute;
+    left: 0;
+    bottom: calc(100% + 6px);
+    background: #181818;
+    color: #fff;
+    border: 1px solid rgba(255, 188, 13, 0.55);
+    border-radius: 6px;
+    padding: 5px 10px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    white-space: nowrap;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.65);
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(4px);
+    transition: opacity 0.15s ease, transform 0.15s ease;
+    z-index: 40;
+}
+.plate-hover-wrap:hover .plate-hover-tip {
+    opacity: 1;
+    transform: translateY(0);
 }

@@ -21,6 +21,9 @@ if (!is_admin()) {
 
 $field     = get('field', '');
 $value     = strtoupper(get('value', ''));
+if ($field === 'license_plate' && $value !== '') {
+    $value = normalize_license_plate($value);
+}
 $excludeId = get('exclude_id', '');
 
 $fieldMap = [
@@ -40,8 +43,13 @@ if ($field === 'license_plate' && !preg_match('/^[A-Z0-9 ]{2,15}$/', $value)) {
     ajax_response('error', 'Use 2-15 letters, numbers, and spaces (e.g. WXY 8812).', ['available' => false]);
 }
 
-if ($field === 'vin' && !preg_match('/^[A-HJ-NPR-Z0-9]{17}$/', $value)) {
-    ajax_response('error', 'VIN must be 17 valid characters (A-Z excluding I, O, Q, and 0-9).', ['available' => false]);
+if ($field === 'vin') {
+    if (is_no_vin($value)) {
+        ajax_response('success', 'Manual mode (NO_VIN) — Brand, Model & Year unlocked.', ['available' => true, 'noVin' => true]);
+    }
+    if (!preg_match('/^[A-HJ-NPR-Z0-9]{17}$/', $value)) {
+        ajax_response('error', 'VIN must be 17 valid characters (A-Z excluding I, O, Q, and 0-9), or type NO_VIN for manual entry.', ['available' => false]);
+    }
 }
 
 try {

@@ -102,7 +102,7 @@ $(() => {
                 return `
                     <tr>
                         <td><span class="bay-chip">${escapeHtml(v.VehicleID)}</span></td>
-                        <td><span class="plate-tag">${escapeHtml(v.LicensePlate)}</span>${archivedBadge}</td>
+                        <td><span class="plate-hover-wrap"><span class="plate-tag">${escapeHtml(v.LicensePlate)}</span><span class="plate-hover-tip">${escapeHtml(v.Make)} ${escapeHtml(v.Model)} (${escapeHtml(v.Year)})</span></span>${archivedBadge}</td>
                         <td style="font-family: monospace; font-size: 0.82rem;">${escapeHtml(v.VIN)}</td>
                         <td><strong>${escapeHtml(v.Make)} ${escapeHtml(v.Model)}</strong> <span class="text-muted">(${escapeHtml(v.Year)})</span></td>
                         <td>${escapeHtml(v.OwnerName)}</td>
@@ -321,6 +321,7 @@ $(() => {
             dir: state.dir,
             page: state.page,
             per_page: state.perPage,
+            _: Date.now(),
         }, (res) => {
             if (reqId !== latestUserReq) return;
 
@@ -401,6 +402,11 @@ $(() => {
                             <span class="status-pill ${isActive ? 'status-available' : 'status-danger'}">
                                 ${escapeHtml(u.AccountStatus)}
                             </span>
+                            ${!isActive && u.DeactivationRemark ? `
+                                <div class="text-muted" style="font-size: 0.75rem; margin-top: 4px; max-width: 220px; line-height: 1.3;">
+                                    Reason: ${escapeHtml(u.DeactivationRemark)}
+                                </div>
+                            ` : ''}
                         </td>
                         <td class="text-muted">${escapeHtml(created)}</td>
                         <td class="text-right">${actionCell}</td>
@@ -492,7 +498,34 @@ $(() => {
         const $form    = $(this);
         const userId   = $form.attr('data-user-id') || '';
         const username = $form.attr('data-username') || userId;
-        if (!window.confirm(`Deactivate account ${userId} (${username})? The user will no longer be able to sign in.`)) {
+        const $modal   = $('#deactivateUserModal');
+
+        if ($modal.length) {
+            $('#deactivateUserId').val(userId);
+            $('#deactivateUserLabel').text(`${userId} (${username})`);
+            $('#deactivateRemark').val('').removeClass('is-invalid');
+            $('#deactivateRemarkErr').text('').attr('hidden', true);
+            $modal.removeAttr('hidden');
+            setTimeout(() => $('#deactivateRemark').trigger('focus'), 30);
+            return;
+        }
+    });
+
+    $(document).on('input', '#deactivateRemark', function () {
+        $(this).removeClass('is-invalid');
+        $('#deactivateRemarkErr').text('').attr('hidden', true);
+    });
+
+    $(document).on('submit', '#deactivateUserForm', function (e) {
+        e.preventDefault();
+        const $form  = $(this);
+        const $rem   = $('#deactivateRemark');
+        const $err   = $('#deactivateRemarkErr');
+        const remark = ($rem.val() || '').trim();
+
+        if (!remark) {
+            $rem.addClass('is-invalid').trigger('focus');
+            $err.text('Please provide a reason/remark for deactivating this account.').removeAttr('hidden');
             return;
         }
 
@@ -506,14 +539,18 @@ $(() => {
             headers: { 'X-Requested-With': 'XMLHttpRequest' },
             dataType: 'json',
         }).done((res) => {
+            setButtonLoading($btn, false);
             if (res.status === 'success') {
+                $('#deactivateUserModal').attr('hidden', true);
                 showAjaxNotification('success', res.message || 'Account deactivated.');
                 if (typeof window.refreshAdminUsersTable === 'function') {
                     window.refreshAdminUsersTable();
                 }
             } else {
-                setButtonLoading($btn, false);
-                handleAjaxResponseError(res, null, 'Failed to deactivate account.');
+                const msg = (res.errors && res.errors.remark) || res.message || 'Failed to deactivate account.';
+                $rem.addClass('is-invalid');
+                $err.text(msg).removeAttr('hidden');
+                handleAjaxResponseError(res, null, msg);
             }
         }).fail((xhr) => {
             setButtonLoading($btn, false);
@@ -830,7 +867,10 @@ $(() => {
             if (res.status === 'success') {
                 $form[0].reset();
                 $form.find('select[data-vehicle-make]').trigger('change');
-                $form.find('.vin-decode-box').prop('hidden', true).empty();
+                if (typeof window.setVehicleFieldsLocked === 'function') {
+                    window.setVehicleFieldsLocked($form, true);
+                }
+                $form.find('.vin-decode-box').removeClass('vin-decode-error vin-decode-manual').prop('hidden', true).empty();
                 clearFormHints($form);
                 $('#registerVehicleModal').prop('hidden', true);
                 showAjaxNotification('success', res.message || 'Vehicle registered.');
@@ -977,9 +1017,15 @@ $(() => {
             $dueDateInput.val(due.nextDueDate);
         }
         if (due.nextDueMileage) {
-            const currentMin = Number($('#next_due_mileage').attr('min') || 0);
+            const $dueKmInput = $('#next_due_mileage');
+            const currentMin  = typeof window.parseMileageNumber === 'function'
+                ? window.parseMileageNumber($dueKmInput.attr('min') || '0')
+                : Number(String($dueKmInput.attr('min') || '0').replace(/,/g, ''));
             if (Number(due.nextDueMileage) >= currentMin) {
-                $('#next_due_mileage').val(due.nextDueMileage);
+                const formatted = typeof window.formatMileageCommas === 'function'
+                    ? window.formatMileageCommas(due.nextDueMileage)
+                    : due.nextDueMileage;
+                $dueKmInput.val(formatted);
             }
         }
     }
@@ -988,16 +1034,24 @@ $(() => {
         const km = Number(newMileage);
         if (Number.isNaN(km)) return;
 
+        const fmtKm = typeof window.formatMileageCommas === 'function'
+            ? window.formatMileageCommas(km)
+            : km.toLocaleString();
+
         $odoDisplay.text(`${km.toLocaleString()} km`);
-        $('#new_mileage').val(km);
-        $('#recorded_mileage').val(km);
+        $('#new_mileage').val(fmtKm);
+        $('#recorded_mileage').val(fmtKm);
 
         const $dueKm = $('#next_due_mileage');
         if ($dueKm.length) {
             $dueKm.attr('min', Math.min(999999, km + 1));
             $dueKm.attr('max', 999999);
-            if (Number($dueKm.val()) <= km) {
-                $dueKm.val(Math.min(999999, km + 5000));
+            const curDueKm = typeof window.parseMileageNumber === 'function'
+                ? window.parseMileageNumber($dueKm.val())
+                : Number(String($dueKm.val() || '').replace(/,/g, ''));
+            if (curDueKm <= km) {
+                const nextTarget = Math.min(999999, km + 5000);
+                $dueKm.val(typeof window.formatMileageCommas === 'function' ? window.formatMileageCommas(nextTarget) : nextTarget);
             }
         }
     }
@@ -1022,6 +1076,14 @@ $(() => {
                         $('#vehicleTitleHeading').text(`${res.vehicle.plate} \u2022 ${res.vehicle.make} ${res.vehicle.model}`);
                         $('#vehicleVinText').text(res.vehicle.vin);
                         $('#vehicleOwnerText').text(res.vehicle.ownerName);
+                        if (res.vehicle.plate) {
+                            $updateVehicleForm.find('#license_plate')
+                                .val(res.vehicle.plate)
+                                .attr('data-orig', res.vehicle.plate);
+                        }
+                        if (res.vehicle.vin) {
+                            $updateVehicleForm.find('#vin').val(res.vehicle.vin);
+                        }
                         if (res.vehicle.year) {
                             $('#service_date').attr('min', `${res.vehicle.year}-01-01`);
                         }
@@ -1030,6 +1092,13 @@ $(() => {
                     showAjaxNotification('success', res.message || 'Vehicle updated.');
                 } else {
                     handleAjaxResponseError(res, $updateVehicleForm, 'Failed to update vehicle.');
+                    if (res && res.errors && res.errors.license_plate) {
+                        const $plateInput = $updateVehicleForm.find('#license_plate');
+                        const origPlate   = $plateInput.attr('data-orig');
+                        if (origPlate) {
+                            $plateInput.val(origPlate);
+                        }
+                    }
                 }
             }).fail((xhr) => {
                 handleAjaxNetworkFail(xhr, 'Network error while updating vehicle.');

@@ -28,12 +28,12 @@ if ($isStaff) {
 
 
 if (is_post()) {
-    $plate   = strtoupper(post('license_plate'));
+    $plate   = normalize_license_plate(post('license_plate'));
     $vin     = strtoupper(post('vin'));
     $make    = post('make');
     $model   = post('model');
     $year    = post('year');
-    $mileage = post('current_mileage');
+    $mileage = normalize_mileage_input(post('current_mileage'));
     $ownerId = $isCustomer ? $_user->UserID : post('customer_id');
 
     if ($plate === '') {
@@ -44,31 +44,47 @@ if (is_post()) {
         $_err['license_plate'] = 'This license plate is already registered.';
     }
 
+    $isNoVin = is_no_vin($vin);
     if ($vin === '') {
-        $_err['vin'] = 'VIN is required.';
-    } elseif (!preg_match('/^[A-HJ-NPR-Z0-9]{17}$/', $vin)) {
-        $_err['vin'] = 'VIN must be 17 valid characters (A-Z excluding I, O, Q, and 0-9).';
-    } elseif (!is_unique($vin, 'VEHICLE', 'VIN')) {
+        $_err['vin'] = 'VIN is required (enter a 17-character VIN or NO_VIN).';
+    } elseif (!$isNoVin && !preg_match('/^[A-HJ-NPR-Z0-9]{17}$/', $vin)) {
+        $_err['vin'] = 'VIN must be 17 valid characters (A-Z excluding I, O, Q, and 0-9), or type NO_VIN for manual entry.';
+    } elseif (!$isNoVin && !is_unique($vin, 'VEHICLE', 'VIN')) {
         $_err['vin'] = 'This VIN is already registered.';
     }
 
-    $catalog = vehicle_catalog();
-    if ($make === '') {
-        $_err['make'] = 'Make is required.';
-    } elseif (!isset($catalog[$make])) {
-        $_err['make'] = 'Please select a valid brand from the catalog.';
-    }
-    if ($model === '') {
-        $_err['model'] = 'Model is required.';
-    } elseif (!isset($_err['make']) && !isset($catalog[$make][$model])) {
-        $_err['model'] = 'Please select a valid model for the selected brand.';
-    }
+    if ($isNoVin) {
+        $catalog = vehicle_catalog();
+        if ($make === '') {
+            $_err['make'] = 'Make is required.';
+        } elseif (!isset($catalog[$make])) {
+            $_err['make'] = 'Please select a valid brand from the catalog.';
+        }
+        if ($model === '') {
+            $_err['model'] = 'Model is required.';
+        } elseif (!isset($_err['make']) && !isset($catalog[$make][$model])) {
+            $_err['model'] = 'Please select a valid model for the selected brand.';
+        }
 
-    [$minYear, $maxYear, $isModelSpecific] = vehicle_year_bounds($make, $model);
-    if ($year === '' || !ctype_digit($year) || (int) $year < $minYear || (int) $year > $maxYear) {
-        $_err['year'] = $isModelSpecific
-            ? "Year for {$make} {$model} must be between {$minYear} and {$maxYear}."
-            : "Year must be between {$minYear} and {$maxYear}.";
+        [$minYear, $maxYear, $isModelSpecific] = vehicle_year_bounds($make, $model);
+        if ($year === '' || !ctype_digit($year) || (int) $year < $minYear || (int) $year > $maxYear) {
+            $_err['year'] = $isModelSpecific
+                ? "Year for {$make} {$model} must be between {$minYear} and {$maxYear}."
+                : "Year must be between {$minYear} and {$maxYear}.";
+        }
+    } elseif (!isset($_err['vin'])) {
+        $decoded = decode_vin_server($vin);
+        if (!$decoded || empty($decoded['make']) || empty($decoded['model']) || empty($decoded['year'])) {
+            $_err['vin'] = 'VIN could not be matched to a valid vehicle (Brand, Model & Year). Enter a valid VIN or type NO_VIN to select manually.';
+        } else {
+            $make  = (string) $decoded['make'];
+            $model = (string) $decoded['model'];
+            $year  = (string) $decoded['year'];
+            $maxAllowedYear = (int) date('Y') + 2;
+            if (strlen($make) > 50 || strlen($model) > 50 || !ctype_digit($year) || (int) $year < 1900 || (int) $year > $maxAllowedYear) {
+                $_err['vin'] = 'Decoded VIN vehicle metadata is invalid. Please type NO_VIN to select manually.';
+            }
+        }
     }
 
     if ($mileage === '' || !ctype_digit($mileage) || (int) $mileage < 0 || (int) $mileage > MAX_VEHICLE_MILEAGE) {
@@ -88,13 +104,14 @@ if (is_post()) {
             ajax_response('error', 'Please fix the highlighted errors.', ['errors' => $_err]);
         }
     } else {
-        $newId = generate_id('VEHICLE');
+        $newId     = generate_id('VEHICLE');
+        $storedVin = storage_vin_for_vehicle($vin, $newId);
         try {
             $stmt = $_db->prepare("
                 INSERT INTO `VEHICLE` (VehicleID, LicensePlate, VIN, Make, Model, Year, CurrentMileage, IsActive, CustomerID)
                 VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)
             ");
-            $stmt->execute([$newId, $plate, $vin, $make, $model, (int) $year, (int) $mileage, $ownerId]);
+            $stmt->execute([$newId, $plate, $storedVin, $make, $model, (int) $year, (int) $mileage, $ownerId]);
 
             if (is_ajax()) {
                 ajax_response('success', "Vehicle {$newId} ({$plate}) registered successfully.", ['vehicle_id' => $newId]);
@@ -244,8 +261,13 @@ require __DIR__ . '/../_header.php';
                                     ?>
                                     <tr>
                                         <td><span class="bay-chip"><?= encode($v->VehicleID) ?></span></td>
-                                        <td><span class="plate-tag"><?= encode($v->LicensePlate) ?></span></td>
-                                        <td style="font-family: monospace; font-size: 0.82rem;"><?= encode($v->VIN) ?></td>
+                                        <td>
+                                            <span class="plate-hover-wrap">
+                                                <span class="plate-tag"><?= encode($v->LicensePlate) ?></span>
+                                                <span class="plate-hover-tip"><?= encode($v->Make . ' ' . $v->Model . ' (' . $v->Year . ')') ?></span>
+                                            </span>
+                                        </td>
+                                        <td style="font-family: monospace; font-size: 0.82rem;"><?= encode(format_vin_display((string) $v->VIN)) ?></td>
                                         <td><strong><?= encode($v->Make . ' ' . $v->Model) ?></strong> <span class="text-muted">(<?= encode($v->Year) ?>)</span></td>
                                         <td><?= encode($v->OwnerName) ?></td>
                                         <td><?= number_format((int) $v->CurrentMileage) ?> km</td>
@@ -314,14 +336,17 @@ require __DIR__ . '/../_header.php';
             </div>
 
             <div class="form-row">
-                <label class="form-label" for="vin">VIN (17 Characters)</label>
+                <label class="form-label" for="vin">VIN (17 Characters or NO_VIN)</label>
                 <input type="text" id="vin" name="vin" class="form-input" maxlength="17" data-upper data-trim data-input-guard="vin" data-vin-decode
-                       value="<?= encode($vin) ?>" placeholder="e.g. 1HGCM82633A004352" required>
+                       value="<?= encode($vin) ?>" placeholder="e.g. 1HGCM82633A004352 or NO_VIN" required>
                 <div class="vin-decode-box" hidden></div>
                 <?php err('vin'); ?>
             </div>
 
             <?php $vehicleBrands = array_keys(vehicle_catalog()); ?>
+            <p class="input-hint js-vin-lock-hint" style="margin-top: -6px; margin-bottom: 12px;">
+                Brand, Model &amp; Year are locked to VIN decoding. Type <strong>NO_VIN</strong> above to select manually.
+            </p>
             <div class="form-grid-2">
                 <div class="form-row">
                     <label class="form-label" for="make">Brand (Make)</label>
@@ -355,8 +380,8 @@ require __DIR__ . '/../_header.php';
                 <div class="form-row">
                     <label class="form-label" for="current_mileage">Mileage (km, max <?= number_format(MAX_VEHICLE_MILEAGE) ?>)</label>
                     <input type="text" inputmode="numeric" id="current_mileage" name="current_mileage" class="form-input"
-                           maxlength="6" data-trim data-input-guard="mileage"
-                           value="<?= encode($mileage) ?>" placeholder="e.g. 15000" required>
+                           maxlength="7" data-trim data-input-guard="mileage"
+                           value="<?= encode($mileage !== '' && ctype_digit((string) $mileage) ? number_format((int) $mileage) : $mileage) ?>" placeholder="e.g. 15,000" required>
                     <?php err('current_mileage'); ?>
                 </div>
             </div>

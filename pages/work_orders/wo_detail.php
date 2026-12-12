@@ -176,7 +176,7 @@ if (is_post()) {
     /* ---------------- Attributes / ETA / bay / technician ---------------- */
     elseif ($action === 'update_attributes') {
         $serviceScope = post('service_scope');
-        $mileage      = post('intake_mileage');
+        $mileage      = normalize_mileage_input(post('intake_mileage'));
         $etaRaw       = post('estimated_completion_time');
         $newBayId     = post('bay_id');
         $newTechId    = post('technician_id');
@@ -356,6 +356,21 @@ $logsStmt->execute([$woId]);
 $stageLogs  = $logsStmt->fetchAll();
 $totalHours = array_sum(array_map(fn($l) => (float) $l->LoggedHours, $stageLogs));
 
+$lastStageTs     = null;
+$lastStageTime   = '';
+$suggestedHours  = 0.25;
+if (!empty($stageLogs)) {
+    $lastLog     = end($stageLogs);
+    $lastStageTs = strtotime((string) $lastLog->UpdatedAt) ?: null;
+} elseif (!empty($wo->StartedAt)) {
+    $lastStageTs = strtotime((string) $wo->StartedAt) ?: null;
+}
+if ($lastStageTs) {
+    $lastStageTime  = date('h:i A', $lastStageTs);
+    $elapsedHrs     = max(0, (time() - $lastStageTs) / 3600);
+    $suggestedHours = min(24.0, max(0.25, round($elapsedHrs * 4) / 4));
+}
+
 $qcStmt = $_db->prepare("
     SELECT q.*, u.Username AS TechName FROM `QC_INSPECTION` q
     LEFT JOIN `USER` u ON q.TechnicianID = u.UserID
@@ -437,8 +452,33 @@ require __DIR__ . '/../_header.php';
     .wo-step.done { border-color:rgba(74,222,128,0.45); background:rgba(40,167,69,0.1); color:#4ade80; }
     .wo-step.current { border-color:#ffbc0d; background:rgba(255,188,13,0.14); color:#ffbc0d; box-shadow:0 0 14px rgba(255,188,13,0.2); }
     .wo-panel-locked { opacity:0.55; pointer-events:none; }
-    .qc-item { background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.08); border-radius:10px; padding:12px; }
-    .qc-item.is-fail { border-color:rgba(239,68,68,0.55); background:rgba(239,68,68,0.06); }
+    .qc-gate-header { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; padding-bottom:14px; margin-bottom:16px; border-bottom:1px solid rgba(255,255,255,0.08); }
+    .qc-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:14px; margin-bottom:16px; }
+    @media (max-width: 720px) { .qc-grid { grid-template-columns:1fr; } }
+    .qc-item { background:rgba(255,255,255,0.025); border:1px solid rgba(255,255,255,0.09); border-radius:12px; padding:14px; transition:border-color 0.2s, background 0.2s; display:flex; flex-direction:column; gap:10px; height:100%; }
+    .qc-item.is-pass { border-color:rgba(74,222,128,0.45); background:rgba(34,197,94,0.06); }
+    .qc-item.is-fail { border-color:rgba(239,68,68,0.55); background:rgba(239,68,68,0.08); }
+    .qc-item-head { display:flex; align-items:flex-start; gap:8px; font-weight:600; font-size:0.9rem; line-height:1.35; color:#f3f4f6; }
+    .qc-item-num { width:22px; height:22px; border-radius:6px; background:rgba(255,188,13,0.12); color:#ffbc0d; font-size:0.75rem; font-weight:700; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; }
+    .qc-toggle-group { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:auto; }
+    .qc-choice { position:relative; display:flex; align-items:center; justify-content:center; gap:6px; padding:7px 10px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); background:rgba(0,0,0,0.28); color:var(--text-muted); font-size:0.82rem; font-weight:600; cursor:pointer; transition:all 0.18s ease; user-select:none; }
+    .qc-choice input[type=radio] { position:absolute; opacity:0; pointer-events:none; }
+    .qc-choice:hover { border-color:rgba(255,255,255,0.25); color:#fff; }
+    .qc-choice-pass:has(input:checked) { background:rgba(34,197,94,0.16); border-color:rgba(74,222,128,0.6); color:#4ade80; box-shadow:0 0 10px rgba(34,197,94,0.15); }
+    .qc-choice-fail:has(input:checked) { background:rgba(239,68,68,0.16); border-color:rgba(248,113,113,0.6); color:#f87171; box-shadow:0 0 10px rgba(239,68,68,0.15); }
+    .qc-notes-input { font-size:0.82rem; padding:8px 10px; background:rgba(0,0,0,0.35); }
+    .qc-item.is-fail .qc-notes-input { border-color:rgba(248,113,113,0.45); }
+    .qc-actions-bar { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; padding-top:4px; }
+    .qc-history-bar { margin-top:16px; padding-top:14px; border-top:1px solid rgba(255,255,255,0.08); display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+    .qc-history-chip { display:inline-flex; align-items:center; gap:5px; padding:4px 10px; border-radius:999px; font-size:0.76rem; font-weight:600; border:1px solid transparent; }
+    .qc-history-chip.pass { background:rgba(34,197,94,0.1); border-color:rgba(74,222,128,0.3); color:#4ade80; }
+    .qc-history-chip.fail { background:rgba(239,68,68,0.1); border-color:rgba(248,113,113,0.3); color:#f87171; }
+    .hour-helper-row { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-top:8px; }
+    .hour-chip-group { display:flex; flex-wrap:wrap; gap:6px; }
+    .hour-chip { padding:4px 9px; border-radius:6px; border:1px solid rgba(255,255,255,0.12); background:rgba(255,255,255,0.04); color:var(--text-secondary); font-size:0.75rem; font-weight:600; cursor:pointer; transition:all 0.15s ease; }
+    .hour-chip:hover { border-color:#ffbc0d; color:#ffbc0d; background:rgba(255,188,13,0.1); }
+    .hour-elapsed-btn { padding:4px 10px; border-radius:6px; border:1px solid rgba(255,188,13,0.4); background:rgba(255,188,13,0.1); color:#ffbc0d; font-size:0.75rem; font-weight:600; cursor:pointer; display:inline-flex; align-items:center; gap:5px; transition:all 0.15s ease; }
+    .hour-elapsed-btn:hover { background:rgba(255,188,13,0.2); }
 </style>
 
 <div class="dashboard-container">
@@ -554,6 +594,21 @@ require __DIR__ . '/../_header.php';
                 <div class="form-row">
                     <label class="form-label" for="loggedHoursInput">Labor Hours</label>
                     <input type="number" step="0.25" min="0" max="24" class="form-input" id="loggedHoursInput" name="logged_hours" placeholder="e.g. 1.50">
+                    <div class="hour-helper-row">
+                        <div class="hour-chip-group" aria-label="Quick hour presets">
+                            <?php foreach ([0.25, 0.50, 1.00, 1.50, 2.00] as $preset): ?>
+                                <button type="button" class="hour-chip js-quick-hour" data-hours="<?= number_format($preset, 2, '.', '') ?>">
+                                    <?= number_format($preset, 2) ?>h
+                                </button>
+                            <?php endforeach; ?>
+                        </div>
+                        <?php if ($lastStageTs): ?>
+                            <button type="button" class="hour-elapsed-btn" id="useElapsedHoursBtn" data-hours="<?= number_format($suggestedHours, 2, '.', '') ?>" title="Elapsed time since <?= encode($lastStageTime) ?>">
+                                <i class="fa-solid fa-stopwatch"></i>
+                                Since <?= encode($lastStageTime) ?>: <?= number_format($suggestedHours, 2) ?>h (Use)
+                            </button>
+                        <?php endif; ?>
+                    </div>
                     <div class="input-hint">Counts toward this bay's Utilization Rate on the Live Bay Board.</div>
                 </div>
                 <div class="form-row">
@@ -578,7 +633,7 @@ require __DIR__ . '/../_header.php';
                 <div class="form-grid-2">
                     <div class="form-row">
                         <label class="form-label" for="attrMileage">Intake Mileage (km) *</label>
-                        <input type="text" class="form-input" id="attrMileage" name="intake_mileage" data-input-guard="mileage" inputmode="numeric" maxlength="6" value="<?= (int) $wo->IntakeMileage ?>" required>
+                        <input type="text" class="form-input" id="attrMileage" name="intake_mileage" data-input-guard="mileage" inputmode="numeric" maxlength="7" value="<?= number_format((int) $wo->IntakeMileage) ?>" required>
                         <?php if ($minMileage > 0): ?><div class="input-hint">Min: <?= number_format($minMileage) ?> km (last odometer)</div><?php endif; ?>
                     </div>
                     <div class="form-row">
@@ -718,41 +773,74 @@ require __DIR__ . '/../_header.php';
 
     <!-- QC Gate -->
     <div class="table-card <?= ($status !== 'Quality Check' || !$canManage) ? 'wo-panel-locked' : '' ?>" style="padding:20px; margin-bottom:24px;">
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
-            <h2 style="font-family:var(--font-display); font-size:1.3rem; margin:0;">
-                <i class="fa-solid fa-clipboard-check"></i> Mandatory Quality Control Gate
-            </h2>
-            <span class="text-muted" style="font-size:0.82rem;">
-                <?= $status === 'Quality Check'
-                    ? ($qcPassed ? '<span style="color:#4ade80;">All items passed ✓</span>' : 'Any "Fail" sends the job back to In Repair.')
-                    : 'Unlocks when the job reaches Quality Check.' ?>
-            </span>
+        <div class="qc-gate-header">
+            <div>
+                <h2 style="font-family:var(--font-display); font-size:1.3rem; margin:0; display:flex; align-items:center; gap:8px;">
+                    <i class="fa-solid fa-clipboard-check" style="color:#ffbc0d;"></i> Mandatory Quality Control Gate
+                </h2>
+                <div class="text-muted" style="font-size:0.8rem; margin-top:3px;">
+                    <?= $status === 'Quality Check'
+                        ? ($qcPassed ? 'All mandatory QC checkpoints verified and passed.' : 'Any "Fail" automatically returns the work order to In Repair.')
+                        : 'Section unlocks automatically once the work order reaches Quality Check.' ?>
+                </div>
+            </div>
+            <?php if ($status === 'Quality Check'): ?>
+                <?php if ($qcPassed): ?>
+                    <span class="status-pill stage-ready"><i class="fa-solid fa-circle-check"></i> QC Passed</span>
+                <?php else: ?>
+                    <span class="status-pill stage-qc"><i class="fa-solid fa-shield-halved"></i> Inspection Required</span>
+                <?php endif; ?>
+            <?php else: ?>
+                <span class="status-pill" style="background:rgba(255,255,255,0.06); color:var(--text-muted); border:1px solid rgba(255,255,255,0.12);">
+                    <i class="fa-solid fa-lock"></i> Locked
+                </span>
+            <?php endif; ?>
         </div>
+
         <form id="qcForm">
             <input type="hidden" name="action" value="submit_qc">
-            <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap:12px; margin-bottom:14px;">
+            <div class="qc-grid">
                 <?php foreach (WO_MANDATORY_QC_ITEMS as $idx => $item): ?>
                     <div class="qc-item" data-qc-idx="<?= $idx ?>">
-                        <div style="font-weight:600; font-size:0.88rem; margin-bottom:8px;"><?= encode($item) ?> *</div>
-                        <div style="display:flex; gap:16px; margin-bottom:8px; font-size:0.85rem;">
-                            <label style="cursor:pointer;"><input type="radio" name="qc_result[<?= $idx ?>]" value="Pass"> Pass</label>
-                            <label style="cursor:pointer; color:#f87171;"><input type="radio" name="qc_result[<?= $idx ?>]" value="Fail"> Fail</label>
+                        <div class="qc-item-head">
+                            <span class="qc-item-num"><?= $idx + 1 ?></span>
+                            <span><?= encode($item) ?> <span style="color:#f87171;">*</span></span>
                         </div>
-                        <input type="text" class="form-input" name="qc_notes[<?= $idx ?>]" maxlength="255" placeholder="Notes (required if Fail)">
+                        <div class="qc-toggle-group">
+                            <label class="qc-choice qc-choice-pass">
+                                <input type="radio" name="qc_result[<?= $idx ?>]" value="Pass">
+                                <i class="fa-solid fa-check"></i> Pass
+                            </label>
+                            <label class="qc-choice qc-choice-fail">
+                                <input type="radio" name="qc_result[<?= $idx ?>]" value="Fail">
+                                <i class="fa-solid fa-xmark"></i> Fail
+                            </label>
+                        </div>
+                        <input type="text" class="form-input qc-notes-input" name="qc_notes[<?= $idx ?>]" maxlength="255" placeholder="Inspector notes (required if Fail)">
                     </div>
                 <?php endforeach; ?>
             </div>
-            <div style="display:flex; gap:10px; flex-wrap:wrap;">
-                <button type="button" class="btn btn-glass btn-sm" id="qcAllPassBtn">Mark all Pass</button>
-                <button type="submit" class="btn btn-primary btn-sm">Submit QC Inspection</button>
+            <div class="qc-actions-bar">
+                <span class="text-muted" style="font-size:0.78rem;">
+                    <i class="fa-regular fa-circle-info"></i> Complete all <?= count(WO_MANDATORY_QC_ITEMS) ?> checkpoints before submitting.
+                </span>
+                <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                    <button type="button" class="btn btn-glass btn-sm" id="qcAllPassBtn">
+                        <i class="fa-solid fa-check-double"></i> Mark all Pass
+                    </button>
+                    <button type="submit" class="btn btn-primary btn-sm">
+                        <i class="fa-solid fa-paper-plane"></i> Submit QC Inspection
+                    </button>
+                </div>
             </div>
         </form>
 
         <?php if ($qcHistory): ?>
-            <div class="text-muted" style="font-size:0.8rem; margin-top:14px;">
-                <strong>Recent QC results:</strong>
+            <div class="qc-history-bar">
+                <span class="text-muted" style="font-size:0.78rem; font-weight:600;">Recent QC results:</span>
                 <?php foreach ($qcHistory as $q): ?>
-                    <span style="margin-right:10px; color:<?= $q->QcResult === 'Pass' ? '#4ade80' : '#f87171' ?>;">
+                    <span class="qc-history-chip <?= $q->QcResult === 'Pass' ? 'pass' : 'fail' ?>">
+                        <i class="fa-solid <?= $q->QcResult === 'Pass' ? 'fa-check' : 'fa-xmark' ?>"></i>
                         <?= encode($q->CheckItem) ?>: <?= encode($q->QcResult) ?>
                     </span>
                 <?php endforeach; ?>
@@ -780,7 +868,7 @@ require __DIR__ . '/../_header.php';
                                 <td><strong><?= encode($l->StageName) ?></strong></td>
                                 <td><?= number_format((float) $l->LoggedHours, 2) ?></td>
                                 <td><?= encode($l->TechName ?: $l->TechnicianID) ?></td>
-                                <td><?= encode($l->Remarks ?: '—') ?></td>
+                                <td style="max-width:340px; white-space:normal; overflow-wrap:anywhere; word-break:break-word;"><?= encode($l->Remarks ?: '—') ?></td>
                                 <td><?= encode(date('d M Y, H:i', strtotime($l->UpdatedAt))) ?></td>
                             </tr>
                         <?php endforeach; ?>
@@ -848,6 +936,13 @@ require __DIR__ . '/../_header.php';
         send($(this).serialize(), $(this).find('button[type=submit]'));
     });
 
+    $('.js-quick-hour, #useElapsedHoursBtn').on('click', function () {
+        const hrs = $(this).data('hours');
+        if (hrs !== undefined) {
+            $('#loggedHoursInput').val(hrs).trigger('focus');
+        }
+    });
+
     $('#attrForm').on('submit', function (e) {
         e.preventDefault();
         send($(this).serialize(), $(this).find('button[type=submit]'));
@@ -859,6 +954,7 @@ require __DIR__ . '/../_header.php';
 
     $('#qcForm').on('change', 'input[type=radio]', function () {
         const $item = $(this).closest('.qc-item');
+        $item.toggleClass('is-pass', $item.find('input[value=Pass]').is(':checked'));
         $item.toggleClass('is-fail', $item.find('input[value=Fail]').is(':checked'));
     });
 

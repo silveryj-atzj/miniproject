@@ -1,0 +1,113 @@
+========================================================================
+PistonPro Vehicle Service Tracking System - Test & Presentation Data
+========================================================================
+
+------------------------------------------------------------------------
+1. LOGIN ACCOUNTS & PASSWORDS
+------------------------------------------------------------------------
+[Admin Account (Hardcoded Read-Only)]
+- ADMIN | System Admin | Email: admin@pistonpro.com | Phone: 010-0000000 | Active | Password: Admin@123
+
+[Primary Demo Accounts]
+- U0001 | john_doe   | Email: customer@test.com | Phone: 012-3456789 | Customer   | Active | Password: Password123!
+- U0002 | tech_alex  | Email: tech@test.com     | Phone: 019-8765432 | Technician | Active | Password: Password123!
+
+[Seeded Customer Accounts (U0006 - U0014, Password: Password123)]
+- U0006 | wei_ming       | weiming.lim@gmail.com   | 012-4581203 | Active | Password: Password123
+- U0007 | aisyah_rahman  | aisyah.rahman@gmail.com | 013-6729410 | Active | Password: Password123
+- U0008 | daniel_chong   | daniel.chong@gmail.com  | 016-3398214 | Active | Password: Password123
+- U0009 | priya_nair     | priya.nair@gmail.com    | 017-8845129 | Active | Password: Password123
+- U0010 | farhan_hakim   | farhan.hakim@gmail.com  | 019-5120394 | Active | Password: Password123
+- U0011 | chloe_wong     | chloe.wong@gmail.com    | 011-23456789| Active | Password: Password123
+- U0012 | kevin_lee      | kevin.lee@gmail.com     | 014-9032847 | Active | Password: Password123
+- U0013 | nurul_huda     | nurul.huda@gmail.com    | 018-7764312 | Active | Password: Password123
+- U0014 | marcus_yeoh    | marcus.yeoh@gmail.com   | 012-9914506 | Active | Password: Password123
+
+[Seeded Technician Accounts (U0015 - U0017, Password: Password123)]
+- U0015 | tech_haziq     | haziq@pistonpro.com     | 013-8821045 | Active | Password: Password123
+- U0016 | tech_jason     | jason@pistonpro.com     | 016-5549201 | Active | Password: Password123
+- U0017 | tech_mei_ling  | meiling@pistonpro.com   | 017-6632819 | Active | Password: Password123
+
+[Other Existing Accounts]
+- U0003 | atzj           | atzj@gmail.com                   | 011-11111111 | Customer   | Active      | Password: (custom password set at registration)
+- U0004 | tech_uo_jack   | jack@pistontech.com              | 011-21213333 | Technician | Deactivated | Password: (custom password; deactivated account reference)
+- U0005 | 111            | pfun2681@gmail.com               | 012-3456788  | Customer   | Active      | Password: (teammate custom password)
+- U0018 | adrian_demo    | adriantz-pm25@student.tarc.edu.my| 012-9876543  | Customer   | Active      | Password: Password123!
+
+
+------------------------------------------------------------------------
+2. PRESENTATION VINs (UNUSED IN DB - 100% AUTO-FILL & CATALOG READY)
+------------------------------------------------------------------------
+- 1HGCM82633A004352  -> Honda | Accord | 2003          [Offline + NHTSA vPIC]
+- 5YJ3E1EA7NF123456  -> Tesla | Model 3 | 2022         [NHTSA vPIC]
+- 1FA6P8CF5H5300001  -> Ford | Mustang GT | 2017       [NHTSA vPIC]
+- ZHWUF4ZF5PLA05512  -> Lamborghini | Huracan | 2023   [Offline + NHTSA vPIC]
+- ZFF95NLA2N0271234  -> Ferrari | SF90 Stradale | 2022 [Offline + NHTSA vPIC]
+- 2HGFE2F59NH501234  -> Honda | Civic | 2022           [Offline + NHTSA vPIC]
+- WP0AD2A97PS258801  -> Porsche | 911 Turbo S | 2023   [Offline VDS / NHTSA 911]
+
+
+------------------------------------------------------------------------
+3. EXISTING VEHICLES IN DB (V0001 - V0014)
+------------------------------------------------------------------------
+- V0001 | WXY 8812 | ZHWUC1ZF7PLA01234 | Lamborghini Revuelto (2024) | 12,500 km | Owner: john_doe (U0001)      | Due: 2027-04-03 / 17,500 km (Upcoming)
+- V0002 | VKA 4091 | WP0ZZZ99ZPS204091 | Porsche 911 GT3 RS (2023)   | 24,000 km | Owner: atzj (U0003)          | Due: 2026-11-23 / 23,000 km (Overdue)
+- V0003 | WWW 1111 | DFDDFDDFDDFDDFDDF | Proton X50 (2026)           | 22 km     | Owner: 111 (U0005)           | Due: 2027-06-07 / 5,022 km (Upcoming)
+- V0004 | VJP 2960 | ZFF92LLA6P0296002 | Ferrari 296 GTB (2023)      | 6,800 km  | Owner: wei_ming (U0006)      | Due: 2027-05-12 / 11,800 km (Upcoming)
+- V0005 | WQA 7501 | SBM14DCA9RW007503 | McLaren 750S (2024)         | 3,400 km  | Owner: aisyah_rahman (U0007) | Due: 2027-06-01 / 8,400 km (Upcoming)
+- V0006 | BMT 4418 | WBS43AZ07RCJ44104 | BMW M4 Competition (2024)   | 15,200 km | Owner: daniel_chong (U0008)  | Due: 2026-11-28 / 15,000 km (Overdue)
+- V0007 | VKG 6308 | W1K7X8KB3RA063005 | Mercedes-Benz AMG GT (2024) | 11,800 km | Owner: priya_nair (U0009)    | Due: 2027-04-18 / 16,800 km (Upcoming)
+- V0008 | JUV 3509 | JN1AR5EF4RM635006 | Nissan GT-R R35 (2024)      | 9,600 km  | Owner: farhan_hakim (U0010)  | Due: 2027-05-25 / 14,600 km (Upcoming)
+- V0009 | PNS 8821 | WZ1DB0C06PW088207 | Toyota GR Supra (2023)      | 21,400 km | Owner: chloe_wong (U0011)    | Due: 2027-03-30 / 26,400 km (Upcoming)
+- V0010 | WYR 5012 | PL1CF6CR9RG050108 | Proton X50 (2024)           | 28,500 km | Owner: kevin_lee (U0012)     | Due: 2026-12-01 / 28,000 km (Overdue)
+- V0011 | BQM 2290 | PM2L200S8PN022909 | Perodua Myvi (2023)         | 37,200 km | Owner: nurul_huda (U0013)    | Due: 2027-04-09 / 42,200 km (Upcoming)
+- V0012 | VKC 9115 | WP0AB2A94NS291110 | Porsche 911 Carrera (2022)  | 31,800 km | Owner: marcus_yeoh (U0014)   | Due: 2027-03-15 / 36,800 km (Upcoming)
+- V0013 | WTC 1688 | PMHFC1654NP016811 | Honda Civic (2022)          | 42,500 km | Owner: wei_ming (U0006)      | Due: 2026-11-15 / 42,000 km (Overdue)
+- V0014 | VDB 7071 | SCFHDDAJ6PGS12012 | Aston Martin Vantage (2023) | 14,900 km | Owner: daniel_chong (U0008)  | Due: 2027-05-20 / 19,900 km (Upcoming)
+
+Note: Overdue vehicles for quick demo = V0002, V0006, V0010, V0013.
+
+
+------------------------------------------------------------------------
+4. QUICK TEST DATA FOR FEATURE DEMOS & TEST CASES (T001 - T016)
+------------------------------------------------------------------------
+[Registration]
+- Valid: Username: adrian_demo | Phone: 012-9876543 | Email: adriantz-pm25@student.tarc.edu.my | Password: Password123!
+- Invalid Username (Fail): ab
+
+[Login & Brute-Force Protection]
+- Invalid Security Code / Password x5 consecutive failures -> locks login for 60s with live countdown banner.
+
+[Profile Edit]
+- Target Account: wei_ming (U0006) / Password123
+- Invalid Phone (Fail): 012-34
+- Valid Phone (Pass):   012-9876540
+
+[Admin Create Technician]
+- Duplicate Email (Fail): customer@test.com
+- Valid New Tech (Pass):  Username: tech_daniel | Email: daniel@pistonpro.com | Phone: 016-2233445 | Password: TechPass123
+
+[Register Vehicle & Auto-Formatting]
+- Plate Auto-Space (3 letters + 4 digits): BPD3105 -> BPD 3105
+- Plate Non-Standard (kept as-is):         W123RU  -> W123RU
+- Mileage Comma Format (every 3 digits):   15000   -> 15,000 (max 999,999)
+- Invalid Short VIN (Fail):                ABC123
+- Valid New Vehicle (Pass):                Owner: john_doe (U0001) | Plate: BPD 3105 | VIN: ZHWUF4ZF5PLA05512 | Mileage: 15,000
+
+[Edit Vehicle & Ownership Transfer]
+- Target Vehicle: V0001 (WXY 8812)
+- Duplicate Plate (Fail): VKA 4091
+- Valid Transfer (Pass):  Owner: wei_ming (U0006) | Model: Urus | Year: 2024
+
+[Log Completed Service Record]
+- Future Date + Boundary Mileage (Fail): V0002 | Date: 2099-01-01 | Mileage: 999,999 | Summary: Boundary test
+- Valid Service Log (Pass):              V0001 | Date: 2026-12-07 | Mileage: 14,000  | Summary: Full synthetic oil & brake service
+
+[Override Service Due Threshold]
+- Target Vehicle: V0002 (Current Odometer: 24,000 km, Status: Overdue)
+- Mileage Below Current (Fail): Date: 2027-09-06 | Override Mileage: 20,000
+- Valid Override (Pass):        Date: 2027-09-06 | Override Mileage: 30,000 (-> flips Overdue to Upcoming)
+
+[Batch Import CSV Files]
+- assets/testdata/valid_import.csv : 1 valid Ferrari 296 GTB row (WTP 7788)
+- assets/testdata/mixed_import.csv : 1 valid McLaren 750S row (WTP 8899) + 2 invalid rows (duplicate VIN ZHWUC1ZF7PLA01234, invalid year 1850)

@@ -5,8 +5,21 @@ if ($_user) {
     redirect('/index.php');
 }
 
-$identifier = '';
-$rememberMe = false;
+$identifier     = '';
+$rememberMe     = false;
+$maxAttempts    = 5;
+$lockoutSeconds = 60;
+
+$guard = $_SESSION['login_guard'] ?? ['attempts' => 0, 'locked_until' => 0];
+if (!is_array($guard)) {
+    $guard = ['attempts' => 0, 'locked_until' => 0];
+}
+$lockedUntil = (int) ($guard['locked_until'] ?? 0);
+if ($lockedUntil > 0 && $lockedUntil <= time()) {
+    $guard = ['attempts' => 0, 'locked_until' => 0];
+    $_SESSION['login_guard'] = $guard;
+    $lockedUntil = 0;
+}
 
 if (is_post()) {
     $identifier = post('identifier') !== '' ? post('identifier') : post('email');
@@ -14,59 +27,91 @@ if (is_post()) {
     $captcha    = post('captcha');
     $rememberMe = post('remember_me') === '1';
 
-    if ($identifier === '') {
-        $_err['identifier'] = 'Email or username is required.';
-    }
-    if ($password === '') {
-        $_err['password'] = 'Password is required.';
-    }
-
-    $captchaErr = null;
-    if (!verify_captcha('login', $captcha, $captchaErr)) {
-        $_err['captcha'] = $captchaErr;
-    }
-
-    if (!$_err) {
-        $stmt = $_db->prepare("SELECT * FROM `USER` WHERE Email = ? OR Username = ? LIMIT 1");
-        $stmt->execute([$identifier, $identifier]);
-        $u = $stmt->fetch();
-
-        if (!$u && (strcasecmp($identifier, ADMIN_EMAIL) === 0 || strcasecmp($identifier, ADMIN_USERNAME) === 0)) {
-            $u = (object) [
-                'UserID'        => 'ADMIN',
-                'Username'      => ADMIN_USERNAME,
-                'Email'         => ADMIN_EMAIL,
-                'PasswordHash'  => ADMIN_PASSWORD_HASH,
-                'PhoneNumber'   => '—',
-                'Role'          => 'Admin',
-                'AccountStatus' => 'Active',
-            ];
+    if ($lockedUntil > time()) {
+        $lockRemaining = $lockedUntil - time();
+        $_err['login'] = "Too many failed attempts. Please wait {$lockRemaining}s before trying again.";
+    } else {
+        if ($identifier === '') {
+            $_err['identifier'] = 'Email or username is required.';
+        } elseif (preg_match('/\s/', $identifier)) {
+            $_err['identifier'] = 'Email or username cannot contain spaces.';
+        }
+        if ($password === '') {
+            $_err['password'] = 'Password is required.';
         }
 
-        if ($u && password_verify($password, $u->PasswordHash)) {
-            if (strcasecmp($u->AccountStatus, 'Active') !== 0) {
-                $_err['login'] = 'This account has been deactivated.';
+        $captchaErr = null;
+        if (!verify_captcha('login', $captcha, $captchaErr)) {
+            $attempts = (int) ($guard['attempts'] ?? 0) + 1;
+            $guard['attempts'] = $attempts;
+            if ($attempts >= $maxAttempts) {
+                $guard['locked_until'] = time() + $lockoutSeconds;
+                $_SESSION['login_guard'] = $guard;
+                $_err['captcha'] = $captchaErr;
+                $_err['login']   = "Too many failed attempts ({$maxAttempts}/{$maxAttempts}). Login is temporarily locked for {$lockoutSeconds} seconds.";
             } else {
-                $pwdHash = $u->PasswordHash;
-                session_regenerate_id(true);
-                unset($u->PasswordHash);
-                $_SESSION['user'] = $u;
-
-                if ($rememberMe) {
-                    issue_remember_cookie($u, $pwdHash);
-                } else {
-                    clear_remember_cookie();
-                }
-
-                $welcomeName = $u->Role === 'Admin' ? 'System Admin' : $u->Username;
-                temp('success', 'Welcome back, ' . $welcomeName . '!');
-                redirect('/index.php');
+                $_SESSION['login_guard'] = $guard;
+                $remaining       = $maxAttempts - $attempts;
+                $_err['captcha'] = $captchaErr . " ({$remaining} attempt(s) left before {$lockoutSeconds}s lockout.)";
             }
-        } else {
-            $_err['login'] = 'Invalid credentials or password.';
+        }
+
+        if (!$_err) {
+            $stmt = $_db->prepare("SELECT * FROM `USER` WHERE Email = ? OR Username = ? LIMIT 1");
+            $stmt->execute([$identifier, $identifier]);
+            $u = $stmt->fetch();
+
+            if (!$u && (strcasecmp($identifier, ADMIN_EMAIL) === 0 || strcasecmp($identifier, ADMIN_USERNAME) === 0)) {
+                $u = (object) [
+                    'UserID'        => 'ADMIN',
+                    'Username'      => ADMIN_USERNAME,
+                    'Email'         => ADMIN_EMAIL,
+                    'PasswordHash'  => ADMIN_PASSWORD_HASH,
+                    'PhoneNumber'   => '—',
+                    'Role'          => 'Admin',
+                    'AccountStatus' => 'Active',
+                ];
+            }
+
+            if ($u && password_verify($password, $u->PasswordHash)) {
+                if (strcasecmp($u->AccountStatus, 'Active') !== 0) {
+                    $reason = !empty($u->DeactivationRemark) ? ' Reason: ' . $u->DeactivationRemark : '';
+                    $_err['login'] = 'This account has been deactivated.' . $reason;
+                } else {
+                    unset($_SESSION['login_guard']);
+                    $pwdHash = $u->PasswordHash;
+                    session_regenerate_id(true);
+                    unset($u->PasswordHash);
+                    $_SESSION['user'] = $u;
+
+                    if ($rememberMe) {
+                        issue_remember_cookie($u, $pwdHash);
+                    } else {
+                        clear_remember_cookie();
+                    }
+
+                    $welcomeName = $u->Role === 'Admin' ? 'System Admin' : $u->Username;
+                    temp('success', 'Welcome back, ' . $welcomeName . '!');
+                    redirect('/index.php');
+                }
+            } else {
+                $attempts = (int) ($guard['attempts'] ?? 0) + 1;
+                $guard['attempts'] = $attempts;
+                if ($attempts >= $maxAttempts) {
+                    $guard['locked_until'] = time() + $lockoutSeconds;
+                    $_SESSION['login_guard'] = $guard;
+                    $_err['login'] = "Too many failed attempts ({$maxAttempts}/{$maxAttempts}). Login is temporarily locked for {$lockoutSeconds} seconds.";
+                } else {
+                    $_SESSION['login_guard'] = $guard;
+                    $remaining     = $maxAttempts - $attempts;
+                    $_err['login'] = "Invalid credentials or password. ({$remaining} attempt(s) left before {$lockoutSeconds}s lockout.)";
+                }
+            }
         }
     }
 }
+
+$lockRemaining = max(0, (int) ($_SESSION['login_guard']['locked_until'] ?? 0) - time());
 
 $_pageToasts = $_pageToasts ?? [];
 if (!empty($_err['login'])) {
@@ -82,6 +127,16 @@ require __DIR__ . '/../_header.php';
         <span class="auth-badge"><i class="fa-solid fa-shield-halved"></i> Secure Access</span>
         <h1>Sign In</h1>
         <p class="auth-subtitle">Access your PistonPro workshop account.</p>
+
+        <?php if ($lockRemaining > 0): ?>
+            <div class="alert alert-error" id="loginLockBanner" style="margin-bottom: 16px;">
+                <i class="fa-solid fa-lock"></i>
+                <span>
+                    Login temporarily locked due to too many failed attempts. Try again in
+                    <strong id="loginLockCountdown" data-seconds="<?= (int) $lockRemaining ?>"><?= (int) $lockRemaining ?></strong>s.
+                </span>
+            </div>
+        <?php endif; ?>
 
         <form method="post" novalidate>
             <div class="form-row">
@@ -127,7 +182,7 @@ require __DIR__ . '/../_header.php';
                 </label>
             </div>
 
-            <button type="submit" class="btn btn-primary btn-lg" style="width: 100%; margin-top: 8px;">
+            <button type="submit" id="loginSubmitBtn" class="btn btn-primary btn-lg" style="width: 100%; margin-top: 8px;" <?= $lockRemaining > 0 ? 'disabled' : '' ?>>
                 Sign In &rarr;
             </button>
         </form>
@@ -138,5 +193,29 @@ require __DIR__ . '/../_header.php';
         </div>
     </div>
 </div>
+
+<?php if ($lockRemaining > 0): ?>
+<script>
+$(() => {
+    const $cnt    = $('#loginLockCountdown');
+    const $btn    = $('#loginSubmitBtn');
+    const $banner = $('#loginLockBanner');
+    if (!$cnt.length) return;
+
+    let sec = Number($cnt.data('seconds') || 0);
+    const timer = setInterval(() => {
+        sec -= 1;
+        if (sec <= 0) {
+            clearInterval(timer);
+            $banner.remove();
+            $btn.prop('disabled', false);
+            $('[data-captcha-refresh="login"]').first().trigger('click');
+        } else {
+            $cnt.text(sec);
+        }
+    }, 1000);
+});
+</script>
+<?php endif; ?>
 
 <?php require __DIR__ . '/../_footer.php'; ?>

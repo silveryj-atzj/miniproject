@@ -133,7 +133,7 @@ if (is_post()) {
     } elseif ($action === 'claim_booking' && $isStaff) {
         $woId          = post('work_order_id');
         $bayId         = post('bay_id');
-        $intakeMileage = post('intake_mileage');
+        $intakeMileage = normalize_mileage_input(post('intake_mileage'));
         $estHours      = post('estimated_hours', '2.00');
         $custName      = post('customer_name');
         $custPhone     = post('customer_phone');
@@ -239,8 +239,8 @@ if (is_post()) {
         $custName      = post('customer_name');
         $custPhone     = post('customer_phone');
         $custEmail     = post('customer_email');
-        $plate         = strtoupper(post('license_plate'));
-        $intakeMileage = post('intake_mileage');
+        $plate         = normalize_license_plate(post('license_plate'));
+        $intakeMileage = normalize_mileage_input(post('intake_mileage'));
         $serviceScope  = post('service_scope');
         $bayId         = post('bay_id');
         $estHours      = post('estimated_hours', '2.00');
@@ -395,36 +395,6 @@ require __DIR__ . '/../_header.php';
 ?>
 
 <div class="dashboard-container">
-<style>
-    .plate-hover-wrap {
-        position: relative;
-        display: inline-block;
-        cursor: help;
-    }
-    .plate-hover-tip {
-        position: absolute;
-        left: 0;
-        bottom: calc(100% + 6px);
-        background: #181818;
-        color: #fff;
-        border: 1px solid rgba(255, 188, 13, 0.55);
-        border-radius: 6px;
-        padding: 5px 10px;
-        font-size: 0.78rem;
-        font-weight: 600;
-        white-space: nowrap;
-        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.65);
-        opacity: 0;
-        pointer-events: none;
-        transform: translateY(4px);
-        transition: opacity 0.15s ease, transform 0.15s ease;
-        z-index: 40;
-    }
-    .plate-hover-wrap:hover .plate-hover-tip {
-        opacity: 1;
-        transform: translateY(0);
-    }
-</style>
     <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px; margin-bottom: 22px;">
         <div>
             <p class="hero-eyebrow" style="margin-bottom: 4px;">WORK ORDER &amp; SERVICE TRACKING</p>
@@ -578,7 +548,7 @@ require __DIR__ . '/../_header.php';
                 </div>
                 <div class="form-row">
                     <label class="form-label" for="claimMileage">Intake Mileage (km) *</label>
-                    <input type="text" class="form-input" id="claimMileage" name="intake_mileage" data-input-guard="mileage" inputmode="numeric" maxlength="6" required>
+                    <input type="text" class="form-input" id="claimMileage" name="intake_mileage" data-input-guard="mileage" inputmode="numeric" maxlength="7" required>
                 </div>
                 <div class="form-row">
                     <label class="form-label" for="claimBaySelect">Assign Available Bay *</label>
@@ -628,7 +598,7 @@ require __DIR__ . '/../_header.php';
                 </div>
                 <div class="form-row">
                     <label class="form-label" for="walkInMileage">Intake Mileage (km) *</label>
-                    <input type="text" class="form-input" id="walkInMileage" name="intake_mileage" required data-input-guard="mileage" inputmode="numeric" maxlength="6" value="0">
+                    <input type="text" class="form-input" id="walkInMileage" name="intake_mileage" required data-input-guard="mileage" inputmode="numeric" maxlength="7" value="0">
                 </div>
                 <div class="form-row">
                     <label class="form-label" for="walkInName">Customer Full Name *</label>
@@ -755,9 +725,7 @@ require __DIR__ . '/../_header.php';
 
         const html = orders.map(o => {
             const vehTitle = o.Make ? `${o.Make} ${o.Model}${o.Year ? ' (' + o.Year + ')' : ''}` : 'Walk-In / Unlinked';
-            const vehCell = isCustomer
-                ? `<span class="plate-hover-wrap"><span class="plate-tag">${esc(o.LicensePlate)}</span><span class="plate-hover-tip">${esc(vehTitle)}</span></span>`
-                : `<span class="plate-tag">${esc(o.LicensePlate)}</span> <strong>${esc(vehTitle)}</strong>`;
+            const vehCell = `<span class="plate-hover-wrap"><span class="plate-tag">${esc(o.LicensePlate)}</span><span class="plate-hover-tip">${esc(vehTitle)}</span></span>`;
             const bayText = o.BayID
                 ? `<span class="bay-chip">${esc(o.BayID)}</span> ${esc(o.BayName || '')}`
                 : (o.SuggestedBay ? `<span class="text-muted">Suggested: ${esc(o.SuggestedBay)}</span>` : '<span class="text-muted">Unassigned</span>');
@@ -933,7 +901,7 @@ require __DIR__ . '/../_header.php';
                     $('#walkInName').val(v.CustomerName || '');
                     $('#walkInPhone').val(v.CustomerPhone || '').trigger('input');
                     $('#walkInEmail').val(v.CustomerEmail || '');
-                    $('#walkInMileage').val(v.CurrentMileage ?? 0);
+                    $('#walkInMileage').val(window.formatMileageCommas ? window.formatMileageCommas(v.CurrentMileage ?? 0) : (v.CurrentMileage ?? 0));
                     $('#walkInQuickCustomer').val(v.CustomerID || '');
                     $('#walkInPlateLookupHint')
                         .text(`Matched: ${v.Make} ${v.Model} (${v.Year}) • Owner: ${v.CustomerName}`)
@@ -956,7 +924,7 @@ require __DIR__ . '/../_header.php';
         $('#claimCustName').val(o.CustomerName);
         $('#claimCustPhone').val(o.CustomerPhone);
         $('#claimCustEmail').val(o.CustomerEmail);
-        $('#claimMileage').val(o.IntakeMileage);
+        $('#claimMileage').val(window.formatMileageCommas ? window.formatMileageCommas(o.IntakeMileage ?? 0) : o.IntakeMileage);
         $('#claimEstHours').val(o.EstimatedHours || '2.0');
         populateBaySelect($('#claimBaySelect'), o.SuggestedBayId || '');
         $('#claimBookingModal').prop('hidden', false);

@@ -74,7 +74,7 @@ try {
     $page       = min($page, $totalPages);
     $offset     = ($page - 1) * $perPage;
 
-    $sql = "SELECT UserID, Username, Email, PhoneNumber, Role, AccountStatus, AvatarUrl, CreatedAt
+    $sql = "SELECT UserID, Username, Email, PhoneNumber, Role, AccountStatus, DeactivationRemark, AvatarUrl, CreatedAt
             FROM `USER`" . $where . "
             ORDER BY `{$sortCol}` {$dirSql}, UserID DESC
             LIMIT {$perPage} OFFSET {$offset}";

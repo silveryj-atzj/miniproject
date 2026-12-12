@@ -164,7 +164,7 @@ if ($_user) {
         window.PISTON_VEHICLE_CATALOG = <?= json_encode(vehicle_catalog(), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP) ?>;
         window.PISTON_MAX_YEAR = <?= (int) date('Y') + 1 ?>;
     </script>
-    <script src="/assets/js/app.js"></script>
+    <script src="/assets/js/app.js?v=<?= @filemtime(__DIR__ . '/../assets/js/app.js') ?: 1 ?>"></script>
     <script src="/assets/js/ajax-helpers.js?v=<?= @filemtime(__DIR__ . '/../assets/js/ajax-helpers.js') ?: 1 ?>"></script>
     <script src="/assets/js/ajax.js?v=<?= @filemtime(__DIR__ . '/../assets/js/ajax.js') ?: 1 ?>"></script>
 </head>
@@ -217,7 +217,7 @@ if ($_user) {
                     </a>
                     <a href="/pages/account/logout.php" class="btn btn-glass btn-sm">Logout</a>
                 <?php else: ?>
-                    <a href="/pages/account/login.php" class="btn btn-glass btn-sm">Login</a>
+                    <a href="/pages/account/login.php" class="btn btn-glass btn-sm">Sign In</a>
                     <a href="/pages/account/register.php" class="btn btn-primary btn-sm">Register</a>
                 <?php endif; ?>
             </div>

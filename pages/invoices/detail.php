@@ -189,7 +189,7 @@ require __DIR__ . '/../_header.php';
                         <input type="number" step="0.01" min="0" id="linePrice" name="unit_price" class="form-input" placeholder="50.00" required>
                     </div>
                     <div style="display: flex; align-items: flex-end;">
-                        <button type="submit" class="btn btn-primary btn-sm" style="height: 41px; width: 100%;">+ Add Line</button>
+                        <button type="submit" class="btn btn-primary btn-sm" style="height: 42px; width: 100%;">+ Add Line</button>
                     </div>
                 </form>
             <?php endif; ?>
