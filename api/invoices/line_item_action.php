@@ -36,22 +36,25 @@ if ($action === 'add_line') {
     $qtyRaw   = post('quantity', '1');
     $priceRaw = post('unit_price');
 
-    if (!in_array($itemType, ['Fee', 'Discount', 'Labor', 'Part'], true)) {
-        ajax_response('error', 'Invalid line item type.');
+    if (!in_array($itemType, ['Fee', 'Discount', 'Labor'], true)) {
+        ajax_response('error', 'Invalid line item type. Use Fee, Discount, or Labor (spare parts must be requisitioned from Inventory).');
     }
     if ($desc === '' || strlen($desc) > 255) {
         ajax_response('error', 'Description is required (max 255 chars).');
     }
-    if (!is_numeric($qtyRaw) || (float) $qtyRaw <= 0) {
-        ajax_response('error', 'Quantity must be greater than 0.');
+    if (!is_numeric($qtyRaw) || (float) $qtyRaw <= 0 || (float) $qtyRaw > 1000) {
+        ajax_response('error', 'Quantity must be between 0.01 and 1,000.');
     }
-    if (!is_numeric($priceRaw) || (float) $priceRaw < 0) {
-        ajax_response('error', 'Unit price must be >= 0.00.');
+    if (!is_numeric($priceRaw) || (float) $priceRaw <= 0 || (float) $priceRaw > 99999.99) {
+        ajax_response('error', 'Unit price must be greater than RM 0.00 and at most RM 99,999.99.');
     }
 
     $qty   = round((float) $qtyRaw, 2);
     $price = round((float) $priceRaw, 2);
     $total = round($qty * $price, 2);
+    if ($total > 999999.99) {
+        ajax_response('error', 'Line item total cannot exceed RM 999,999.99.');
+    }
 
     $_db->prepare("
         INSERT INTO `invoice_line_item` (InvoiceID, ItemType, RequisitionID, Description, Quantity, UnitPrice, LineTotal, IsVoided)

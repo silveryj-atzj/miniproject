@@ -48,7 +48,8 @@ $isDraft           = ($inspection->ReportStatus === 'Draft');
 $isSubmitted       = ($inspection->ReportStatus === 'Submitted');
 $isApproved        = ($inspection->ReportStatus === 'Approved');
 $isRejected        = ($inspection->ReportStatus === 'Rejected');
-$canTechEdit       = $isTech && $isDraft;
+$isAssignedTech    = $isTech && ($inspection->TechnicianID === $_user->UserID);
+$canTechEdit       = $isAssignedTech && $isDraft;
 $canCustomerDecide = $isCustomer && $isSubmitted;
 
 // Header form defaults
@@ -65,8 +66,8 @@ if (is_post()) {
     // A. Technician Actions: Save Draft / Submit / Reopen
     // ----------------------------------------------------------------------
     if (in_array($action, ['save_draft', 'submit_inspection', 'reopen_draft'], true)) {
-        if (!$isTech) {
-            temp('error', 'Only workshop technicians can perform this action.');
+        if (!$isAssignedTech) {
+            temp('error', 'Only the assigned technician (' . ($inspection->TechName ?: $inspection->TechnicianID) . ') can edit, reopen, or submit this inspection.');
             redirect('/pages/inspections/detail.php?id=' . urlencode($inspectionId));
         }
 
@@ -107,8 +108,14 @@ if (is_post()) {
                 $_err['obd_codes'] = $obdErr;
             }
 
-            if ($formLaborHours === '' || !is_numeric($formLaborHours) || (float) $formLaborHours < 0) {
-                $_err['estimated_labor_hours'] = 'Estimated labor hours must be a decimal number >= 0.00.';
+            if ($formLaborHours === '' || !is_numeric($formLaborHours) || (float) $formLaborHours < 0 || (float) $formLaborHours > 100) {
+                $_err['estimated_labor_hours'] = 'Estimated labor hours must be between 0.00 and 100.00 hrs.';
+            }
+            if (strlen($formSymptom) > 2000) {
+                $_err['symptom_notes'] = 'Symptom notes must not exceed 2,000 characters.';
+            }
+            if (strlen($formActions) > 2000) {
+                $_err['recommended_actions'] = 'Recommended actions must not exceed 2,000 characters.';
             }
 
             if ($isSubmitAction) {
@@ -507,7 +514,7 @@ require __DIR__ . '/../_header.php';
                 <a href="/pages/vehicles/detail.php?id=<?= urlencode($inspection->VehicleID) ?>&amp;from_inspection=<?= urlencode($inspection->InspectionID) ?>" class="btn btn-glass btn-sm">Vehicle Profile</a>
             <?php endif; ?>
 
-            <?php if ($isTech && $isRejected): ?>
+            <?php if ($isAssignedTech && $isRejected): ?>
                 <form method="post" onsubmit="return confirm('Reopen rejected inspection <?= encode($inspection->InspectionID) ?> as Draft so you can edit and resubmit?');">
                     <input type="hidden" name="action" value="reopen_draft">
                     <button type="submit" class="btn btn-primary btn-sm">
@@ -519,6 +526,14 @@ require __DIR__ . '/../_header.php';
     </div>
 
     <!-- Lifecycle Status Banners -->
+    <?php if ($isTech && !$isAssignedTech && ($isDraft || $isRejected)): ?>
+        <div class="alert alert-error" style="margin-bottom: 20px;">
+            <i class="fa-solid fa-lock"></i>
+            <span>
+                Read-only view — this inspection is assigned to <strong><?= encode($inspection->TechName) ?></strong>. Only the assigned technician can edit or submit it.
+            </span>
+        </div>
+    <?php endif; ?>
     <?php if ($isSubmitted && !$isCustomer): ?>
         <div class="alert alert-info" style="margin-bottom: 20px;">
             <i class="fa-solid fa-clock"></i>

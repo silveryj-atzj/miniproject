@@ -106,8 +106,8 @@ if ($channel === 'card') {
     $cardCvv    = preg_replace('/\D+/', '', post('card_cvv'));
 
     $errors = [];
-    if ($cardName === '' || strlen($cardName) < 2 || strlen($cardName) > 80) {
-        $errors['card_name'] = 'Enter the cardholder name as printed on the card.';
+    if ($cardName === '' || !preg_match("/^[A-Za-z][A-Za-z\s'.\-]{1,79}$/", $cardName)) {
+        $errors['card_name'] = 'Enter a valid cardholder name (2–80 letters, spaces, apostrophes, dots, or hyphens).';
     }
     if (!luhn_check($cardDigits)) {
         $errors['card_number'] = 'Invalid card number (failed Luhn checksum validation).';
@@ -269,13 +269,23 @@ if ($channel === 'cash') {
         ajax_response('error', 'Please enter the Cash Amount Received (RM).');
     }
     $tendered = round((float) $tenderRaw, 2);
+    if ($tendered > 9999999.99) {
+        ajax_response('error', 'Cash received exceeds maximum allowed amount.');
+    }
     if ($tendered + 0.0001 < $amount) {
         ajax_response('error', 'Cash received (RM ' . number_format($tendered, 2) . ') is less than the invoice total (RM ' . number_format($amount, 2) . ').');
+    }
+    if (strlen($cashNote) > 80) {
+        ajax_response('error', 'Counter note must not exceed 80 characters.');
     }
 
     $change     = round(max(0.0, $tendered - $amount), 2);
     $gatewayRef = 'CSH-' . date('YmdHis') . '-' . strtoupper(bin2hex(random_bytes(2)));
-    $maskedMeta = 'Cash Counter (Received RM ' . number_format($tendered, 2) . ', Change RM ' . number_format($change, 2) . ')';
+    $maskedMeta = 'Cash Counter (Received RM ' . number_format($tendered, 2) . ', Change RM ' . number_format($change, 2) . ')'
+        . ($cashNote !== '' ? ' - ' . $cashNote : '');
+    if (strlen($maskedMeta) > 120) {
+        $maskedMeta = substr($maskedMeta, 0, 117) . '...';
+    }
     $expiresAt  = date('Y-m-d H:i:s', time() + 300);
 
     $_db->prepare("

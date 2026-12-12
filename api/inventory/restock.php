@@ -44,14 +44,20 @@ $supplier    = post('supplier_info');
 if ($addQtyRaw === '' || !ctype_digit((string) $addQtyRaw) || (int) $addQtyRaw > 10000) {
     ajax_response('error', 'Restock quantity must be a whole number (0 – 10,000).');
 }
-if (!is_numeric($unitCostRaw) || (float) $unitCostRaw < 0) {
-    ajax_response('error', 'Unit cost must be >= 0.00.');
+if (!is_numeric($unitCostRaw) || (float) $unitCostRaw < 0 || (float) $unitCostRaw > 999999.99) {
+    ajax_response('error', 'Unit cost must be between RM 0.00 and RM 999,999.99.');
 }
-if (!is_numeric($priceRaw) || (float) $priceRaw < 0) {
-    ajax_response('error', 'Selling price must be >= 0.00.');
+if (!is_numeric($priceRaw) || (float) $priceRaw <= 0 || (float) $priceRaw > 999999.99) {
+    ajax_response('error', 'Selling price must be greater than RM 0.00 and at most RM 999,999.99.');
 }
-if ($threshRaw === '' || !ctype_digit((string) $threshRaw) || (int) $threshRaw > 1000) {
-    ajax_response('error', 'Safety threshold must be a whole number >= 0.');
+if ((float) $priceRaw < (float) $unitCostRaw) {
+    ajax_response('error', 'Selling price cannot be lower than unit cost (RM ' . number_format((float) $unitCostRaw, 2) . ').');
+}
+if ($threshRaw === '' || !ctype_digit((string) $threshRaw) || (int) $threshRaw > 10000) {
+    ajax_response('error', 'Safety threshold must be a whole number (0 – 10,000).');
+}
+if (strlen($supplier) > 150) {
+    ajax_response('error', 'Supplier info must not exceed 150 characters.');
 }
 
 $_db->beginTransaction();

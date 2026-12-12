@@ -13,15 +13,19 @@ if ($inspectionId === '' || $itemId <= 0) {
     ajax_response('error', 'Invalid inspection or checklist item ID.');
 }
 
-$chk = $_db->prepare("SELECT ReportStatus FROM `inspection` WHERE InspectionID = ?");
+$chk = $_db->prepare("SELECT TechnicianID, ReportStatus FROM `inspection` WHERE InspectionID = ?");
 $chk->execute([$inspectionId]);
-$status = $chk->fetchColumn();
+$insp = $chk->fetch();
 
-if (!$status) {
+if (!$insp) {
     ajax_response('error', 'Inspection not found.');
 }
 
-if ($status !== 'Draft') {
+if ($insp->TechnicianID !== $_user->UserID) {
+    ajax_response('error', 'Only the assigned technician can remove checklist items on this inspection.');
+}
+
+if ($insp->ReportStatus !== 'Draft') {
     ajax_response('error', 'Checklist line items can only be removed while the inspection is in Draft status.');
 }
 

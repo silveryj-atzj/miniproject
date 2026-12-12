@@ -2,6 +2,7 @@
 require_once __DIR__ . '/_base.php';
 require_once __DIR__ . '/_pdf_receipt.php';
 require_once __DIR__ . '/_mailer.php';
+require_once __DIR__ . '/work_orders/_wo_helpers.php';
 
 function get_payment_config(): array
 {
@@ -179,7 +180,10 @@ function finalize_invoice_settlement(
     ?string $txId = null
 ): array {
     $stmt = $db->prepare("
-        SELECT inv.*, w.LicensePlate, w.CustomerName, w.CustomerEmail, w.CustomerPhone, w.CustomerID AS WoCustomerID
+        SELECT inv.*,
+               w.VehicleID, w.TechnicianID, w.BayID, w.IntakeMileage, w.ServiceScope,
+               w.LicensePlate, w.CustomerName, w.CustomerEmail, w.CustomerPhone,
+               w.CustomerID AS WoCustomerID, w.WorkOrderStatus
         FROM `invoice` inv
         JOIN `work_order` w ON inv.WorkOrderID = w.WorkOrderID
         WHERE inv.InvoiceID = ?
@@ -204,11 +208,16 @@ function finalize_invoice_settlement(
         ];
     }
 
-    $settledAt = date('Y-m-d H:i:s');
+    $settledAt      = date('Y-m-d H:i:s');
+    $woAutoComplete = false;
 
     $db->beginTransaction();
     try {
         $totals = recalculate_invoice_totals($db, $invoiceId);
+
+        if ((float) ($totals['GrandTotal'] ?? 0) <= 0) {
+            throw new RuntimeException('The bill amount cannot be RM 0.00.');
+        }
 
         $db->prepare("
             UPDATE `invoice`
@@ -229,6 +238,34 @@ function finalize_invoice_settlement(
                 SET Status = 'Expired'
                 WHERE InvoiceID = ? AND TransactionID != ? AND Status IN ('Pending', 'RequiresAction')
             ")->execute([$invoiceId, $txId]);
+        }
+
+        // Automatically advance linked Work Order from Ready for Pickup -> Completed upon payment
+        if ($inv->WorkOrderStatus === 'Ready for Pickup') {
+            $db->prepare("
+                UPDATE `WORK_ORDER`
+                SET WorkOrderStatus = 'Completed', CompletedAt = NOW()
+                WHERE WorkOrderID = ? AND WorkOrderStatus = 'Ready for Pickup'
+            ")->execute([$inv->WorkOrderID]);
+
+            if (!empty($inv->BayID)) {
+                $db->prepare("UPDATE `SERVICE_BAY` SET BayStatus = 'Available' WHERE BayID = ? AND BayStatus = 'Occupied'")
+                    ->execute([$inv->BayID]);
+            }
+
+            $actorId = !empty($inv->TechnicianID) ? (string) $inv->TechnicianID : (!empty($inv->WoCustomerID) ? (string) $inv->WoCustomerID : 'ADMIN');
+            $db->prepare("
+                INSERT INTO `WORK_ORDER_STAGE_LOG` (StageLogID, StageName, LoggedHours, Remarks, WorkOrderID, TechnicianID)
+                VALUES (?, 'Completed', 0.00, ?, ?, ?)
+            ")->execute([
+                generate_id('WORK_ORDER_STAGE_LOG'),
+                "Bill settled via {$paymentMethodLabel} (Invoice {$invoiceId}, Ref: {$paymentRef}). Work Order automatically marked Completed.",
+                $inv->WorkOrderID,
+                $actorId,
+            ]);
+
+            sync_vehicle_service_completion($db, $inv, $actorId);
+            $woAutoComplete = true;
         }
 
         $db->commit();
@@ -282,13 +319,14 @@ function finalize_invoice_settlement(
         : "PDF receipt generated for download (email copy queued/demo: " . ($mailErr ?: 'SMTP not configured') . ").";
 
     return [
-        'already_paid' => false,
-        'invoice_id'   => $invoiceId,
-        'payment_ref'  => $paymentRef,
-        'settled_at'   => $settledAt,
-        'grand_total'  => (float) $totals['GrandTotal'],
-        'pdf_url'      => '/api/invoices/pdf_receipt.php?id=' . urlencode($invoiceId),
-        'email_sent'   => $emailSent,
-        'email_notice' => $emailNotice,
+        'already_paid'      => false,
+        'invoice_id'        => $invoiceId,
+        'payment_ref'       => $paymentRef,
+        'settled_at'        => $settledAt,
+        'grand_total'       => (float) $totals['GrandTotal'],
+        'pdf_url'           => '/api/invoices/pdf_receipt.php?id=' . urlencode($invoiceId),
+        'email_sent'        => $emailSent,
+        'email_notice'      => $emailNotice,
+        'wo_auto_completed' => $woAutoComplete,
     ];
 }

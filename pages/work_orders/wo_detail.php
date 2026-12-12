@@ -88,6 +88,16 @@ if (is_post()) {
             if ($newStage === 'Ready for Pickup' && ((int) $wo->QcReworkRequired === 1 || !wo_qc_all_passed($_db, $woId))) {
                 ajax_response('error', 'Release blocked: all 4 mandatory QC items must record "Pass" before Ready for Pickup.');
             }
+
+            if ($newStage === 'Completed') {
+                $invPaidChk = $_db->prepare("SELECT InvoiceID, PaymentStatus FROM `invoice` WHERE WorkOrderID = ? LIMIT 1");
+                $invPaidChk->execute([$woId]);
+                $linkedInv = $invPaidChk->fetch();
+                if (!$linkedInv || $linkedInv->PaymentStatus !== 'Paid') {
+                    $invHint = $linkedInv ? "Invoice {$linkedInv->InvoiceID} is currently {$linkedInv->PaymentStatus}" : 'No paid invoice exists yet';
+                    ajax_response('error', "Cannot mark Completed before payment is settled ({$invHint}). Work Order will automatically complete once the customer pays the bill.");
+                }
+            }
         }
 
         $_db->beginTransaction();
@@ -641,6 +651,13 @@ require __DIR__ . '/../_header.php';
                 <?php endif; ?>
             <?php elseif ($status === 'Quality Check' && !$qcPassed): ?>
                 <span class="text-muted"><i class="fa-solid fa-clipboard-check"></i> Complete the QC inspection below to unlock <strong>Ready for Pickup</strong>.</span>
+            <?php elseif ($status === 'Ready for Pickup' && (!$woInvoice || $woInvoice->PaymentStatus !== 'Paid')): ?>
+                <span style="color:#ffbc0d;"><i class="fa-solid fa-file-invoice-dollar"></i> Awaiting customer payment<?= $woInvoice ? ' for Invoice <strong>' . encode($woInvoice->InvoiceID) . '</strong> (RM ' . number_format((float) $woInvoice->GrandTotal, 2) . ')' : '' ?> — Work Order will automatically advance to <strong>Completed</strong> once paid.</span>
+                <?php if ($woInvoice): ?>
+                    <a href="/pages/invoices/detail.php?id=<?= urlencode($woInvoice->InvoiceID) ?>" class="btn btn-primary btn-sm">
+                        <i class="fa-solid fa-credit-card"></i> Open Invoice <?= encode($woInvoice->InvoiceID) ?> &rarr;
+                    </a>
+                <?php endif; ?>
             <?php elseif ($nextStage && $canManage): ?>
                 <button type="button" class="btn btn-primary btn-sm js-advance" data-stage="<?= encode($nextStage) ?>">
                     Move to <?= encode($nextStage) ?> &rarr;

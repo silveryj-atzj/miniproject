@@ -34,6 +34,9 @@ if (is_post() && post('action') === 'create_part') {
         $_err['sku'] = 'This SKU already exists in the catalog.';
     }
 
+    if ($formOem !== '' && strlen($formOem) > 50) {
+        $_err['oem_part_number'] = 'OEM part number must not exceed 50 characters.';
+    }
     if ($formName === '' || strlen($formName) > 120) {
         $_err['part_name'] = 'Part name is required (max 120 chars).';
     }
@@ -43,17 +46,22 @@ if (is_post() && post('action') === 'create_part') {
     if ($formBrand === '' || strlen($formBrand) > 60) {
         $_err['brand'] = 'Brand is required (max 60 chars).';
     }
-    if (!is_numeric($formUnitCost) || (float) $formUnitCost < 0) {
-        $_err['unit_cost'] = 'Unit cost must be >= 0.00.';
+    if ($formSupplier !== '' && strlen($formSupplier) > 150) {
+        $_err['supplier_info'] = 'Supplier info must not exceed 150 characters.';
     }
-    if (!is_numeric($formSellPrice) || (float) $formSellPrice < 0) {
-        $_err['selling_price'] = 'Selling price must be >= 0.00.';
+    if (!is_numeric($formUnitCost) || (float) $formUnitCost < 0 || (float) $formUnitCost > 999999.99) {
+        $_err['unit_cost'] = 'Unit cost must be between RM 0.00 and RM 999,999.99.';
     }
-    if ($formStockQty === '' || !ctype_digit((string) $formStockQty)) {
-        $_err['stock_quantity'] = 'Initial stock must be a whole number >= 0.';
+    if (!is_numeric($formSellPrice) || (float) $formSellPrice <= 0 || (float) $formSellPrice > 999999.99) {
+        $_err['selling_price'] = 'Selling price must be greater than RM 0.00 and at most RM 999,999.99.';
+    } elseif (is_numeric($formUnitCost) && (float) $formSellPrice < (float) $formUnitCost) {
+        $_err['selling_price'] = 'Selling price cannot be lower than unit cost (RM ' . number_format((float) $formUnitCost, 2) . ').';
     }
-    if ($formThreshold === '' || !ctype_digit((string) $formThreshold)) {
-        $_err['safety_threshold'] = 'Safety threshold must be a whole number >= 0.';
+    if ($formStockQty === '' || !ctype_digit((string) $formStockQty) || (int) $formStockQty > 100000) {
+        $_err['stock_quantity'] = 'Initial stock must be a whole number (0 – 100,000).';
+    }
+    if ($formThreshold === '' || !ctype_digit((string) $formThreshold) || (int) $formThreshold > 10000) {
+        $_err['safety_threshold'] = 'Safety threshold must be a whole number (0 – 10,000).';
     }
 
     if (!$_err) {
@@ -399,7 +407,8 @@ require __DIR__ . '/../_header.php';
                 </div>
                 <div class="form-row">
                     <label class="form-label" for="add_oem">OEM Part Number</label>
-                    <input type="text" id="add_oem" name="oem_part_number" class="form-input" value="<?= encode($formOem) ?>" placeholder="e.g. OEM-8V0615301" style="text-transform: uppercase;">
+                    <input type="text" id="add_oem" name="oem_part_number" class="form-input" maxlength="50" value="<?= encode($formOem) ?>" placeholder="e.g. OEM-8V0615301" style="text-transform: uppercase;">
+                    <?php err('oem_part_number'); ?>
                 </div>
             </div>
             <div class="form-row">
@@ -424,7 +433,8 @@ require __DIR__ . '/../_header.php';
             </div>
             <div class="form-row">
                 <label class="form-label" for="add_supplier">Supplier Info</label>
-                <input type="text" id="add_supplier" name="supplier_info" class="form-input" value="<?= encode($formSupplier) ?>" placeholder="Supplier name &amp; contact">
+                <input type="text" id="add_supplier" name="supplier_info" class="form-input" maxlength="150" value="<?= encode($formSupplier) ?>" placeholder="Supplier name &amp; contact">
+                <?php err('supplier_info'); ?>
             </div>
             <div class="form-grid-2">
                 <div class="form-row">

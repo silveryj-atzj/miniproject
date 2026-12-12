@@ -12,7 +12,7 @@ if ($photoId <= 0) {
 }
 
 $stmt = $_db->prepare("
-    SELECT p.PhotoID, p.InspectionID, p.FilePath, i.ReportStatus
+    SELECT p.PhotoID, p.InspectionID, p.FilePath, i.TechnicianID, i.ReportStatus
     FROM `inspection_photo` p
     JOIN `inspection` i ON p.InspectionID = i.InspectionID
     WHERE p.PhotoID = ?
@@ -22,6 +22,10 @@ $photo = $stmt->fetch();
 
 if (!$photo) {
     ajax_response('error', 'Photo not found.');
+}
+
+if ($photo->TechnicianID !== $_user->UserID) {
+    ajax_response('error', 'Only the assigned technician can remove photos from this inspection.');
 }
 
 if ($photo->ReportStatus !== 'Draft') {

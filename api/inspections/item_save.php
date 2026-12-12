@@ -16,12 +16,16 @@ if ($inspectionId === '') {
     ajax_response('error', 'Inspection ID is required.');
 }
 
-$chk = $_db->prepare("SELECT InspectionID, ReportStatus FROM `inspection` WHERE InspectionID = ?");
+$chk = $_db->prepare("SELECT InspectionID, TechnicianID, ReportStatus FROM `inspection` WHERE InspectionID = ?");
 $chk->execute([$inspectionId]);
 $insp = $chk->fetch();
 
 if (!$insp) {
     ajax_response('error', 'Inspection record not found.');
+}
+
+if ($insp->TechnicianID !== $_user->UserID) {
+    ajax_response('error', 'Only the assigned technician can modify checklist items on this inspection.');
 }
 
 if ($insp->ReportStatus !== 'Draft') {

@@ -86,8 +86,8 @@ if ($tx->PaymentMethod === 'Credit / Debit Card') {
     $bankUser = trim(post('fpx_username'));
     $tacCode  = preg_replace('/\D+/', '', post('tac_code'));
 
-    if ($bankUser === '' || strlen($bankUser) < 3) {
-        ajax_response('error', 'Please enter your Online Banking Username.');
+    if ($bankUser === '' || !preg_match('/^[A-Za-z0-9._\-]{3,50}$/', $bankUser)) {
+        ajax_response('error', 'Online Banking Username must be 3–50 characters (letters, numbers, dot, underscore, or hyphen).');
     }
     if (strlen($tacCode) !== 6) {
         ajax_response('error', 'Please enter the 6-digit Bank TAC code.');

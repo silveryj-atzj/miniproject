@@ -55,6 +55,11 @@ $_db->beginTransaction();
 try {
     $totals = recalculate_invoice_totals($_db, $invoiceId);
 
+    if ((float) ($totals['GrandTotal'] ?? 0) <= 0) {
+        $_db->rollBack();
+        ajax_response('error', 'The bill amount cannot be RM 0.00. Please add billable parts, labor, or fees before settling this invoice.');
+    }
+
     $_db->prepare("
         UPDATE `invoice`
         SET PaymentStatus = 'Paid', PaymentMethod = ?, PaymentRef = ?, SettledAt = ?
