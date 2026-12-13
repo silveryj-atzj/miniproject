@@ -104,7 +104,13 @@ if (is_post()) {
                 } else {
                     $_SESSION['login_guard'] = $guard;
                     $remaining     = $maxAttempts - $attempts;
-                    $_err['login'] = "Invalid credentials or password. ({$remaining} attempt(s) left before {$lockoutSeconds}s lockout.)";
+                    if (!$u) {
+                        $_err['identifier'] = 'This email or username is not registered yet.';
+                        $_err['login']      = "Account not found in our system — please register first. ({$remaining} attempt(s) left before {$lockoutSeconds}s lockout.)";
+                    } else {
+                        $_err['password'] = 'Incorrect password.';
+                        $_err['login']    = "Incorrect password. ({$remaining} attempt(s) left before {$lockoutSeconds}s lockout.)";
+                    }
                 }
             }
         }
@@ -134,6 +140,16 @@ require __DIR__ . '/../_header.php';
                 <span>
                     Login temporarily locked due to too many failed attempts. Try again in
                     <strong id="loginLockCountdown" data-seconds="<?= (int) $lockRemaining ?>"><?= (int) $lockRemaining ?></strong>s.
+                </span>
+            </div>
+        <?php elseif (!empty($_err['login'])): ?>
+            <div class="alert alert-error" style="margin-bottom: 16px;">
+                <i class="fa-solid fa-circle-exclamation"></i>
+                <span>
+                    <?= encode($_err['login']) ?>
+                    <?php if (!empty($_err['identifier']) && str_contains($_err['identifier'], 'not registered')): ?>
+                        <a href="/pages/account/register.php" style="color:#ffbc0d; font-weight:700; text-decoration:underline; margin-left:4px;">Register now &rarr;</a>
+                    <?php endif; ?>
                 </span>
             </div>
         <?php endif; ?>
