@@ -28,11 +28,14 @@ PistonPro Vehicle Service Tracking System - Test & Presentation Data
 - U0016 | tech_jason     | jason@pistonpro.com     | 016-5549201 | Active | Password: Password123
 - U0017 | tech_mei_ling  | meiling@pistonpro.com   | 017-6632819 | Active | Password: Password123
 
-[Other Existing Accounts]
-- U0003 | atzj           | atzj@gmail.com                   | 011-11111111 | Customer   | Active      | Password: (custom password set at registration)
-- U0004 | tech_uo_jack   | jack@pistontech.com              | 011-21213333 | Technician | Deactivated | Password: (custom password; deactivated account reference)
-- U0005 | 111            | pfun2681@gmail.com               | 012-3456788  | Customer   | Active      | Password: (teammate custom password)
-- U0018 | adrian_demo    | adriantz-pm25@student.tarc.edu.my| 012-9876543  | Customer   | Active      | Password: Password123!
+[Replacement Active Customer Accounts (Verified Passwords)]
+- U0018 | adrian_tan     | adriantz-pm25@student.tarc.edu.my | 012-9876543 | Customer | Active | Password: Password123!  (owns V0002, WO0002)
+- U0019 | pfun_demo      | pfun.demo@pistonpro.com           | 012-3456799 | Customer | Active | Password: Password123!  (owns V0003, WO0003-WO0005)
+
+[Deactivated Legacy Accounts (Do Not Use For Login)]
+- U0003 | atzj           | atzj@gmail.com                    | 011-11111111 | Customer   | Deactivated | Remark: Legacy account replaced by U0018 (adrian_tan) with verified password
+- U0004 | tech_uo_jack   | jack@pistontech.com               | 011-21213333 | Technician | Deactivated | Remark: Technician account inactive / left workshop
+- U0005 | 111            | pfun2681@gmail.com                | 012-3456788  | Customer   | Deactivated | Remark: Legacy account replaced by U0019 (pfun_demo) with verified password
 
 
 ------------------------------------------------------------------------
@@ -51,8 +54,8 @@ PistonPro Vehicle Service Tracking System - Test & Presentation Data
 3. EXISTING VEHICLES IN DB (V0001 - V0014)
 ------------------------------------------------------------------------
 - V0001 | WXY 8812 | ZHWUC1ZF7PLA01234 | Lamborghini Revuelto (2024) | 12,500 km | Owner: john_doe (U0001)      | Due: 2027-04-03 / 17,500 km (Upcoming)
-- V0002 | VKA 4091 | WP0ZZZ99ZPS204091 | Porsche 911 GT3 RS (2023)   | 24,000 km | Owner: atzj (U0003)          | Due: 2026-11-23 / 23,000 km (Overdue)
-- V0003 | WWW 1111 | DFDDFDDFDDFDDFDDF | Proton X50 (2026)           | 22 km     | Owner: 111 (U0005)           | Due: 2027-06-07 / 5,022 km (Upcoming)
+- V0002 | VKA 4091 | WP0ZZZ99ZPS204091 | Porsche 911 GT3 RS (2023)   | 24,000 km | Owner: adrian_tan (U0018)    | Due: 2026-11-23 / 23,000 km (Overdue)
+- V0003 | WWW 1111 | DFDDFDDFDDFDDFDDF | Proton X50 (2026)           | 22 km     | Owner: pfun_demo (U0019)     | Due: 2027-06-07 / 5,022 km (Upcoming)
 - V0004 | VJP 2960 | ZFF92LLA6P0296002 | Ferrari 296 GTB (2023)      | 6,800 km  | Owner: wei_ming (U0006)      | Due: 2027-05-12 / 11,800 km (Upcoming)
 - V0005 | WQA 7501 | SBM14DCA9RW007503 | McLaren 750S (2024)         | 3,400 km  | Owner: aisyah_rahman (U0007) | Due: 2027-06-01 / 8,400 km (Upcoming)
 - V0006 | BMT 4418 | WBS43AZ07RCJ44104 | BMW M4 Competition (2024)   | 15,200 km | Owner: daniel_chong (U0008)  | Due: 2026-11-28 / 15,000 km (Overdue)
@@ -72,7 +75,7 @@ Note: Overdue vehicles for quick demo = V0002, V0006, V0010, V0013.
 4. QUICK TEST DATA FOR FEATURE DEMOS & TEST CASES (T001 - T016)
 ------------------------------------------------------------------------
 [Registration]
-- Valid: Username: adrian_demo | Phone: 012-9876543 | Email: adriantz-pm25@student.tarc.edu.my | Password: Password123!
+- Valid (Unused in DB): Username: adrian_new | Phone: 012-9876544 | Email: adrian.new@pistonpro.com | Password: Password123!
 - Invalid Username (Fail): ab
 
 [Login & Brute-Force Protection]
