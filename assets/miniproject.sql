@@ -1,4 +1,3 @@
-/*M!999999\- enable the sandbox mode */ 
 -- MariaDB dump 10.19  Distrib 10.11.19-MariaDB, for Win64 (AMD64)
 --
 -- Host: localhost    Database: miniproject
@@ -15,6 +14,9 @@
 /*!40014 SET @OLD_FOREIGN_KEY_CHECKS=@@FOREIGN_KEY_CHECKS, FOREIGN_KEY_CHECKS=0 */;
 /*!40101 SET @OLD_SQL_MODE=@@SQL_MODE, SQL_MODE='NO_AUTO_VALUE_ON_ZERO' */;
 /*!40111 SET @OLD_SQL_NOTES=@@SQL_NOTES, SQL_NOTES=0 */;
+
+CREATE DATABASE IF NOT EXISTS `miniproject` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+USE `miniproject`;
 
 --
 -- Table structure for table `inspection`
@@ -33,8 +35,8 @@ CREATE TABLE `inspection` (
   `RecommendedActions` text DEFAULT NULL,
   `EstimatedLaborHours` decimal(5,2) NOT NULL DEFAULT 0.00,
   `ReportStatus` enum('Draft','Submitted','Approved','Rejected') NOT NULL DEFAULT 'Draft',
-  `CreatedAt` datetime NOT NULL DEFAULT current_timestamp(),
-  `UpdatedAt` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  `CreatedAt` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `UpdatedAt` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   `SubmittedAt` datetime DEFAULT NULL,
   `CustomerDecisionAt` datetime DEFAULT NULL,
   `CustomerRemarks` text DEFAULT NULL,
@@ -116,7 +118,7 @@ CREATE TABLE `inspection_photo` (
   `InspectionID` varchar(6) NOT NULL,
   `ItemID` int(11) NOT NULL,
   `FilePath` varchar(255) NOT NULL,
-  `CapturedAt` datetime NOT NULL DEFAULT current_timestamp(),
+  `CapturedAt` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `UploadedBy` varchar(5) NOT NULL,
   PRIMARY KEY (`PhotoID`),
   KEY `idx_photo_inspection` (`InspectionID`),
@@ -160,7 +162,7 @@ CREATE TABLE `invoice` (
   `PaymentMethod` varchar(80) DEFAULT NULL,
   `PaymentRef` varchar(60) DEFAULT NULL,
   `PdfReceiptUrl` varchar(255) DEFAULT NULL,
-  `IssuedAt` datetime NOT NULL DEFAULT current_timestamp(),
+  `IssuedAt` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `SettledAt` datetime DEFAULT NULL,
   PRIMARY KEY (`InvoiceID`),
   UNIQUE KEY `uq_invoice_wo` (`WorkOrderID`),
@@ -237,7 +239,7 @@ CREATE TABLE `notification_log` (
   `Milestone` varchar(50) NOT NULL,
   `Message` text NOT NULL,
   `DeliveryStatus` varchar(20) NOT NULL DEFAULT 'Sent',
-  `CreatedAt` datetime NOT NULL DEFAULT current_timestamp(),
+  `CreatedAt` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`NotificationID`),
   KEY `idx_notif_wo` (`WorkOrderID`),
   CONSTRAINT `fk_notif_wo` FOREIGN KEY (`WorkOrderID`) REFERENCES `work_order` (`WorkOrderID`) ON DELETE CASCADE ON UPDATE CASCADE
@@ -298,7 +300,7 @@ CREATE TABLE `odometer_audit_log` (
   `NewMileage` int(11) NOT NULL,
   `Reason` varchar(255) NOT NULL,
   `UpdatedBy` varchar(50) NOT NULL,
-  `UpdatedAt` datetime NOT NULL DEFAULT current_timestamp(),
+  `UpdatedAt` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `VehicleID` varchar(5) NOT NULL,
   PRIMARY KEY (`AuditID`),
   KEY `idx_audit_vehicle` (`VehicleID`),
@@ -361,7 +363,7 @@ CREATE TABLE `parts_requisition` (
   `QuantityUsed` int(11) NOT NULL,
   `UnitPriceAtAllocation` decimal(10,2) NOT NULL,
   `IsVoided` tinyint(1) NOT NULL DEFAULT 0,
-  `RequestedAt` datetime NOT NULL DEFAULT current_timestamp(),
+  `RequestedAt` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`RequisitionID`),
   KEY `idx_req_wo` (`WorkOrderID`),
   KEY `idx_req_part` (`PartID`),
@@ -413,7 +415,7 @@ CREATE TABLE `payment_transaction` (
   `OtpAttempts` tinyint(3) NOT NULL DEFAULT 0,
   `ExpiresAt` datetime NOT NULL,
   `CompletedAt` datetime DEFAULT NULL,
-  `CreatedAt` datetime NOT NULL DEFAULT current_timestamp(),
+  `CreatedAt` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`TransactionID`),
   UNIQUE KEY `uq_paytx_token` (`PublicToken`),
   KEY `idx_paytx_invoice` (`InvoiceID`),
@@ -450,7 +452,7 @@ CREATE TABLE `qc_inspection` (
   `IsMandatory` tinyint(1) NOT NULL DEFAULT 1,
   `QcResult` varchar(10) NOT NULL,
   `Notes` varchar(255) DEFAULT NULL,
-  `CheckedAt` datetime NOT NULL DEFAULT current_timestamp(),
+  `CheckedAt` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`QcID`),
   KEY `idx_qc_wo` (`WorkOrderID`),
   KEY `idx_qc_tech` (`TechnicianID`),
@@ -627,8 +629,8 @@ CREATE TABLE `spare_part` (
   `StockQuantity` int(11) NOT NULL DEFAULT 0,
   `SafetyThreshold` int(11) NOT NULL DEFAULT 5,
   `IsDiscontinued` tinyint(1) NOT NULL DEFAULT 0,
-  `CreatedAt` datetime NOT NULL DEFAULT current_timestamp(),
-  `UpdatedAt` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  `CreatedAt` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `UpdatedAt` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`PartID`),
   UNIQUE KEY `uq_part_sku` (`SKU`),
   KEY `idx_part_category` (`Category`),
@@ -671,7 +673,7 @@ CREATE TABLE `user` (
   `AccountStatus` varchar(20) NOT NULL DEFAULT 'Active',
   `DeactivationRemark` varchar(255) DEFAULT NULL,
   `AvatarUrl` varchar(255) DEFAULT NULL,
-  `CreatedAt` datetime NOT NULL DEFAULT current_timestamp(),
+  `CreatedAt` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`UserID`),
   UNIQUE KEY `uq_user_username` (`Username`),
   UNIQUE KEY `uq_user_email` (`Email`),
@@ -785,7 +787,7 @@ CREATE TABLE `work_order` (
   `EstimatedCompletionTime` datetime DEFAULT NULL,
   `StartedAt` datetime DEFAULT NULL,
   `CompletedAt` datetime DEFAULT NULL,
-  `CreatedAt` datetime NOT NULL DEFAULT current_timestamp(),
+  `CreatedAt` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`WorkOrderID`),
   KEY `idx_wo_vehicle` (`VehicleID`),
   KEY `idx_wo_customer` (`CustomerID`),
@@ -826,7 +828,7 @@ CREATE TABLE `work_order_stage_log` (
   `StageName` varchar(50) NOT NULL,
   `LoggedHours` decimal(6,2) NOT NULL DEFAULT 0.00,
   `Remarks` text DEFAULT NULL,
-  `UpdatedAt` datetime NOT NULL DEFAULT current_timestamp(),
+  `UpdatedAt` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `WorkOrderID` varchar(6) NOT NULL,
   `TechnicianID` varchar(5) NOT NULL,
   PRIMARY KEY (`StageLogID`),
