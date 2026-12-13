@@ -5,6 +5,17 @@ auth('Technician', 'Admin', 'Customer');
 $isCustomer = strcasecmp($_user->Role, 'Customer') === 0;
 $isStaff    = !$isCustomer;
 
+// Sync Draft invoices with latest logged labor hours before rendering list
+if ($isStaff) {
+    try {
+        $draftWos = $_db->query("SELECT WorkOrderID FROM `invoice` WHERE PaymentStatus = 'Draft'")->fetchAll(PDO::FETCH_COLUMN);
+        foreach ($draftWos as $dWoId) {
+            sync_draft_invoice_labor($_db, (string) $dWoId);
+        }
+    } catch (Throwable $ignore) {
+    }
+}
+
 $sql = "
     SELECT inv.*,
            w.LicensePlate, w.CustomerName, w.CustomerEmail, w.WorkOrderStatus, w.ServiceScope,

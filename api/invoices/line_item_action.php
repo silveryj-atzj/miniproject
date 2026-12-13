@@ -69,12 +69,66 @@ if ($action === 'add_line') {
         ajax_response('error', 'Invalid line item ID.');
     }
 
-    $_db->prepare("UPDATE `invoice_line_item` SET IsVoided = 1 WHERE LineItemID = ? AND InvoiceID = ?")
-        ->execute([$lineId, $invoiceId]);
+    $_db->beginTransaction();
+    try {
+        $lineStmt = $_db->prepare("
+            SELECT LineItemID, ItemType, RequisitionID, IsVoided
+            FROM `invoice_line_item`
+            WHERE LineItemID = ? AND InvoiceID = ?
+            FOR UPDATE
+        ");
+        $lineStmt->execute([$lineId, $invoiceId]);
+        $line = $lineStmt->fetch();
 
-    $totals = recalculate_invoice_totals($_db, $invoiceId);
-    ajax_response('success', 'Draft line item voided and totals recalculated.', ['totals' => $totals]);
+        if (!$line) {
+            $_db->rollBack();
+            ajax_response('error', 'Invoice line item not found.');
+        }
+        if ((int) $line->IsVoided === 1) {
+            $_db->rollBack();
+            ajax_response('error', 'This line item is already voided.');
+        }
+
+        $_db->prepare("UPDATE `invoice_line_item` SET IsVoided = 1 WHERE LineItemID = ? AND InvoiceID = ?")
+            ->execute([$lineId, $invoiceId]);
+
+        $restoredMsg = '';
+        if ($line->ItemType === 'Part' && !empty($line->RequisitionID)) {
+            $reqStmt = $_db->prepare("SELECT * FROM `parts_requisition` WHERE RequisitionID = ? FOR UPDATE");
+            $reqStmt->execute([$line->RequisitionID]);
+            $req = $reqStmt->fetch();
+
+            if ($req && (int) $req->IsVoided === 0) {
+                $partStmt = $_db->prepare("SELECT PartID, PartName, StockQuantity FROM `spare_part` WHERE PartID = ? FOR UPDATE");
+                $partStmt->execute([$req->PartID]);
+                $part = $partStmt->fetch();
+
+                if ($part) {
+                    $restoredQty = (int) $part->StockQuantity + (int) $req->QuantityUsed;
+                    $_db->prepare("UPDATE `spare_part` SET StockQuantity = ? WHERE PartID = ?")
+                        ->execute([$restoredQty, $part->PartID]);
+                }
+
+                $_db->prepare("UPDATE `parts_requisition` SET IsVoided = 1 WHERE RequisitionID = ?")
+                    ->execute([$req->RequisitionID]);
+
+                $partLabel   = $part ? $part->PartName : $req->PartID;
+                $restoredMsg = " Requisition {$req->RequisitionID} cancelled and {$req->QuantityUsed} unit(s) of {$partLabel} restored to warehouse stock.";
+            }
+        }
+
+        $totals = recalculate_invoice_totals($_db, $invoiceId);
+        $_db->commit();
+
+        ajax_response('success', 'Draft line item voided and totals recalculated.' . $restoredMsg, ['totals' => $totals]);
+    } catch (Throwable $e) {
+        if ($_db->inTransaction()) {
+            $_db->rollBack();
+        }
+        ajax_response('error', 'Failed to void line item.');
+    }
 } elseif ($action === 'issue_invoice') {
+    sync_draft_invoice_labor($_db, $inv->WorkOrderID);
     $totals = recalculate_invoice_totals($_db, $invoiceId);
 
     if ((float) ($totals['GrandTotal'] ?? 0) <= 0) {

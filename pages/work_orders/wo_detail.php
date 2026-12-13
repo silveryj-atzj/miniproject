@@ -115,6 +115,11 @@ if (is_post()) {
                 $_user->UserID,
             ]);
 
+            // Keep any existing Draft invoice's labor line synced with newly logged labor hours
+            if ((float) $loggedHours > 0) {
+                sync_draft_invoice_labor($_db, $woId, round((float) $loggedHours, 2));
+            }
+
             $autoInspection = null;
             if ($isAdvance) {
                 $completedSql = $newStage === 'Completed' ? ', CompletedAt = NOW()' : '';

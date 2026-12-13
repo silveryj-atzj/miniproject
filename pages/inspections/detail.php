@@ -192,6 +192,10 @@ if (is_post()) {
                         }
                     }
 
+                    if (!empty($inspection->WorkOrderID)) {
+                        sync_draft_invoice_labor($_db, (string) $inspection->WorkOrderID);
+                    }
+
                     $_db->commit();
 
                     if ($isSubmitAction && $woAdvanced && !empty($inspection->WorkOrderID)) {
@@ -330,6 +334,10 @@ if (is_post()) {
                             ]);
                         } catch (Throwable $ignore) {
                         }
+                    }
+
+                    if (!empty($inspection->WorkOrderID)) {
+                        sync_draft_invoice_labor($_db, (string) $inspection->WorkOrderID);
                     }
 
                     $_db->commit();

@@ -32,6 +32,13 @@ if ($isCustomer) {
     }
 }
 
+// Auto-sync Draft invoice labor hours with the work order's latest logged hours
+if ($invoice->PaymentStatus === 'Draft') {
+    sync_draft_invoice_labor($_db, $invoice->WorkOrderID);
+    $stmt->execute([$invoiceId]);
+    $invoice = $stmt->fetch();
+}
+
 $linesStmt = $_db->prepare("
     SELECT * FROM `invoice_line_item`
     WHERE InvoiceID = ?

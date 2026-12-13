@@ -1132,6 +1132,141 @@ function recalculate_invoice_totals(PDO $db, string $invoiceId): array
 }
 
 /**
+ * Compute billable labor hours for a work order:
+ * 1) Sum of LoggedHours in work_order_stage_log (if > 0)
+ * 2) Linked inspection.EstimatedLaborHours (if > 0)
+ * 3) Fallback to work_order.EstimatedHours (minimum 0.50 hrs)
+ */
+function compute_work_order_billable_hours(PDO $db, object $wo): float
+{
+    $hrsStmt = $db->prepare("SELECT COALESCE(SUM(LoggedHours), 0) FROM `work_order_stage_log` WHERE WorkOrderID = ?");
+    $hrsStmt->execute([$wo->WorkOrderID]);
+    $loggedHours = round((float) $hrsStmt->fetchColumn(), 2);
+    if ($loggedHours > 0) {
+        return $loggedHours;
+    }
+
+    try {
+        $inspStmt = $db->prepare("
+            SELECT EstimatedLaborHours FROM `inspection`
+            WHERE WorkOrderID = ? AND EstimatedLaborHours > 0
+            ORDER BY CreatedAt DESC, InspectionID DESC
+            LIMIT 1
+        ");
+        $inspStmt->execute([$wo->WorkOrderID]);
+        $inspHours = round((float) $inspStmt->fetchColumn(), 2);
+        if ($inspHours > 0) {
+            return $inspHours;
+        }
+    } catch (Throwable $ignore) {
+    }
+
+    return max(0.50, round((float) ($wo->EstimatedHours ?? 1.00), 2));
+}
+
+/**
+ * Keep an existing Draft invoice's auto-generated "Workshop Technician Labor" line
+ * synchronized with the work order's latest logged labor hours (at HOURLY_LABOR_RATE).
+ *
+ * - When no prior auto-labor line has been voided: sets active line to full billable hours.
+ * - When an old auto-labor line WAS voided and new hours ($addedHours > 0) are logged:
+ *   automatically inserts a new active Labor line (or adds $addedHours onto the new active line)
+ *   so the technician immediately sees the updated final bill without re-charging voided hours.
+ */
+function sync_draft_invoice_labor(PDO $db, string $woId, float $addedHours = 0.0): void
+{
+    $invStmt = $db->prepare("SELECT InvoiceID FROM `invoice` WHERE WorkOrderID = ? AND PaymentStatus = 'Draft' LIMIT 1");
+    $invStmt->execute([$woId]);
+    $invoiceId = $invStmt->fetchColumn();
+    if (!$invoiceId) {
+        return;
+    }
+
+    $woStmt = $db->prepare("SELECT * FROM `work_order` WHERE WorkOrderID = ? LIMIT 1");
+    $woStmt->execute([$woId]);
+    $wo = $woStmt->fetch();
+    if (!$wo) {
+        return;
+    }
+
+    $rate      = (float) HOURLY_LABOR_RATE;
+    $laborDesc = "Workshop Technician Labor ({$wo->ServiceScope})";
+    if (strlen($laborDesc) > 255) {
+        $laborDesc = substr($laborDesc, 0, 252) . '...';
+    }
+
+    $voidedStmt = $db->prepare("
+        SELECT COUNT(*) FROM `invoice_line_item`
+        WHERE InvoiceID = ? AND ItemType = 'Labor' AND IsVoided = 1
+          AND Description LIKE 'Workshop Technician Labor%'
+    ");
+    $voidedStmt->execute([$invoiceId]);
+    $hasVoidedAutoLabor = ((int) $voidedStmt->fetchColumn()) > 0;
+
+    $lineStmt = $db->prepare("
+        SELECT LineItemID, Quantity, UnitPrice, LineTotal
+        FROM `invoice_line_item`
+        WHERE InvoiceID = ? AND ItemType = 'Labor' AND IsVoided = 0
+          AND Description LIKE 'Workshop Technician Labor%'
+        ORDER BY LineItemID DESC
+        LIMIT 1
+    ");
+    $lineStmt->execute([$invoiceId]);
+    $activeLine = $lineStmt->fetch();
+
+    if ($hasVoidedAutoLabor) {
+        // An older labor line was voided: only react when new labor hours are explicitly logged
+        if ($addedHours <= 0) {
+            return;
+        }
+        $added = round($addedHours, 2);
+        if ($activeLine) {
+            $newQty   = round((float) $activeLine->Quantity + $added, 2);
+            $newTotal = round($newQty * $rate, 2);
+            $db->prepare("
+                UPDATE `invoice_line_item`
+                SET Quantity = ?, UnitPrice = ?, LineTotal = ?
+                WHERE LineItemID = ?
+            ")->execute([$newQty, $rate, $newTotal, (int) $activeLine->LineItemID]);
+        } else {
+            $newTotal = round($added * $rate, 2);
+            $db->prepare("
+                INSERT INTO `invoice_line_item` (InvoiceID, ItemType, RequisitionID, Description, Quantity, UnitPrice, LineTotal, IsVoided)
+                VALUES (?, 'Labor', NULL, ?, ?, ?, ?, 0)
+            ")->execute([$invoiceId, $laborDesc, $added, $rate, $newTotal]);
+        }
+        recalculate_invoice_totals($db, (string) $invoiceId);
+        return;
+    }
+
+    // No prior auto-labor line was voided: keep active line synced to full billable hours
+    $hours      = compute_work_order_billable_hours($db, $wo);
+    $laborTotal = round($hours * $rate, 2);
+
+    if ($activeLine) {
+        if (
+            abs((float) $activeLine->Quantity - $hours) > 0.001
+            || abs((float) $activeLine->UnitPrice - $rate) > 0.001
+            || abs((float) $activeLine->LineTotal - $laborTotal) > 0.001
+        ) {
+            $db->prepare("
+                UPDATE `invoice_line_item`
+                SET Quantity = ?, UnitPrice = ?, LineTotal = ?
+                WHERE LineItemID = ?
+            ")->execute([$hours, $rate, $laborTotal, (int) $activeLine->LineItemID]);
+
+            recalculate_invoice_totals($db, (string) $invoiceId);
+        }
+    } elseif ($addedHours > 0) {
+        $db->prepare("
+            INSERT INTO `invoice_line_item` (InvoiceID, ItemType, RequisitionID, Description, Quantity, UnitPrice, LineTotal, IsVoided)
+            VALUES (?, 'Labor', NULL, ?, ?, ?, ?, 0)
+        ")->execute([$invoiceId, $laborDesc, $hours, $rate, $laborTotal]);
+        recalculate_invoice_totals($db, (string) $invoiceId);
+    }
+}
+
+/**
  * Generate (or sync if Draft) a 1-to-1 Invoice for a WorkOrderID aggregating
  * active parts_requisition rows + logged labor hours + 8% SST.
  */
@@ -1159,58 +1294,73 @@ function generate_invoice_for_work_order(PDO $db, string $woId, string $targetSt
     }
 
     try {
+        $lineIns = $db->prepare("
+            INSERT INTO `invoice_line_item` (InvoiceID, ItemType, RequisitionID, Description, Quantity, UnitPrice, LineTotal, IsVoided)
+            VALUES (?, ?, ?, ?, ?, ?, ?, 0)
+        ");
+
         if (!$existing) {
             $invoiceId = generate_id('INVOICE');
             $db->prepare("
                 INSERT INTO `invoice` (InvoiceID, WorkOrderID, CustomerID, TaxRate, PaymentStatus, IssuedAt)
                 VALUES (?, ?, ?, ?, ?, NOW())
             ")->execute([$invoiceId, $woId, $wo->CustomerID ?: null, INVOICE_TAX_RATE, $targetStatus]);
+
+            // 1. Aggregate active parts requisitions (locked at UnitPriceAtAllocation)
+            $reqStmt = $db->prepare("
+                SELECT r.RequisitionID, r.QuantityUsed, r.UnitPriceAtAllocation, p.SKU, p.PartName
+                FROM `parts_requisition` r
+                JOIN `spare_part` p ON r.PartID = p.PartID
+                WHERE r.WorkOrderID = ? AND r.IsVoided = 0
+                ORDER BY r.RequestedAt ASC, r.RequisitionID ASC
+            ");
+            $reqStmt->execute([$woId]);
+
+            foreach ($reqStmt->fetchAll() as $r) {
+                $qty   = (float) $r->QuantityUsed;
+                $price = (float) $r->UnitPriceAtAllocation;
+                $desc  = "[{$r->SKU}] {$r->PartName}";
+                $lineIns->execute([$invoiceId, 'Part', $r->RequisitionID, $desc, $qty, $price, round($qty * $price, 2)]);
+            }
+
+            // 2. Aggregate logged labor hours from work_order_stage_log (fallback to inspection / EstimatedHours)
+            $loggedHours = compute_work_order_billable_hours($db, $wo);
+            $laborTotal  = round($loggedHours * HOURLY_LABOR_RATE, 2);
+            $laborDesc   = "Workshop Technician Labor ({$wo->ServiceScope})";
+            if (strlen($laborDesc) > 255) {
+                $laborDesc = substr($laborDesc, 0, 252) . '...';
+            }
+            $lineIns->execute([$invoiceId, 'Labor', null, $laborDesc, $loggedHours, HOURLY_LABOR_RATE, $laborTotal]);
         } else {
+            // Preserve existing Draft adjustments (voided lines, newly added labor, custom fees/discounts)
             $invoiceId = $existing->InvoiceID;
-            // Refresh auto-generated lines on Draft if transitioning to Unpaid
-            $db->prepare("DELETE FROM `invoice_line_item` WHERE InvoiceID = ? AND ItemType IN ('Part', 'Labor')")
-                ->execute([$invoiceId]);
+            sync_draft_invoice_labor($db, $woId);
+
+            // Append any active parts requisitions not yet listed on this Draft invoice
+            $missingReqStmt = $db->prepare("
+                SELECT r.RequisitionID, r.QuantityUsed, r.UnitPriceAtAllocation, p.SKU, p.PartName
+                FROM `parts_requisition` r
+                JOIN `spare_part` p ON r.PartID = p.PartID
+                WHERE r.WorkOrderID = ? AND r.IsVoided = 0
+                  AND NOT EXISTS (
+                      SELECT 1 FROM `invoice_line_item` li
+                      WHERE li.InvoiceID = ? AND li.RequisitionID = r.RequisitionID
+                  )
+                ORDER BY r.RequestedAt ASC, r.RequisitionID ASC
+            ");
+            $missingReqStmt->execute([$woId, $invoiceId]);
+            foreach ($missingReqStmt->fetchAll() as $r) {
+                $qty   = (float) $r->QuantityUsed;
+                $price = (float) $r->UnitPriceAtAllocation;
+                $desc  = "[{$r->SKU}] {$r->PartName}";
+                $lineIns->execute([$invoiceId, 'Part', $r->RequisitionID, $desc, $qty, $price, round($qty * $price, 2)]);
+            }
+
             if ($targetStatus === 'Unpaid') {
                 $db->prepare("UPDATE `invoice` SET PaymentStatus = 'Unpaid', IssuedAt = NOW() WHERE InvoiceID = ?")
                     ->execute([$invoiceId]);
             }
         }
-
-        // 1. Aggregate active parts requisitions (locked at UnitPriceAtAllocation)
-        $reqStmt = $db->prepare("
-            SELECT r.RequisitionID, r.QuantityUsed, r.UnitPriceAtAllocation, p.SKU, p.PartName
-            FROM `parts_requisition` r
-            JOIN `spare_part` p ON r.PartID = p.PartID
-            WHERE r.WorkOrderID = ? AND r.IsVoided = 0
-            ORDER BY r.RequestedAt ASC, r.RequisitionID ASC
-        ");
-        $reqStmt->execute([$woId]);
-        $lineIns = $db->prepare("
-            INSERT INTO `invoice_line_item` (InvoiceID, ItemType, RequisitionID, Description, Quantity, UnitPrice, LineTotal, IsVoided)
-            VALUES (?, ?, ?, ?, ?, ?, ?, 0)
-        ");
-
-        foreach ($reqStmt->fetchAll() as $r) {
-            $qty   = (float) $r->QuantityUsed;
-            $price = (float) $r->UnitPriceAtAllocation;
-            $desc  = "[{$r->SKU}] {$r->PartName}";
-            $lineIns->execute([$invoiceId, 'Part', $r->RequisitionID, $desc, $qty, $price, round($qty * $price, 2)]);
-        }
-
-        // 2. Aggregate logged labor hours from work_order_stage_log (fallback to EstimatedHours)
-        $hrsStmt = $db->prepare("SELECT COALESCE(SUM(LoggedHours), 0) FROM `work_order_stage_log` WHERE WorkOrderID = ?");
-        $hrsStmt->execute([$woId]);
-        $loggedHours = round((float) $hrsStmt->fetchColumn(), 2);
-        if ($loggedHours <= 0) {
-            $loggedHours = max(0.50, round((float) ($wo->EstimatedHours ?? 1.00), 2));
-        }
-
-        $laborTotal = round($loggedHours * HOURLY_LABOR_RATE, 2);
-        $laborDesc  = "Workshop Technician Labor ({$wo->ServiceScope})";
-        if (strlen($laborDesc) > 255) {
-            $laborDesc = substr($laborDesc, 0, 252) . '...';
-        }
-        $lineIns->execute([$invoiceId, 'Labor', null, $laborDesc, $loggedHours, HOURLY_LABOR_RATE, $laborTotal]);
 
         $totals = recalculate_invoice_totals($db, $invoiceId);
 
