@@ -1,3 +1,4 @@
+/*M!999999\- enable the sandbox mode */ 
 -- MariaDB dump 10.19  Distrib 10.11.19-MariaDB, for Win64 (AMD64)
 --
 -- Host: localhost    Database: miniproject
@@ -14,9 +15,6 @@
 /*!40014 SET @OLD_FOREIGN_KEY_CHECKS=@@FOREIGN_KEY_CHECKS, FOREIGN_KEY_CHECKS=0 */;
 /*!40101 SET @OLD_SQL_MODE=@@SQL_MODE, SQL_MODE='NO_AUTO_VALUE_ON_ZERO' */;
 /*!40111 SET @OLD_SQL_NOTES=@@SQL_NOTES, SQL_NOTES=0 */;
-
-CREATE DATABASE IF NOT EXISTS `miniproject` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-USE `miniproject`;
 
 --
 -- Table structure for table `inspection`
@@ -180,8 +178,8 @@ CREATE TABLE `invoice` (
 LOCK TABLES `invoice` WRITE;
 /*!40000 ALTER TABLE `invoice` DISABLE KEYS */;
 INSERT INTO `invoice` VALUES
-('IV0001','WO0004','U0005',0.00,30.00,0.00,8.00,2.40,32.40,'Paid','Touch \'n Go eWallet','PAY-20261207025605-0DEB','/assets/resources/uploads/receipts/PistonPro_Receipt_IV0001.pdf','2026-12-07 02:55:02','2026-12-07 02:56:05'),
-('IV0002','WO0002','U0003',865.00,480.00,0.00,8.00,107.60,1452.60,'Unpaid',NULL,NULL,NULL,'2026-12-11 13:52:20',NULL);
+('IV0001','WO0004','U0019',0.00,30.00,0.00,8.00,2.40,32.40,'Paid','Touch \'n Go eWallet','PAY-20261207025605-0DEB','/assets/resources/uploads/receipts/PistonPro_Receipt_IV0001.pdf','2026-12-07 02:55:02','2026-12-07 02:56:05'),
+('IV0002','WO0002','U0018',865.00,480.00,0.00,8.00,107.60,1452.60,'Unpaid',NULL,NULL,NULL,'2026-12-11 13:52:20',NULL);
 /*!40000 ALTER TABLE `invoice` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -345,8 +343,6 @@ CREATE TABLE `otp_token` (
 
 LOCK TABLES `otp_token` WRITE;
 /*!40000 ALTER TABLE `otp_token` DISABLE KEYS */;
-INSERT INTO `otp_token` VALUES
-(1,'641066','2026-12-03 21:34:00',1,'U0004');
 /*!40000 ALTER TABLE `otp_token` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -693,9 +689,9 @@ INSERT INTO `user` VALUES
 ('ADMIN','System Admin','admin@pistonpro.com','$2y$12$E95jioI02v5WvK8p32A2v.K9VnkQepl2qx/GTAv9gFTqrVdxvfSUS','010-0000000','Admin','Active',NULL,NULL,'2026-12-03 20:18:56'),
 ('U0001','john_doe','customer@test.com','$2y$12$bQMlcnK/h1xSsId6vLdk/O8H8TeehbyCQgYTQbQBg.iI3dXfNWSNe','012-3456789','Customer','Active',NULL,NULL,'2026-12-03 20:18:56'),
 ('U0002','tech_alex','tech@test.com','$2y$12$bQMlcnK/h1xSsId6vLdk/O8H8TeehbyCQgYTQbQBg.iI3dXfNWSNe','019-8765432','Technician','Active',NULL,NULL,'2026-12-03 20:18:56'),
-('U0003','atzj','atzj@gmail.com','$2y$12$fhlv6Df0C/4PDgRM3GH65e/yyVLFIs2sAF2Xs07rf2/licSTWsNTK','011-11111111','Customer','Active',NULL,NULL,'2026-12-03 21:12:51'),
+('U0003','atzj','atzj@gmail.com','$2y$12$fhlv6Df0C/4PDgRM3GH65e/yyVLFIs2sAF2Xs07rf2/licSTWsNTK','011-11111111','Customer','Deactivated','Legacy account replaced by U0018 (adrian_tan) with verified password',NULL,'2026-12-03 21:12:51'),
 ('U0004','tech_uo_jack','jack@pistontech.com','$2y$12$vWsRSR3R7Wp0R5fcpG0WXeJrltys8aEyrejqSOfiAc/5.k25zyUey','011-21213333','Technician','Deactivated','Technician account inactive / left workshop',NULL,'2026-12-03 21:27:52'),
-('U0005','111','pfun2681@gmail.com','$2y$10$zBPbDw0bA8u6iSCR3pe7fuTApz/1Eplo3x5fgZ2MqdHiQPr/wKmvW','012-3456788','Customer','Active',NULL,NULL,'2026-12-07 02:45:15'),
+('U0005','111','pfun2681@gmail.com','$2y$10$zBPbDw0bA8u6iSCR3pe7fuTApz/1Eplo3x5fgZ2MqdHiQPr/wKmvW','012-3456788','Customer','Deactivated','Legacy account replaced by U0019 (pfun_demo) with verified password',NULL,'2026-12-07 02:45:15'),
 ('U0006','wei_ming','weiming.lim@gmail.com','$2y$12$6glq3Hg0IePRwoRZ9ynB4.d7RVEgP.H.zQ/kb0ZkAM2Q0g3fM5wtS','012-4581203','Customer','Active',NULL,NULL,'2026-12-04 09:15:00'),
 ('U0007','aisyah_rahman','aisyah.rahman@gmail.com','$2y$12$6glq3Hg0IePRwoRZ9ynB4.d7RVEgP.H.zQ/kb0ZkAM2Q0g3fM5wtS','013-6729410','Customer','Active',NULL,NULL,'2026-12-04 10:22:00'),
 ('U0008','daniel_chong','daniel.chong@gmail.com','$2y$12$6glq3Hg0IePRwoRZ9ynB4.d7RVEgP.H.zQ/kb0ZkAM2Q0g3fM5wtS','016-3398214','Customer','Active',NULL,NULL,'2026-12-04 11:40:00'),
@@ -707,7 +703,9 @@ INSERT INTO `user` VALUES
 ('U0014','marcus_yeoh','marcus.yeoh@gmail.com','$2y$12$6glq3Hg0IePRwoRZ9ynB4.d7RVEgP.H.zQ/kb0ZkAM2Q0g3fM5wtS','012-9914506','Customer','Active',NULL,NULL,'2026-12-05 15:45:00'),
 ('U0015','tech_haziq','haziq@pistonpro.com','$2y$12$6glq3Hg0IePRwoRZ9ynB4.d7RVEgP.H.zQ/kb0ZkAM2Q0g3fM5wtS','013-8821045','Technician','Active',NULL,NULL,'2026-12-05 17:00:00'),
 ('U0016','tech_jason','jason@pistonpro.com','$2y$12$6glq3Hg0IePRwoRZ9ynB4.d7RVEgP.H.zQ/kb0ZkAM2Q0g3fM5wtS','016-5549201','Technician','Active',NULL,NULL,'2026-12-05 17:20:00'),
-('U0017','tech_mei_ling','meiling@pistonpro.com','$2y$12$6glq3Hg0IePRwoRZ9ynB4.d7RVEgP.H.zQ/kb0ZkAM2Q0g3fM5wtS','017-6632819','Technician','Active',NULL,NULL,'2026-12-05 17:40:00');
+('U0017','tech_mei_ling','meiling@pistonpro.com','$2y$12$6glq3Hg0IePRwoRZ9ynB4.d7RVEgP.H.zQ/kb0ZkAM2Q0g3fM5wtS','017-6632819','Technician','Active',NULL,NULL,'2026-12-05 17:40:00'),
+('U0018','adrian_tan','adriantz-pm25@student.tarc.edu.my','$2y$12$uggC1U8CZ1CgWQmnKAn4Xe8nYgflhVFy0xRAjd1WgzNiuU.Kqcuv.','012-9876543','Customer','Active',NULL,NULL,'2026-12-13 15:25:57'),
+('U0019','pfun_demo','pfun.demo@pistonpro.com','$2y$12$uggC1U8CZ1CgWQmnKAn4Xe8nYgflhVFy0xRAjd1WgzNiuU.Kqcuv.','012-3456799','Customer','Active',NULL,NULL,'2026-12-13 15:25:57');
 /*!40000 ALTER TABLE `user` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -744,8 +742,8 @@ LOCK TABLES `vehicle` WRITE;
 /*!40000 ALTER TABLE `vehicle` DISABLE KEYS */;
 INSERT INTO `vehicle` VALUES
 ('V0001','WXY 8812','ZHWUC1ZF7PLA01234','Lamborghini','Revuelto',2024,12500,1,'U0001'),
-('V0002','VKA 4091','WP0ZZZ99ZPS204091','Porsche','911 GT3 RS',2023,24000,1,'U0003'),
-('V0003','WWW 1111','DFDDFDDFDDFDDFDDF','Proton','X50',2026,22,1,'U0005'),
+('V0002','VKA 4091','WP0ZZZ99ZPS204091','Porsche','911 GT3 RS',2023,24000,1,'U0018'),
+('V0003','WWW 1111','DFDDFDDFDDFDDFDDF','Proton','X50',2026,22,1,'U0019'),
 ('V0004','VJP 2960','ZFF92LLA6P0296002','Ferrari','296 GTB',2023,6800,1,'U0006'),
 ('V0005','WQA 7501','SBM14DCA9RW007503','McLaren','750S',2024,3400,1,'U0007'),
 ('V0006','BMT 4418','WBS43AZ07RCJ44104','BMW','M4 Competition',2024,15200,1,'U0008'),
@@ -809,10 +807,10 @@ LOCK TABLES `work_order` WRITE;
 /*!40000 ALTER TABLE `work_order` DISABLE KEYS */;
 INSERT INTO `work_order` VALUES
 ('WO0001','V0001','U0001','U0002','B001',0,'john_doe','012-3456789','customer@test.com','WXY 8812',12500,'Full Synthetic Oil Service & Brake Pad Inspection','2026-12-06 10:00:00','In Repair',0,2.50,'2026-12-06 17:30:00','2026-12-06 10:15:00',NULL,'2026-12-06 09:30:00'),
-('WO0002','V0002','U0003','U0002','B003',0,'atzj','011-11111111','atzj@gmail.com','VKA 4091',24000,'4-Wheel Laser Alignment & Suspension Check','2026-12-06 15:00:00','Awaiting Approval',0,1.50,'2026-12-11 15:19:00','2026-12-11 13:49:18',NULL,'2026-12-06 11:00:00'),
-('WO0003','V0003','U0005',NULL,NULL,0,'111','012-3456788','pfun2681@gmail.com','WWW 1111',22,'DSDS','2026-12-07 09:47:00','Cancelled',0,1.50,NULL,NULL,NULL,'2026-12-07 02:48:47'),
-('WO0004','V0003','U0005','U0002','B002',0,'111','012-3456788','pfun2681@gmail.com','WWW 1111',22,'Inspection IN0003: [Brakes] GRG; [Brakes] RGRG','2026-12-07 02:52:49','Completed',0,0.50,'2026-12-07 03:22:59','2026-12-07 02:52:59','2026-12-07 03:13:04','2026-12-07 02:52:49'),
-('WO0005','V0003','U0005','U0002','B002',0,'111','012-3456788','pfun2681@gmail.com','WWW 1111',22,'rere','2026-12-07 09:13:00','In Repair',0,1.50,'2026-12-07 04:51:33','2026-12-07 03:21:33',NULL,'2026-12-07 03:13:27');
+('WO0002','V0002','U0018','U0002','B003',0,'adrian_tan','012-9876543','adriantz-pm25@student.tarc.edu.my','VKA 4091',24000,'4-Wheel Laser Alignment & Suspension Check','2026-12-06 15:00:00','Awaiting Approval',0,1.50,'2026-12-11 15:19:00','2026-12-11 13:49:18',NULL,'2026-12-06 11:00:00'),
+('WO0003','V0003','U0019',NULL,NULL,0,'pfun_demo','012-3456799','pfun.demo@pistonpro.com','WWW 1111',22,'DSDS','2026-12-07 09:47:00','Cancelled',0,1.50,NULL,NULL,NULL,'2026-12-07 02:48:47'),
+('WO0004','V0003','U0019','U0002','B002',0,'pfun_demo','012-3456799','pfun.demo@pistonpro.com','WWW 1111',22,'Inspection IN0003: [Brakes] GRG; [Brakes] RGRG','2026-12-07 02:52:49','Completed',0,0.50,'2026-12-07 03:22:59','2026-12-07 02:52:59','2026-12-07 03:13:04','2026-12-07 02:52:49'),
+('WO0005','V0003','U0019','U0002','B002',0,'pfun_demo','012-3456799','pfun.demo@pistonpro.com','WWW 1111',22,'rere','2026-12-07 09:13:00','In Repair',0,1.50,'2026-12-07 04:51:33','2026-12-07 03:21:33',NULL,'2026-12-07 03:13:27');
 /*!40000 ALTER TABLE `work_order` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -885,4 +883,4 @@ UNLOCK TABLES;
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
--- Dump completed on 2026-12-12 12:12:49
+-- Dump completed on 2026-12-13 15:26:15
