@@ -12,9 +12,10 @@ if ($photoId <= 0) {
 }
 
 $stmt = $_db->prepare("
-    SELECT p.PhotoID, p.InspectionID, p.FilePath, i.TechnicianID, i.ReportStatus
+    SELECT p.PhotoID, p.InspectionID, p.FilePath, i.TechnicianID, i.ReportStatus, w.TechnicianID AS WorkOrderTechID
     FROM `inspection_photo` p
     JOIN `inspection` i ON p.InspectionID = i.InspectionID
+    LEFT JOIN `work_order` w ON i.WorkOrderID = w.WorkOrderID
     WHERE p.PhotoID = ?
 ");
 $stmt->execute([$photoId]);
@@ -24,7 +25,9 @@ if (!$photo) {
     ajax_response('error', 'Photo not found.');
 }
 
-if ($photo->TechnicianID !== $_user->UserID) {
+$isAssignedTech = ($photo->TechnicianID === $_user->UserID)
+    || (!empty($photo->WorkOrderTechID) && $photo->WorkOrderTechID === $_user->UserID);
+if (!$isAssignedTech) {
     ajax_response('error', 'Only the assigned technician can remove photos from this inspection.');
 }
 

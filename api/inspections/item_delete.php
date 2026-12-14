@@ -13,7 +13,12 @@ if ($inspectionId === '' || $itemId <= 0) {
     ajax_response('error', 'Invalid inspection or checklist item ID.');
 }
 
-$chk = $_db->prepare("SELECT TechnicianID, ReportStatus FROM `inspection` WHERE InspectionID = ?");
+$chk = $_db->prepare("
+    SELECT i.TechnicianID, i.ReportStatus, w.TechnicianID AS WorkOrderTechID
+    FROM `inspection` i
+    LEFT JOIN `work_order` w ON i.WorkOrderID = w.WorkOrderID
+    WHERE i.InspectionID = ?
+");
 $chk->execute([$inspectionId]);
 $insp = $chk->fetch();
 
@@ -21,7 +26,9 @@ if (!$insp) {
     ajax_response('error', 'Inspection not found.');
 }
 
-if ($insp->TechnicianID !== $_user->UserID) {
+$isAssignedTech = ($insp->TechnicianID === $_user->UserID)
+    || (!empty($insp->WorkOrderTechID) && $insp->WorkOrderTechID === $_user->UserID);
+if (!$isAssignedTech) {
     ajax_response('error', 'Only the assigned technician can remove checklist items on this inspection.');
 }
 

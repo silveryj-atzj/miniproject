@@ -14,8 +14,9 @@ if ($inspectionId === '' || $itemId <= 0) {
 }
 
 $chk = $_db->prepare("
-    SELECT i.TechnicianID, i.ReportStatus, ii.Subsystem, ii.ItemDescription
+    SELECT i.TechnicianID, i.ReportStatus, w.TechnicianID AS WorkOrderTechID, ii.Subsystem, ii.ItemDescription
     FROM `inspection` i
+    LEFT JOIN `work_order` w ON i.WorkOrderID = w.WorkOrderID
     JOIN `inspection_item` ii ON ii.InspectionID = i.InspectionID
     WHERE i.InspectionID = ? AND ii.ItemID = ?
 ");
@@ -26,7 +27,9 @@ if (!$target) {
     ajax_response('error', 'Checklist item not found.');
 }
 
-if ($target->TechnicianID !== $_user->UserID) {
+$isAssignedTech = ($target->TechnicianID === $_user->UserID)
+    || (!empty($target->WorkOrderTechID) && $target->WorkOrderTechID === $_user->UserID);
+if (!$isAssignedTech) {
     ajax_response('error', 'Only the assigned technician can upload defect photos on this inspection.');
 }
 

@@ -20,7 +20,8 @@ $stmt = $_db->prepare("
            tech.Email        AS TechEmail,
            w.ServiceScope    AS WorkOrderScope,
            w.WorkOrderStatus,
-           w.BayID           AS WorkOrderBayID
+           w.BayID           AS WorkOrderBayID,
+           w.TechnicianID    AS WorkOrderTechID
     FROM `inspection` i
     LEFT JOIN `vehicle` v     ON i.VehicleID = v.VehicleID
     LEFT JOIN `work_order` w  ON i.WorkOrderID = w.WorkOrderID
@@ -48,7 +49,10 @@ $isDraft           = ($inspection->ReportStatus === 'Draft');
 $isSubmitted       = ($inspection->ReportStatus === 'Submitted');
 $isApproved        = ($inspection->ReportStatus === 'Approved');
 $isRejected        = ($inspection->ReportStatus === 'Rejected');
-$isAssignedTech    = $isTech && ($inspection->TechnicianID === $_user->UserID);
+$isAssignedTech    = $isTech && (
+    $inspection->TechnicianID === $_user->UserID
+    || (!empty($inspection->WorkOrderTechID) && $inspection->WorkOrderTechID === $_user->UserID)
+);
 $canTechEdit       = $isAssignedTech && $isDraft;
 $canCustomerDecide = $isCustomer && $isSubmitted;
 

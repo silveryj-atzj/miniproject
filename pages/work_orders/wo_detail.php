@@ -128,7 +128,8 @@ if (is_post()) {
 
                 // Auto-create linked Draft (pending) Inspection when entering In Diagnostics
                 if ($newStage === 'In Diagnostics') {
-                    $autoInspection = ensure_work_order_inspection($_db, $wo, $_user->UserID);
+                    $inspTechId = !empty($wo->TechnicianID) ? (string) $wo->TechnicianID : $_user->UserID;
+                    $autoInspection = ensure_work_order_inspection($_db, $wo, $inspTechId);
                 }
 
                 // If phone/counter consent advanced Awaiting Approval -> In Repair, sync linked inspection
@@ -259,6 +260,14 @@ if (is_post()) {
                 SET ServiceScope = ?, IntakeMileage = ?, EstimatedCompletionTime = ?, BayID = ?, TechnicianID = ?
                 WHERE WorkOrderID = ?
             ")->execute([$serviceScope, (int) $mileage, $etaVal, $finalBay, $finalTech, $woId]);
+
+            if ($techChanged) {
+                $_db->prepare("
+                    UPDATE `inspection`
+                    SET TechnicianID = ?
+                    WHERE WorkOrderID = ? AND ReportStatus IN ('Draft', 'Rejected')
+                ")->execute([$finalTech, $woId]);
+            }
 
             if ($bayChanged || $techChanged) {
                 $logId = generate_id('WORK_ORDER_STAGE_LOG');
