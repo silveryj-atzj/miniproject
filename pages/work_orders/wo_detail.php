@@ -569,8 +569,15 @@ require __DIR__ . '/../_header.php';
     .wo-step.done { border-color:rgba(74,222,128,0.45); background:rgba(40,167,69,0.1); color:#4ade80; }
     .wo-step.current { border-color:#ffbc0d; background:rgba(255,188,13,0.14); color:#ffbc0d; box-shadow:0 0 14px rgba(255,188,13,0.2); }
     .wo-panel-locked { opacity:0.55; pointer-events:none; }
-    .qc-item { background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.08); border-radius:10px; padding:12px; }
+    .qc-item { background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.08); border-radius:10px; padding:12px; display:flex; flex-direction:column; }
     .qc-item.is-fail { border-color:rgba(239,68,68,0.55); background:rgba(239,68,68,0.06); }
+    .qc-choice-group { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px; }
+    .qc-choice-btn { position:relative; display:flex; align-items:center; justify-content:center; gap:6px; padding:7px 10px; border-radius:8px; border:1px solid rgba(255,255,255,0.12); background:rgba(255,255,255,0.03); color:var(--text-secondary); font-size:0.82rem; font-weight:600; cursor:pointer; user-select:none; transition:all 0.15s ease; }
+    .qc-choice-btn input[type="radio"] { position:absolute; opacity:0; pointer-events:none; }
+    .qc-choice-btn.is-pass:hover { border-color:rgba(74,222,128,0.5); color:#4ade80; background:rgba(74,222,128,0.08); }
+    .qc-choice-btn.is-fail:hover { border-color:rgba(248,113,113,0.5); color:#f87171; background:rgba(248,113,113,0.08); }
+    .qc-choice-btn.is-pass:has(input:checked) { border-color:#4ade80; background:rgba(34,197,94,0.18); color:#4ade80; box-shadow:0 0 0 1px rgba(74,222,128,0.25); }
+    .qc-choice-btn.is-fail:has(input:checked) { border-color:#f87171; background:rgba(239,68,68,0.18); color:#f87171; box-shadow:0 0 0 1px rgba(248,113,113,0.25); }
     .hour-helper-row { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-top:8px; }
     .hour-chip-group { display:flex; flex-wrap:wrap; gap:6px; }
     .hour-chip { padding:4px 9px; border-radius:6px; border:1px solid rgba(255,255,255,0.12); background:rgba(255,255,255,0.04); color:var(--text-secondary); font-size:0.75rem; font-weight:600; cursor:pointer; transition:all 0.15s ease; }
@@ -917,9 +924,15 @@ require __DIR__ . '/../_header.php';
                                     • Latest: <span style="color:<?= $it->VerifyResult === 'Pass' ? '#4ade80' : '#f87171' ?>; font-weight:600;"><?= encode($it->VerifyResult) ?></span>
                                 <?php endif; ?>
                             </div>
-                            <div style="display:flex; gap:16px; margin-bottom:8px; font-size:0.85rem;">
-                                <label style="cursor:pointer;"><input type="radio" name="part_result[<?= $iid ?>]" value="Pass" <?= $it->VerifyResult === 'Pass' ? 'checked' : '' ?>> Pass</label>
-                                <label style="cursor:pointer; color:#f87171;"><input type="radio" name="part_result[<?= $iid ?>]" value="Fail" <?= $it->VerifyResult === 'Fail' ? 'checked' : '' ?>> Fail</label>
+                            <div class="qc-choice-group">
+                                <label class="qc-choice-btn is-pass">
+                                    <input type="radio" name="part_result[<?= $iid ?>]" value="Pass" <?= $it->VerifyResult === 'Pass' ? 'checked' : '' ?>>
+                                    <i class="fa-solid fa-check"></i> Pass
+                                </label>
+                                <label class="qc-choice-btn is-fail">
+                                    <input type="radio" name="part_result[<?= $iid ?>]" value="Fail" <?= $it->VerifyResult === 'Fail' ? 'checked' : '' ?>>
+                                    <i class="fa-solid fa-xmark"></i> Fail
+                                </label>
                             </div>
                             <input type="text" class="form-input" name="part_notes[<?= $iid ?>]" maxlength="255" value="<?= encode((string) ($it->VerifyNotes ?? '')) ?>" placeholder="Verification notes (required if Fail)">
                         </div>
@@ -958,9 +971,15 @@ require __DIR__ . '/../_header.php';
                 <?php foreach (WO_MANDATORY_QC_ITEMS as $idx => $item): ?>
                     <div class="qc-item" data-qc-idx="<?= $idx ?>">
                         <div style="font-weight:600; font-size:0.88rem; margin-bottom:8px;"><?= encode($item) ?> *</div>
-                        <div style="display:flex; gap:16px; margin-bottom:8px; font-size:0.85rem;">
-                            <label style="cursor:pointer;"><input type="radio" name="qc_result[<?= $idx ?>]" value="Pass"> Pass</label>
-                            <label style="cursor:pointer; color:#f87171;"><input type="radio" name="qc_result[<?= $idx ?>]" value="Fail"> Fail</label>
+                        <div class="qc-choice-group" style="margin-top:auto;">
+                            <label class="qc-choice-btn is-pass">
+                                <input type="radio" name="qc_result[<?= $idx ?>]" value="Pass">
+                                <i class="fa-solid fa-check"></i> Pass
+                            </label>
+                            <label class="qc-choice-btn is-fail">
+                                <input type="radio" name="qc_result[<?= $idx ?>]" value="Fail">
+                                <i class="fa-solid fa-xmark"></i> Fail
+                            </label>
                         </div>
                         <input type="text" class="form-input" name="qc_notes[<?= $idx ?>]" maxlength="255" placeholder="Notes (required if Fail)">
                     </div>
